@@ -254,3 +254,18 @@ Left:
 
 Left:
 - The new math on the console. Then stubs for Sony's libraries, with a list of them, until everything links.
+
+## DATE: 2026-12-23 10:17:31 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: the new math on the console
+
+- One run with `tools/ps3run.sh` (`ps3/build/recomp/tune/game/con.sh` builds it, not in git): all 30 checksums match the PC rounding toward
+  zero, with tiny and extreme numbers among the inputs. Speed not measured.
+
+Left:
+- Stubs for Sony's libraries, with a list of them, until everything links.
+
+## DATE: 2026-12-23 10:20:58 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: shared findings with the SH2 session
+
+- `~/Documents/ps3-port-shared/findings.md` (local repository, set up by the SH2 session): ICO's row and first entry added. Rule added to
+  `CLAUDE.md`. `docs/sh2-handover.md` marked as a snapshot.

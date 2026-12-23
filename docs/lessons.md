@@ -325,8 +325,8 @@ for the PS3; none are linked or run yet.
   function to compare with. A small PC program takes the assembly out of the game's source and runs it with the PS2's rules (rounding toward
   zero, tiny numbers as 0). 30 tests, 20,000 random inputs each (the shadow strip is one test of 232,000 comparisons), four seeds: 0 differ.
   With the tiny-number check off, 20 of the first 27 tests fail.
-  The interpreter is ours, so a wrong idea of what an instruction does could be in both. The PS3 build agrees with the PC in RPCS3; not run on
-  the console.
+  The interpreter is ours, so a wrong idea of what an instruction does could be in both. The PS3 build agrees with the PC in RPCS3
+  and, with tiny and extreme inputs too, on the console.
 - **Float to int:** above the int range the PS2 and the PS3 give `7FFFFFFF`, x86 gives `80000000`. PC tests must allow for it.
 
 ### Applies to SH2

@@ -1,6 +1,8 @@
 # Handover from the Silent Hill 2 PS3 port
 
 Received 2026-12-22. Copied as given; only the Markdown formatting was added.
+A snapshot of that day: SH2 has since moved to replacing recompiled code with equivalent C. Newer findings are in
+`~/Documents/ps3-port-shared/findings.md`.
 
 Handover from the Silent Hill 2 PS3 port (static recompilation of the PS2 game).
 The user paused that project on 2026-12-22 until the Ico project works out a
