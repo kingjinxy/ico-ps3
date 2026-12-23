@@ -14,6 +14,20 @@ it calls.
 | `soundSeGroupStop` | Loop over 48 sound slots, one call | 39 | 47 | 506, mostly rare paths |
 | One loop pass, empty slot | | | 7 | about 48, plus the checkpoint function |
 
+### What is left to tune (ideas, not tried)
+
+Static counts on the normal path of the same 360 functions, 196,149 PPU instructions. Savings are estimates.
+
+| Idea | Found | Saves about |
+|---|---|---|
+| No `pc` write after instructions that cannot trap or call; set it only where something reads it | 5,567 writes, three instructions each | 8% |
+| One RAM check for accesses off the same unchanged base register | 3,343 of 8,129 accesses follow such a check; needs a guard area around RAM | 5% |
+| Do not reload and rewrite the unchanged upper half of a 128-bit register | 3,752 loads and stores | 2% |
+| Keep PS2 registers in PPU registers within a function, written back before calls and exits | 27,505 loads and stores of lower halves | up to 14%, not all removable |
+| Call a known function directly instead of through the runtime's lookup | 2,739 call sites | not counted, the cost is in the runtime |
+
+Counts say nothing about stalls: the float compare after each operation may matter more. Time first.
+
 ### Applies to SH2
 
 - **Delay-slot bookkeeping.** Branches store `pc`, `branch_pc` and set then clear `in_delay_slot`: about 10 of the 46
@@ -100,7 +114,9 @@ bit-level model that reproduces all 93 real add, sub and mul results:
 | Multiply | 49.9% | 99.9% |
 
 An add that is exact in every case is possible with float instructions only (double precision, about nine more
-operations). Not done: time it first.
+operations). It is written, behind the build switch `PS2X_EXACT_ADD`, off by default: it matches all 62 real add and sub
+results, and the model in 240 million random cases (denormal operands aside, which the PS2 reads as zero and which the
+helpers already left to the host). Scalar FPU only, not the VU0 vector operations. Not timed on the PS3 yet.
 
 ### Applies to SH2
 
@@ -113,6 +129,8 @@ operations). Not done: time it first.
   `-mno-altivec`, it also writes past the buffer: `jmp_buf` is 256 bytes there (512 with AltiVec), but `setjmp` always
   stores the vector registers, 448 bytes in all. Use `__builtin_setjmp`. SH2's runtime already avoids it for the first
   reason (`EeScheduler.cpp`), and ICO's own source does not use it.
+- RPCS3 changes some exponent-255 values (host NaNs) when a float is stored: `7fb8014c` came back as `7ff8014c`. A PPU
+  keeps the bits. Differences from the PC on such values in RPCS3 are not port bugs until the console shows them too.
 - RPCS3's PPU LLVM crashed on this PC with AVX-512 code. `Use LLVM CPU: x86-64-v3` avoids it.
 - VU0 macro divide, square root and reciprocal square root (`ps2Vu0Div` and the others) do not handle exponent 255: the root
   of 0x7FFFFFFF should be 0x5FB504F3 if the VU matches the FPU. Not fixed. They now truncate; no hardware results to check.

@@ -59,3 +59,34 @@ Left:
 - PS3: run `ps3/build/recomp/tune/t2_base/old.self` and `t2_new/new.self`. They print to the RPCS3 log only, so they must
   write to a file or the network first.
 - Time the exact add too (the user agreed), then decide on it.
+
+## DATE: 2026-12-22 21:54:34 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: Exact add and the PS3 test program
+
+Done:
+- PS2Recomp fork, `ico-port`, not committed: `ps2_fadd_exact` in `ps2_runtime_macros.h` (switch `PS2X_EXACT_ADD`, off by
+  default) and a test against the real PS2 results.
+- `ps3/build/recomp/tune/bench/ico_bench.pkg` (app id ICOBENCH1, contains recompiled game code, never share): one program
+  with the same 360 functions from the old recompiler, the new one, and the new one with exact adds. It checks the
+  rounding mode, times single operations and every function (two passes, second in reverse order), then hashes the
+  results of 6 runs per function. Results go to `/dev_hdd0/game/ICOBENCH1/USRDIR/results.txt` (or
+  `/dev_hdd0/tmp/ico_results.txt`). It has no picture, exits by itself, and stops after 15 minutes at the latest unless a
+  function hangs.
+- Built by `bench_ppu.sh` and `bench_pc.sh` (reference `bench/pc.txt`); `bench_cmp.py results.txt` compares.
+
+Results:
+- Fork tests: 513 of 531 pass; the 18 failures are the ones the unmodified commit has.
+- RPCS3 (46 s): runs to the end and writes the file. It ignores the rounding mode, so it was compared with a PC build that
+  rounds to nearest: old and new differ in 2 of 2,160 runs (`ps2__GetLengthXY`, known), exact in 3. The third
+  (`girlBrainRunawaySearchPoint`, seed 5) was traced to RPCS3 changing a NaN's bits when storing it.
+- Not checked: truncation on a PPU, and any PS3 timing.
+
+Left, on the PS3 (the user turns it on with HEN):
+- Start it as a disc, as SH2 did (the user's suggestion; no installing): copy `ps3/build/recomp/tune/bench/ICOBENCH` to
+  `/dev_hdd0/GAMES/`, then webMAN `/play.ps3/dev_hdd0/GAMES/ICOBENCH`. Results then go to
+  `/dev_hdd0/tmp/ico_results.txt`. Runs to the end in RPCS3 with the same results; not tried on the PS3. The folder needs a
+  `PS3_DISC.SFB`: RPCS3 would not start it without one. The package stays as a fallback.
+- Fetch the results and compare. Wait a minute and run it again: SH2 saw up to 10% between runs. The second run
+  overwrites the file.
+- First line should be `M 4b800001`, and all three versions should match `bench/pc.txt`.
+- Then decide on the exact add.
