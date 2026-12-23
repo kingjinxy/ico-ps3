@@ -109,3 +109,61 @@ Results: 1.2% fewer instructions on the normal path, not the 10% estimated (`doc
   (`ps2__GetLengthXY`). This is the only check of the register change, which exists only in the PPU build.
 
 Left: the PS3 run, as described in the previous entry.
+
+## DATE: 2026-12-22 22:44:03 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: C against recompiled code, and a profile of the main loop
+
+Done:
+- Ten functions compiled from ICO's C added to the PS3 test program (`ps3/build/recomp/tune/bench/ICOBENCH` and `ico_bench.pkg`
+  rebuilt). `bench_cmp.py` prints cycles per call for old, lean and C.
+- PAL game profiled in PCSX2 at 9 stages. The start stage was patched in a copy of the ELF; no input was sent.
+
+Results (details in `docs/lessons.md`):
+- C and recompiled results agree on the PC and in RPCS3, except one `gsb_ClipBox` case caused by a recompiler bug in `vclipw`.
+- The full test program ran to the end in RPCS3 (62 s). Its earlier 2,160 runs per version give the same results as before.
+  Afterwards one compared range changed (`clip_floor_1` without its unset `w`); that part was rerun on its own, not the full program.
+- The PS2's EE was 11 to 31% busy, at 25 game frames a second.
+- PCSX2's null renderer aborts on this game; the software renderer works. RPCS3 needs `rpcs3-test.yml` (AVX-512 crash without it).
+
+Left:
+- The PS3 run, as described two entries up. It now also answers question 1 of the plan.
+- Fix `vclipw` in the recompiler (both branches), then regenerate.
+- Profile a fight, which needs recorded input.
+
+## DATE: 2026-12-23 07:15:45 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: C against recompiled code on the PS3
+
+Done:
+- `ps3/build/recomp/tune/ps3run.sh NAME [upload]` uploads ICOBENCH, starts it through webMAN and fetches the results. Two runs, both back on the
+  XMB by themselves. Writing to `/dev_hdd0/tmp` from a disc launch works; the package is not needed.
+- After run 1: C versions without store-to-load stalls, AltiVec versions, and PS2 instruction counts (`srcb/count.sh`). Run 2 has them.
+
+Results (details in `docs/lessons.md`; raw: `bench/ps3.run1.txt`, `bench/ps3.run2.txt`):
+- C is 9.4 times faster than the best recompiled code. Main loop estimate: 3 to 9 ms from C, 30 to 80 ms recompiled, of 40 ms.
+- All recompiler versions match the PC on hardware.
+
+Left:
+- Decide: stop tuning the recompiler and replace hot functions natively for SH2; exact add on or off.
+- Fix `vclipw` in the recompiler (both branches).
+- `/dev_hdd0/GAMES/ICOBENCH` is still on the console.
+
+## DATE: 2026-12-23 07:19:06 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: PS3 run script moved to tools
+
+- `ps3/build/recomp/tune/ps3run.sh` is now `tools/ps3run.sh` and runs any disc folder. The console's address comes from `PS3_HOST`, not from the script.
+  For ICOBENCH: `tools/ps3run.sh ps3/build/recomp/tune/bench/ICOBENCH /dev_hdd0/tmp/ico_results.txt OUT`.
+- Dry run with a stand-in `curl` passed (upload, old results deleted, launch, fetch). Not run on the console yet in this form.
+- `/dev_hdd0/tmp` is on the hard drive and keeps its files when the console is off.
+
+## DATE: 2026-12-23 08:25:56 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: vclipw fixed in the recompiler
+
+- SH2 had already fixed it on `sh2-port` (711cb57). The same change is now on `ico-port`.
+- Regenerated ICO: only the 3 `vclipw` lines in `gsb_ClipBox` and `set_vertex` changed. `out_lean` has the new code; `out` and `out_new`
+  keep the old code as measurement baselines.
+- The generated code matches the rule of the runtime's VU1 interpreter in 6.1 million cases, with both SSE and the portable version.
+- `gsb_ClipBox` agrees with the C in all 32 cases (31 before), on the PC and in RPCS3. Recompiler tests: 514 of 532 pass; the 18 failures
+  are the same as before.
+
+Left:
+- The PS3 test program (ICOBENCH) still has the old code; not rerun on the console.

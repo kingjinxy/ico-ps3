@@ -143,3 +143,95 @@ helpers already left to the host). Scalar FPU only, not the VU0 vector operation
 - VU0 macro divide, square root and reciprocal square root (`ps2Vu0Div` and the others) do not handle exponent 255: the root
   of 0x7FFFFFFF should be 0x5FB504F3 if the VU matches the FPU. Not fixed. They now truncate; no hardware results to check.
 - 18 of the fork's tests already fail at `50a29be`; most expect older generated text.
+
+## Source against recompiled, and how loaded the PS2 was (2026-12-22)
+
+### Ten functions, three ways
+
+Two versions from the recompiler (`old`, `lean`) and ICO's C compiled for the PPU, on the same 32 inputs each. The VU0 assembly
+was replaced with plain C, without AltiVec. Static PPU instructions, rare paths included, which inflates the recompiled counts:
+
+| Function | Recompiled, `lean` | From C |
+|---|---|---|
+| `GetTableSin` | 47 | 19 |
+| `GetTableArcTan2` | 144 | 97 |
+| `clip_wall_1` | 4,895 | 269 |
+| `clip_floor_1` | 1,745 | 135 |
+| `gsb_ClipBox` | 1,575 | 164 |
+| `_getS16MotRotElem` | 2,073 | 177 |
+| `clipCylinderCollision` | 3,298 | 149 |
+| `soundSeGroupStop` | 438 | 49 |
+
+`_MulMatrix` and `_ApplyMatrix` are timed too. Times are in the PS3 section below. Results agree on the PC
+(small float differences) and in RPCS3 (bit for bit), apart from the `vclipw` bug below (since fixed). In the test, a recompiled call goes
+straight to its target, which is cheaper than the real runtime's lookup, so the test favors the recompiler.
+
+### How loaded the PS2 was
+
+PCSX2 2.8.2, PAL disc, no patches or game fixes, 9 stages started directly, no input, 6 to 12 seconds each. Program counter and
+cycle counter sampled from outside; time outside `idle()` counts as busy.
+
+- **Rate:** 24.8 to 24.9 game frames a second, one every second vblank (frame step 2), so 40 ms a frame. From the emulator, not
+  a PS2.
+- **EE busy:** 1.35 to 3.67 million cycles a frame, 4.6 to 12.5 ms, 11 to 31% of the frame. PCSX2 does not model cache misses, so a
+  real PS2 was busier. Nobody was playing: no fights, few enemies.
+- **Where:** `Shadow.c` 19%, `clothAnimation.c` 10%, `Matrix.c` 7%, `fieldCollision.c` 7%, `RegistPacket.c` 7%, `Texture.c` 5%. About
+  40% of the busy time builds PS2 graphics data, which a native renderer would replace or shrink.
+- **Estimate for the main loop from C on one PPU thread:** 3 to 9 ms a frame, see the PS3 section below.
+
+### Applies to SH2
+
+- **`vclipw` was mistranslated; fixed 2026-12-23.** `vu_translator.cpp` swapped the "greater" and "less" flag of each axis, and compared
+  with w instead of |w|. SH2 fixed it on `sh2-port` (711cb57); the same change is on `ico-port`. It matches the rule of the
+  runtime's VU1 interpreter in 6.1 million cases, and `gsb_ClipBox` now agrees with the C in all 32 cases (PC and RPCS3). Code generated
+  before the fix has to be regenerated: 2 files in ICO, 7 in SH2. The PS3 timings below are from before the fix.
+- Library calls (`sceVu0*`) are already native in the runtime, so they are not part of the recompiled cost.
+
+### Specific to ICO: the C is not always what the PS2 ran
+
+- **`gsb_ClipBox`:** its assembly overwrites `$8`, where the compiler keeps `c`. The bits of 0.99f end up in `c`, 0x20 among them, so the
+  PS2 returns 2 every time it gets that far. The plain C would sometimes return 1. The port must return 2.
+- **`_getS16MotRotElem`:** the `adj` and `neg` bitfields sit at the other end of the byte on the PPU.
+- **`clip_floor_1`** copies a `w` it never sets, so `w` differs between any two builds.
+- To check when replacing the rest of the assembly: every block that names a register it does not declare.
+
+Not in git: `ps3/build/recomp/tune/srcb/` (the comparison, `build.sh pc|ppu`), `ps3/build/recomp/prof/` (`prof.py`, `sum.py`, samples).
+
+## PS3 timings: C against recompiled (2026-12-23)
+
+Real PS3, two runs of 145 s, within a few percent of each other for most functions. PPU cycles per call, best of 400, caches warm (run 2):
+
+| Function | PS2 instructions | Recompiled, `old` | Recompiled, `lean` | C, first try | C, no stalls | AltiVec |
+|---|---|---|---|---|---|---|
+| `GetTableSin` | 16 | 260 | 288 | 55 | 59 | |
+| `GetTableArcTan2` | 46 | 729 | 695 | 314 | 314 | |
+| `clip_wall_1` | 182 | 9,371 | 9,124 | 1,132 | 928 | |
+| `clip_floor_1` | 163 | 8,190 | 7,266 | 900 | 768 | |
+| `gsb_ClipBox` | 236 | 40,452 | 40,708 | 7,565 | 2,700 | 2,689 |
+| `_getS16MotRotElem` | 156 | 6,834 | 6,388 | 1,314 | 1,146 | |
+| `clipCylinderCollision` | 138 | 13,799 | 13,721 | 646 | 689 | |
+| `_MulMatrix` | 29 | 10,665 | 10,421 | 1,308 | 340 | 426 |
+| `_ApplyMatrix` | 11 | 2,916 | 2,751 | 546 | 114 | 204 |
+| `soundSeGroupStop` | 304 | 3,624 | 2,691 | 584 | 654 | |
+
+- **C is 9.4 times faster than the best recompiled code** (geometric mean, no-stall C), from 2 to 31 times. The real runtime's call
+  lookup would widen it. In `gsb_ClipBox` the no-stall versions skip a second pass whose result is never used.
+- **Correct on hardware:** all four recompiler versions match the PC in all 2,160 runs each, both times. Rounding toward zero works.
+- **Recompiler tuning, 360 functions:** `new` takes 7 to 10% less time than `old`, `lean` 10 to 11%, for 26% fewer instructions. Static counts
+  overstate the gain. Exact add costs 6 to 8% on top of `new`.
+- **Why recompiled code is slow:** a float add or multiply takes about 108 cycles, load and store included. A VU0 instruction takes 170 to 360.
+- **Write C for the PPU's store-to-load stall.** Writing floats to an array and copying it out as 8-byte words made `_MulMatrix` 4 times
+  slower. Keep values in local floats.
+- **AltiVec was no faster** in these small functions, and it rounds to nearest. The reason was not looked into.
+
+**Main loop estimate, one PPU thread:** the PS2 was busy for 2.9 million cycles a frame on average, 3.7 at most. 13% of that is VU0
+code. C needs about 2 to 7 PPU cycles per PS2 instruction for ordinary code and about 11 for VU0 code.
+- **From C: 3 to 9 ms.**
+- **Recompiled: about 30 to 80 ms on average, runtime not included.** The PAL frame is 40 ms.
+- Assumes one PS2 instruction per emulated cycle, warm caches, and that ten functions stand for the whole.
+
+### Applies to SH2
+
+- Replace matrix and vector helpers first: `_MulMatrix` alone goes from 10,421 to 340 cycles, 31 times faster, with the same result to
+  within float rounding.
+- Further general tuning of the recompiler cannot close a 9-times gap.
