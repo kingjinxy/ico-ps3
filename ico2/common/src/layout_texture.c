@@ -1159,9 +1159,15 @@ static void init_textures_of_specified_property(int first, int last)
         *(void **)(D_002CC054 + i * 88 - 4) = tex_GetTextureData(no);
         tex_SetSamplingType(*(void **)(D_002CC054 + i * 88 - 4), 1, 1);
 #else
+#ifdef TARGET_PS3
+        texProperty[i].texNo = no;
+        texProperty[i].texData = tex_GetTextureData(no);
+        tex_SetSamplingType(texProperty[i].texData, 1, 1);
+#else
         *(int *)(D_0030D014 + i * 0x70) = no;
         *(void **)(D_0030D014 + i * 0x70 - 4) = tex_GetTextureData(no);
         tex_SetSamplingType(*(void **)(D_0030D014 + i * 0x70 - 4), 1, 1);
+#endif
 #endif
 #endif
 #endif

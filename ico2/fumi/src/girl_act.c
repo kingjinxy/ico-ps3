@@ -6653,7 +6653,11 @@ void subGirlControl(GObj *volatile self)
     }
 }
 
+#ifdef TARGET_PS3
+#define fptodp(v) ((double)(v))
+#else
 extern int fptodp(float v);
+#endif
 
 void subGirlCollision(GObj *volatile self)
 {
@@ -7796,7 +7800,11 @@ void subGirlControl(GObj *volatile self)
 }
 #endif
 
+#ifdef TARGET_PS3
+#define fptodp(v) ((double)(v))
+#else
 extern int fptodp(float v);
+#endif
 
 #ifdef VERSION_JUN26
 void subGirlCollision(GObj *volatile self)

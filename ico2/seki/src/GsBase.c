@@ -37,7 +37,9 @@
 
 /* declared here with an int count, not through string.h, as in
    layout_action.c and puddle.c */
+#ifndef TARGET_PS3
 extern void *memset(void *p, int c, int n);
+#endif
 
 /* GsBase.c's globals, tentative definitions: the frame buffer flags, the
    screen centre and size, then the XYOFFSET adjustment and the frame size

@@ -68,7 +68,9 @@ static float savedMatrix200[16]; /* derived name */
 static float savedMatrix340[16]; /* derived name */
 
 /* declared here with a void return; string.h is not included */
+#ifndef TARGET_PS3
 extern void memset(void *p, int c, int n);
+#endif
 void PuddleGeo(GObj *self);
 void EntryRippleToPuddle(GObj *self, void *vec);
 inline int puddleRideFunc(ObjNode *on, GObj *rider);

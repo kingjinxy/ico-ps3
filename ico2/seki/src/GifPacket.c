@@ -3,6 +3,9 @@
 #include "GsBase.h"
 #include "DmaPacket.h"
 #include "DisplayList.h"
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 
 #if defined(VERSION_NTSC) || defined(VERSION_AUG6)
 #include "main.h"
@@ -11,9 +14,6 @@
 #ifdef VERSION_JUN26
 #include "main.h"
 #include "debug.h"
-#ifdef TARGET_PS3
-#include "vu0game.h"
-#endif
 #endif
 
 typedef struct { /* field names derived */

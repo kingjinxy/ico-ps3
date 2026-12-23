@@ -21,6 +21,9 @@
 #include "DisplayP2O.h"
 #include <libvu0.h>
 #include <assert.h>
+#ifdef TARGET_PS3
+#include "GifPacket.h"
+#endif
 
 /* the motion being computed: its IK slerp rate, motions, quaternions, node
    positions, root and motion control, and the natural-geometry buffers */

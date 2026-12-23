@@ -1,6 +1,6 @@
-# Compile the game code for the PPU. Run from anywhere: make -C ps3 -k -j4
-# Objects only so far; no link step until the Sony calls are stubbed.
-#   make -C ps3 -k -j4 WARN="-Wpointer-to-int-cast -Wint-to-pointer-cast"   (list the pointer casts)
+# Compile and link the game for the PPU: make -C ps3 -j4, from the root. Makes build/ico.elf.
+# Needs the PS2 build first (./build.sh): it writes the game's data tables as C, from your own disc.
+#   make -C ps3 -k -j4 PTR=                  (list the pointer casts)
 
 PS3DEV ?= $(HOME)/ps3dev
 CC := $(PS3DEV)/ppu/bin/powerpc64-ps3-elf-gcc
@@ -12,28 +12,51 @@ OUT := build
 SRCS := $(filter-out ico2/common/src/debug_exception.c $(patsubst src/%,\%/%,$(wildcard src/*.c)),\
 	$(patsubst $(ROOT)/%,%,$(shell find $(ROOT)/ico2 -name '*.c' | sort)))
 SRCS += $(patsubst %,ps3/%,$(wildcard src/*.c))
+SRCS += $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/build/pal/data/*.c))
+# The PS2's own versions, so that sorting order and rounding stay the same (rand is in src/ps2libc.c).
+SRCS += sce/libc/stdlib/qsort.c $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/sce/libm/*/*.c))
 OBJS := $(SRCS:%.c=$(OUT)/%.o)
 
 # Match the EE compiler's assumptions: signed char, no fused multiply-add,
 # type punning and integer wraparound allowed, shared tentative globals.
 # No automatic AltiVec: it always rounds to nearest, and the game rounds toward zero.
+# Rounding, as on the PS2: constants worked out by the compiler to nearest; at run time toward zero, but divisions and
+# double precision (software on the PS2) to nearest, which nearest.awk does by switching the mode around them. Our own math in
+# src/ does its own rounding. sf_atan.c adds two constants at run time.
 CFLAGS := -std=gnu89 -O2 -mcpu=cell -fsigned-char -ffp-contract=off -fno-strict-aliasing \
-	-fwrapv -fcommon -fno-builtin -fno-tree-vectorize -frounding-math -MMD -MP \
+	-fwrapv -fcommon -fno-builtin -fno-tree-vectorize -MMD -MP \
 	-DTARGET_PS3 -DVERSION_PAL '-DLN(pal,jpn,kor,ntsc,aug6,jun26,cn)=pal'
-WARN ?= -w
+# Never -w: it hides calls to undeclared functions, which pass and return the wrong types.
+PTR := -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast
+WARN := $(PTR) -Wno-discarded-qualifiers -Wno-discarded-array-qualifiers -Werror=implicit-function-declaration
 
 # Each programmer's own include folder first, as the PS2 build does.
 prog = $(word 2,$(subst /, ,$<))
-INCS = -Iinclude $(patsubst %,-I$(ROOT)/ico2/%/include,$(prog) sugipon omori common ito fumi seki script) \
+INCS = -Iinclude -include ps3.h $(patsubst %,-I$(ROOT)/ico2/%/include,$(prog) sugipon omori common ito fumi seki script) \
 	$(patsubst %/,-I%,$(wildcard $(ROOT)/sce/*/))
 
-all: $(OBJS)
+all: $(OUT)/ico.elf
 
-$(OUT)/%.o: $(ROOT)/%.c Makefile
+# librt first: otherwise its startup code takes a C library lock before the lock exists, and the program exits
+$(OUT)/ico.elf: $(OBJS)
+	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $^ -o $@ -L$(PS3DEV)/ppu/lib -lm -Wl,-u,__librt_write_r -lrt
+
+$(OUT)/%.o: $(ROOT)/%.c Makefile nearest.awk
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(WARN) $(INCS) -c $< -o $@
+	$(CC) $(CFLAGS) $(WARN) $(INCS) -MT $@ -MF $(@:.o=.d) -S $< -o $(@:.o=.s)
+	awk -f nearest.awk $(@:.o=.s) | $(CC) -mcpu=cell -x assembler -c - -o $@
+	@rm $(@:.o=.s)
 
-clean:
-	rm -rf $(OUT)
+$(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c Makefile
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) -frounding-math $(WARN) $(INCS) -c $< -o $@
+
+$(OUT)/sce/libm/math/sf_atan.o: CFLAGS += -frounding-math
+
+# defines Sony's functions without their arguments, so it must not see the real declarations
+$(OUT)/ps3/src/stubs.o: INCS =
+
+clean: # only what this file made: build/ holds other work too
+	rm -rf $(addprefix $(OUT)/,ico2 ps3 sce build ico.elf)
 
 -include $(OBJS:.o=.d)

@@ -29,6 +29,7 @@
 #include "Primitive.h"
 #ifdef TARGET_PS3
 #include "vu0game.h"
+extern void *GetPObjAddress(int id);
 #endif
 
 typedef struct { /* field names derived */

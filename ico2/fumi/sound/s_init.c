@@ -2036,7 +2036,11 @@ void soundSeEnvNotUseClose(int a, int b)
         first = (int *)&D_005EFE10[a * 404];
 #endif
 #else
+#ifdef TARGET_PS3
+        first = (int *)&stageData[a].seEnvFirst;
+#else
         first = (int *)&D_005F5E60[a * 404];
+#endif
 #endif
         if (req != 0 && req->mode == 0 && e->owner == 0xFFFFFFFF) {
 #if defined(VERSION_JPN) || defined(VERSION_KOR) || defined(VERSION_CN)
@@ -2050,7 +2054,11 @@ void soundSeEnvNotUseClose(int a, int b)
             for (j = *first; j < *(int *)&D_005EFE10[a * 404 + 4]; j++) {
 #endif
 #else
+#ifdef TARGET_PS3
+            for (j = *first; j < stageData[a].seEnvLast; j++) {
+#else
             for (j = *first; j < *(int *)&D_005F5E60[a * 404 + 4]; j++) {
+#endif
 #endif
                 if (e->src == &seDef[seEnv[j].se]) {
                     if (ok == 0 || seFile[seList[seKind[e->src->kind]].num].loaded != 1) {

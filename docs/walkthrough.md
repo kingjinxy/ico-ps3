@@ -269,3 +269,16 @@ Left:
 
 - `~/Documents/ps3-port-shared/findings.md` (local repository, set up by the SH2 session): ICO's row and first entry added. Rule added to
   `CLAUDE.md`. `docs/sh2-handover.md` marked as a snapshot.
+
+## DATE: 2026-12-23 10:35:31 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: the game links (step 1)
+
+- Fixed a bug from commit 39461c175: `quaternion.c`, `darkVolume.c` and `GifPacket.c` called the new math functions undeclared.
+- `ps3/Makefile` links `ps3/build/ico.elf`: game files, data tables from the PS2 build, the PS2's `qsort` and math library, `ps2libc.c` (random
+  numbers), `stubs.c` (every Sony call). Undeclared functions are errors. `make clean` no longer deletes other work in `build/`.
+- Divisions and double precision round to nearest (`ps3/nearest.awk`), constants as Sony's compiler did.
+- RPCS3: starts, reaches `main`, stops at `GetThreadId` by name. Not run on the console.
+- PAL build matches. Math tests rerun: 77 and 30 functions, 0 differ; RPCS3 agrees on 76 and 30. New test `tune/libc` (not in git).
+
+Left:
+- Step 2: threads, vertical blank, disc, pad. Casts between pointers and `int`. Division rounding on the console, with its cost.

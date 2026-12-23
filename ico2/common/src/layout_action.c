@@ -2733,6 +2733,16 @@ static inline int mcSetFileNo(int port, int no) /* derived name */
 }
 #endif
 
+#ifdef TARGET_PS3
+/* the twenty words the loops below find on the PAL disc: keepFlagNo, a word of padding, then the key-config tables */
+static int keepFlagAt(unsigned int i)
+{
+    return i < 5 ? keepFlagNo[i] : i < 6 ? 0 : i < 14 ? keyConfigCode[i - 6] : keyConfigSlot[i - 14];
+}
+#else
+#define keepFlagAt(i) keepFlagNo[i]
+#endif
+
 /* the game flags the load carries across gflagInit, parked in keepFlags;
    inlined into la_load_processing */
 static inline void gflagKeepState(void) /* derived name */
@@ -2740,7 +2750,7 @@ static inline void gflagKeepState(void) /* derived name */
     unsigned int i;
 
     for (i = 0; i < 20; i++) {
-        keepFlags[i] = gflagChk(keepFlagNo[i]);
+        keepFlags[i] = gflagChk(keepFlagAt(i));
     }
 }
 
@@ -2751,9 +2761,9 @@ static inline void gflagRestoreState(void) /* derived name */
 
     for (i = 0; i < 20; i++) {
         if (keepFlags[i]) {
-            gflagOn(keepFlagNo[i]);
+            gflagOn(keepFlagAt(i));
         } else {
-            gflagOff(keepFlagNo[i]);
+            gflagOff(keepFlagAt(i));
         }
     }
 }

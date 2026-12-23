@@ -43,5 +43,6 @@ is a fork of the matching decompilation `nathanialf/ico`.
 
 ## Build
 
-- PS3: `make -C ps3 -k -j4` (needs `~/ps3dev`). Objects only so far.
+- PS3: `make -C ps3 -j4` (needs `~/ps3dev` and a finished PS2 build). Links `ps3/build/ico.elf`; what is missing stops it by
+  name (`ps3/src/stubs.c`).
 - PS2: `./build.sh`. After editing a header, run `tools/build.sh setup` first; header changes are not tracked.

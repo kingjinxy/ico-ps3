@@ -3,12 +3,12 @@
 #include "quaternion.h"
 #include "matrixDrive.h"
 #include "Matrix.h"
-
-#ifdef VERSION_JUN26
-#include <stdio.h>
 #ifdef TARGET_PS3
 #include "vu0game.h"
 #endif
+
+#ifdef VERSION_JUN26
+#include <stdio.h>
 #endif
 
 inline void MultiQuaternion(void *out, void *qa, void *qb);

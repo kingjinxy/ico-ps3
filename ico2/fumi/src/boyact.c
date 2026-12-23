@@ -1623,7 +1623,11 @@ static void E3_StageStartBoy(void *self)
 }
 #endif
 
+#ifdef TARGET_PS3
+#define fptodp(v) ((double)(v))
+#else
 extern int fptodp(float v);
+#endif
 
 static int GetChainSlope(void)
 {

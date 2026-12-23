@@ -319,7 +319,7 @@ The slow path costs more than the recompiled code. How often the game takes it i
 ## The rest of the inline assembly in C (2026-12-23)
 
 `ps3/src/vu0game.c` and `sugiCommon.c` have the vector math that the game files kept in their own assembly. All 224 game files now compile
-for the PS3; none are linked or run yet.
+for the PS3.
 
 - **Checked against the assembly text itself.** Most of these blocks sit inside larger functions, so there was no separate recompiled
   function to compare with. A small PC program takes the assembly out of the game's source and runs it with the PS2's rules (rounding toward
@@ -344,3 +344,36 @@ for the PS3; none are linked or run yet.
 
 Different from the PS2 on purpose: the debug printers for VU1's registers print nothing, and the movie player does not wait for VU1 to finish
 (there is none). When the drawing code is written, check whether the movie player needs another wait there.
+
+## Linking the game (2026-12-23)
+
+`ps3/build/ico.elf` links with nothing missing. In RPCS3 it starts, reaches the game's `main` and stops at the first Sony call without a PS3
+version, `GetThreadId`. `ps3/src/stubs.c` is the list: 156 calls stop the program by name, 9 have nothing to do on the PS3.
+
+- **Data tables come for free.** The PS2 build already writes the game's 72 data-only files as typed C from the user's disc. Compiled for the
+  PPU they get the right byte order and pointer size.
+- **`-w` hid a real bug, which was committed (39461c175).** Three files never saw the declarations of the new math functions, because the
+  include had landed in a block for another game version. C then assumes `int` results and `double` arguments. The tests call the functions
+  directly and could not see it. The build now stops on undeclared functions.
+- **Divisions round to nearest on the PS2's FPU**, unlike add and multiply. So does its software double precision. The PPU has one mode for
+  all, so `ps3/nearest.awk` switches it around those instructions in the game's code (834 divisions, 46 double operations). Cost not measured.
+- **Constants:** Sony's compiler worked out constant expressions rounding to nearest. `-frounding-math` stops GCC from doing so and changes
+  results, so game code is built without it. GCC may still work out more than Sony's compiler did, such as constants in arrays (`sf_atan.c`).
+- **Checked:** `sinf`, `asinf`, `acosf`, `atan2f` and `fmodf` from the PS2 library's source, 200,000 inputs each, and 100,000 numbers from
+  `rand`, against the recompiled PAL code, on the PC: 0 differ, apart from `atan2f` with tiny inputs (193) and `fmodf` by zero (the game only
+  divides by 2 pi). The same rules in the PS3 build are checked by looking at the instructions, not yet by running them.
+- **`rand`:** the PS3 library's version gives other numbers than the PS2's. The game's scripts and AI use it.
+- **Reading past an array:** `layout_action.c` reads 20 entries from a table of 5 and gets whatever follows on the disc. The PS3 version names
+  those tables.
+- **Library order matters:** with librt after the C library, the program exits before `main`, without a message.
+
+### Applies to SH2
+
+- Check that native C divides rounding to nearest if the rest rounds toward zero.
+- Build with undeclared functions as errors. On a 64-bit PPU they also cut pointers in half.
+
+### Left for the next step
+
+- 44 places write 4 bytes through a cast into a field, some of them pointers (`enemy.c`, the model): wrong half on the PPU. About 3,400 casts
+  between pointers and `int`; safe below 2 GB, but PS3 thread stacks lie above it.
+- Every new thread must set the rounding mode.

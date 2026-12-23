@@ -13,12 +13,12 @@
 #include "GifPacket.h"
 #include "DmaPacket.h"
 #include "DisplayList.h"
-
-#ifdef VERSION_JUN26
-#include "Primitive.h"
 #ifdef TARGET_PS3
 #include "vu0game.h"
 #endif
+
+#ifdef VERSION_JUN26
+#include "Primitive.h"
 
 /* .bss in this build: one 136-float hatch row, the centre the game-over dark
    volume and its shock ring spread from (uninitialised: the object has no
