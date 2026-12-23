@@ -14,17 +14,25 @@ it calls.
 | `soundSeGroupStop` | Loop over 48 sound slots, one call | 39 | 47 | 506, mostly rare paths |
 | One loop pass, empty slot | | | 7 | about 48, plus the checkpoint function |
 
-### What is left to tune (ideas, not tried)
+### What is left to tune
 
 Static counts on the normal path of the same 360 functions, 196,149 PPU instructions. Savings are estimates.
 
 | Idea | Found | Saves about |
 |---|---|---|
-| No `pc` write after instructions that cannot trap or call; set it only where something reads it | 5,567 writes, three instructions each | 8% |
 | One RAM check for accesses off the same unchanged base register | 3,343 of 8,129 accesses follow such a check; needs a guard area around RAM | 5% |
-| Do not reload and rewrite the unchanged upper half of a 128-bit register | 3,752 loads and stores | 2% |
 | Keep PS2 registers in PPU registers within a function, written back before calls and exits | 27,505 loads and stores of lower halves | up to 14%, not all removable |
 | Call a known function directly instead of through the runtime's lookup | 2,739 call sites | not counted, the cost is in the runtime |
+
+Tried, and much smaller than estimated: no `pc` write where nothing reads it, and leaving the unchanged upper half of a
+register alone. Together 1.2% fewer instructions on the normal path (196,149 to 193,729), not the 10% estimated.
+
+- Upper halves worked: 3,752 loads and stores became 128.
+- `pc` writes only fell from 5,567 to 4,735. The generated C++ has 74% fewer (371,098 to 95,355 in the whole game), but GCC
+  had already removed most of them. The estimate wrongly took every remaining write as idle; most belong to calls and
+  returns, which need `pc`.
+- So **measure an idea with a quick build before believing a count**. The other estimates in the table are as uncertain.
+- A profiler that samples `pc` from another thread now sees a coarser position.
 
 Counts say nothing about stalls: the float compare after each operation may matter more. Time first.
 

@@ -82,11 +82,30 @@ Results:
 - Not checked: truncation on a PPU, and any PS3 timing.
 
 Left, on the PS3 (the user turns it on with HEN):
-- Start it as a disc, as SH2 did (the user's suggestion; no installing): copy `ps3/build/recomp/tune/bench/ICOBENCH` to
+- Start it as SH2 did: install `ico_bench.pkg` once by hand (SH2's installed package only supplied the folder for its files
+  and logs), then run the program from a separate disc folder: copy `ps3/build/recomp/tune/bench/ICOBENCH` to
   `/dev_hdd0/GAMES/`, then webMAN `/play.ps3/dev_hdd0/GAMES/ICOBENCH`. Results then go to
-  `/dev_hdd0/tmp/ico_results.txt`. Runs to the end in RPCS3 with the same results; not tried on the PS3. The folder needs a
-  `PS3_DISC.SFB`: RPCS3 would not start it without one. The package stays as a fallback.
+  `/dev_hdd0/game/ICOBENCH1/USRDIR/results.txt`, or without the package to `/dev_hdd0/tmp/ico_results.txt` (writing there from
+  a disc launch is untested on the PS3). Compare the folder with SH2's `/dev_hdd0/GAMES/SH2TEST` on the console first. Runs to the end in RPCS3 with the same results; not tried on the PS3. The folder needs a
+  `PS3_DISC.SFB`: RPCS3 would not start it without one.
 - Fetch the results and compare. Wait a minute and run it again: SH2 saw up to 10% between runs. The second run
   overwrites the file.
 - First line should be `M 4b800001`, and all three versions should match `bench/pc.txt`.
 - Then decide on the exact add.
+
+## DATE: 2026-12-22 22:21:47 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: Two more recompiler changes ("lean") for the PS3 run
+
+Done (PS2Recomp fork, `ico-port`, not committed):
+- `function_emitter.cpp`, `control_flow_emitter.cpp`: `pc` written only where something reads it.
+- `ps2_runtime_macros.h`: on the PPU, writing the lower half of a register leaves the upper half alone.
+- The PS3 test program (`ps3/build/recomp/tune/bench/ICOBENCH`) has a fourth version, `lean`, with both.
+
+Results: 1.2% fewer instructions on the normal path, not the 10% estimated (`docs/lessons.md`).
+- Whole game: the generated files differ from the previous ones in `pc` writes only.
+- PC, lean against new: 0 of 2,160 runs differ, and 0 of 6,292 when entering at every function start and resume point.
+- Fork tests: 513 of 531, same 18 failures.
+- RPCS3 (62 s) against a PC build with the same rounding: lean differs in the same 2 of 2,160 runs as old and new
+  (`ps2__GetLengthXY`). This is the only check of the register change, which exists only in the PPU build.
+
+Left: the PS3 run, as described in the previous entry.
