@@ -466,3 +466,24 @@ The same script as in RPCS3 runs on the PS3 to its end: no crash, the boy walks 
 - **RPCS3 ignores the rounding mode of the PPU's normal floating point.** That alone moved the boy by up to 10 units: with rounding to nearest
   the console gives exactly RPCS3's positions. Compare positions with the PS2 on the console, not in RPCS3.
 - **Check that a test changes what it should.** The first rounding test did nothing, because compiled code sets the mode again after each division.
+
+## The first differences from the PS2 game (2026-12-23)
+
+Found by comparing one scripted walk (stage 4, 391 frames) on the console and in PCSX2, and then every word of the boy's record around the frame where
+they parted.
+
+- **`LITTLE` on a word that is half of a wider one hides it.** `ACTGetEnvironment` gets a pointer to the upper half of an 8-byte flag word, as a
+  structure of bit fields. With `LITTLE` its bytes lay in PS2 order, while the rest of the game reads the 8 bytes as one normal number: bit 32 ("wall
+  ahead") arrived as bit 56, and the boy ran into walls 17 frames too long. The bit fields are now declared in reverse order instead, without
+  `LITTLE`. Rule: `LITTLE` only where every access goes through that type, or where bytes and shorts overlap; look at each cast to it.
+- **Subtracting rounds differently on the PS2.** It first cuts the smaller number off just below the larger one's last bit, so 1 - tiny is 1; the PPU
+  gives one step less. In the game's sine table that made 11,477 of 16,385 entries wrong by one or two steps, the one for 90 degrees among them, and
+  objects drifted while standing still. `nearest.awk` now adds and subtracts as the PS2 does in Sony's math library. All 16,385 entries
+  are then the PS2's (compared in full on the PC, by checksum on the console), and the 4,097 of the arc sine table (PC).
+- **Not done for the game's own additions:** one that is exact takes 37.6 ns on the console, a plain one 5.6 (a million in a row, each waiting for the last).
+- **Result:** random seed, motions of both characters the same in all 391 frames; Yorda within 0.001, the boy within 0.001 for 180 frames and 0.1 after.
+
+### Applies to SH2
+
+- Anything that builds tables or angles with the PS2's math library needs the PS2's subtraction, or 90 degree turns shrink objects a little each time.
+- When two runs part, dump the whole record on both sides one frame before, and look for values that differ by a factor of 2 or 4: those are flag bits.

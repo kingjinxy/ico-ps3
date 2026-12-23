@@ -56,7 +56,7 @@ $(OUT)/ptr32.so: ptr32.cc
 $(OUT)/%.o: $(ROOT)/%.c Makefile nearest.awk $(OUT)/ptr32.so
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -fplugin-arg-ptr32-lowfirst $(WARN) $(INCS) -MT $@ -MF $(@:.o=.d) -S $< -o $(@:.o=.s)
-	awk -f nearest.awk $(@:.o=.s) | $(CC) -mcpu=cell -x assembler -c - -o $@
+	awk $(EXACT) -f nearest.awk $(@:.o=.s) | $(CC) -mcpu=cell -x assembler -c - -o $@
 	@rm $(@:.o=.s)
 
 $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c Makefile $(OUT)/ptr32.so
@@ -64,6 +64,8 @@ $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c Makefile $(OUT)/ptr32.so
 	$(CC) $(CFLAGS) -frounding-math $(WARN) $(INCS) -c $< -o $@
 
 $(OUT)/sce/libm/math/sf_atan.o: CFLAGS += -frounding-math
+$(OUT)/sce/libm/%.o: CFLAGS += -ffixed-fr10 -ffixed-fr11 -ffixed-fr12 -ffixed-fr13
+$(OUT)/sce/libm/%.o: EXACT = -v exact=1
 
 # main in src/kernel.c starts it as a thread
 $(OUT)/ico2/common/src/main.o: CFLAGS += -Dmain=icoMain

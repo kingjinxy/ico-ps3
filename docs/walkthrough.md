@@ -418,3 +418,24 @@ Same scripted walk, PCSX2 against the PS3, compared from the frame the room appe
 
 Left:
 - Find the wall difference: log the boy's record and his messages around the contact on the console, where the positions match.
+
+## DATE: 2026-12-23 14:22:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: the wall and the drift, both fixed
+
+Three console runs, with every word of the boy's record written for 60 frames, against the same from PCSX2.
+
+- **Wall:** a flag word was stored in the PS2's byte order (`EnvFlag` in `act-env.h`) but read as half of a normal 8-byte number. "Wall ahead" never
+  arrived. Fixed behind `TARGET_PS3`; the PAL byte-match check passes. The other `LITTLE` types were checked for the same mistake: none.
+- **Drift:** the sine table was one or two steps off in 11,477 of 16,385 entries, because the PS2 subtracts differently. `ps3/nearest.awk` now does that
+  for `sce/libm`. The table on the console has the checksum of the PS2's.
+- Same walk now, 391 frames: random seed and both motions never differ. Yorda within 0.001. The boy within 0.001 for the first 180 frames (before: 0.04), then at
+  most 0.1.
+- Details in `docs/lessons.md`.
+
+Known differences left:
+- When the walk starts, the boy's heading is about 0.1 degrees off; it nearly closes again within 30 frames. The stick's values are the same. Probably the
+  camera, which has not been logged.
+- The game's own additions and subtractions can still be one step off when the signs differ. Exact ones take about 7 times as long.
+
+Left:
+- Log the camera at the start of the walk. Other rooms, a fight, a cutscene.
