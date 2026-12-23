@@ -11,6 +11,9 @@
 #include "DisplayList.h"
 #include "Basic.h"
 #include "gobj.h"
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 
 /* One skinning matrix per cluster, 64 of 64 bytes, built by
  * shadow_EntryClusterShadow. */
@@ -464,6 +467,9 @@ typedef struct ClusterPoly { /* field names derived */
  * the vnop runs placed around the multiply and the accumulate. */
 static inline void applyWeightedVtx(void *dst, void *src, float w) /* derived name */
 {
+#ifdef TARGET_PS3
+    vu0AddWeightedPoint(dst, src, w);
+#else
     __asm__ __volatile__("lqc2 $vf8, 0(%1)\n\t"
                          "lqc2 $vf9, 0(%0)\n\t"
                          "mfc1 $8, %2\n\t"
@@ -487,6 +493,7 @@ static inline void applyWeightedVtx(void *dst, void *src, float w) /* derived na
                          :
                          : "r"(dst), "r"(src), "f"(w)
                          : "$8");
+#endif
 }
 
 static void shadow_EntryClusterShadow(Sub15C *o, float len)
@@ -516,10 +523,16 @@ static void shadow_EntryClusterShadow(Sub15C *o, float len)
         _GetCurrentMatrix(clusterMatrix + i * 0x40);
     }
 
+#ifndef TARGET_PS3
     __asm__ __volatile__("lq $8, 0(%0)" : : "r"(&zero) : "$8");
+#endif
     for (i = 0, p = x->parts; i < x->partCount; i++, p++) {
         for (k = 0; k < p->vtxCount; k++) {
+#ifdef TARGET_PS3
+            ((VECTOR *)p->vtxSave)[k] = zero;
+#else
             __asm__ __volatile__("sq $8, 0(%0)" : : "r"((Qw128 *)p->vtxSave + k) : "$8");
+#endif
         }
     }
 
@@ -569,6 +582,9 @@ static void shadow_EntryClusterShadow(Sub15C *o, float len)
  * operands. */
 static inline void applyCurrentMatrixV(void *dst, void *src) /* derived name */
 {
+#ifdef TARGET_PS3
+    vu0ApplyCurrentPoint(dst, src);
+#else
     __asm__ __volatile__("lqc2 $vf8, 0(%1)\n\t"
                          "vnop\n\t"
                          "vnop\n\t"
@@ -583,6 +599,7 @@ static inline void applyCurrentMatrixV(void *dst, void *src) /* derived name */
                          "sqc2 $vf9, 0(%0)"
                          :
                          : "r"(dst), "r"(src));
+#endif
 }
 
 #if defined(VERSION_NTSC) || defined(VERSION_AUG6) || defined(VERSION_JUN26)
@@ -701,6 +718,9 @@ static inline void loadVolumeMatrix(void *dir) /* derived name */
 {
     char *m = matrixptr + 0xC0;
 
+#ifdef TARGET_PS3
+    vu0VolumeStart(m, dir);
+#else
     __asm__ __volatile__("lqc2 $vf4, 0x0(%0)\n\t"
                          "lqc2 $vf5, 0x10(%0)\n\t"
                          "lqc2 $vf6, 0x20(%0)\n\t"
@@ -708,12 +728,16 @@ static inline void loadVolumeMatrix(void *dir) /* derived name */
                          "lqc2 $vf1, 0x0(%1)"
                          :
                          : "r"(m), "r"(dir));
+#endif
 }
 
 /* the six strip vertices out of the VU register file as integer
  * screen coordinates */
 static inline void storeVolumeVerts(void *dst) /* derived name */
 {
+#ifdef TARGET_PS3
+    vu0VolumeVerts(dst);
+#else
     __asm__ __volatile__("vftoi4.xyzw $vf26, $vf20\n\t"
                          "vftoi4.xyzw $vf27, $vf21\n\t"
                          "vftoi4.xyzw $vf28, $vf22\n\t"
@@ -728,6 +752,7 @@ static inline void storeVolumeVerts(void *dst) /* derived name */
                          "sqc2 $vf31, 0x50(%0)"
                          :
                          : "r"(dst));
+#endif
 }
 
 #ifdef VERSION_NTSC
@@ -938,6 +963,9 @@ static inline float clipVolumeEdge(VECTOR *pa, VECTOR *pb, float sgn) /* derived
     float dot;
     float fw, fh, t0, t1, t;
 
+#ifdef TARGET_PS3
+    dot = vu0VolumeEdge(pa, pb, &screenOrigin, &oa, &ob);
+#else
     __asm__ __volatile__("vmove.xyzw $vf10, $vf11\n\t"
                          "vmove.xyzw $vf13, $vf14\n\t"
                          "vmove.xyzw $vf20, $vf21\n\t"
@@ -993,6 +1021,7 @@ static inline float clipVolumeEdge(VECTOR *pa, VECTOR *pb, float sgn) /* derived
                          : "=f"(dot)
                          : "r"(pa), "r"(pb), "r"(&oa), "r"(&ob), "r"(&screenOrigin)
                          : "$7");
+#endif
 
     rate[0] = rate[1] = 1.0f;
     /* a wholly visible edge returns at once */
@@ -1086,6 +1115,9 @@ static inline float clipVolumeEdge(VECTOR *pa, VECTOR *pb, float sgn) /* derived
     /* slide each end of the projected edge to the clip parameter found for
      * it */
     if (0.0f < rate[0] && rate[0] < 1.0f) {
+#ifdef TARGET_PS3
+        vu0VolumeSlide(0, rate[0], &screenOrigin);
+#else
         __asm__ __volatile__("mfc1 $8, %0\n\t"
                              "qmtc2.ni $8, $vf8\n\t"
                              "vsubx.w $vf8, $vf0, $vf8x\n\t"
@@ -1102,8 +1134,12 @@ static inline float clipVolumeEdge(VECTOR *pa, VECTOR *pb, float sgn) /* derived
                              :
                              : "f"(rate[0]), "r"(&screenOrigin)
                              : "$8");
+#endif
     }
     if (0.0f < rate[1] && rate[1] < 1.0f) {
+#ifdef TARGET_PS3
+        vu0VolumeSlide(1, rate[1], &screenOrigin);
+#else
         __asm__ __volatile__("mfc1 $8, %0\n\t"
                              "qmtc2.ni $8, $vf8\n\t"
                              "vsubx.w $vf8, $vf0, $vf8x\n\t"
@@ -1120,6 +1156,7 @@ static inline float clipVolumeEdge(VECTOR *pa, VECTOR *pb, float sgn) /* derived
                              :
                              : "f"(rate[1]), "r"(&screenOrigin)
                              : "$8");
+#endif
     }
     return dot * sgn;
 }
@@ -1142,9 +1179,13 @@ static inline int clipVolumeHead(VECTOR *ta, VECTOR *ba, VECTOR *tb, VECTOR *bb,
     return state;
 }
 
+#ifdef TARGET_PS3
+#define VOLUME_EDGE(a, b, c) stripFaceZ[i] = vu0VolumeFaceZ(a, b, c)
+#else
 #define VOLUME_EDGE(a, b, c) /* derived name */                                                    \
     VU0_REG("vsub.xy $vf8, $vf" #a ", $vf" #b "\n\t"                                               \
             "vsub.xy $vf9, $vf" #c ", $vf" #b)
+#endif
 
 /* the facing z of the strip position i. The three positions that share a face
  * with the position two before them read the facing that one measured back
@@ -1179,6 +1220,7 @@ static inline float volumeStripFaceZ(int i) /* derived name */
     case 9:
         return -stripFaceZ[8];
     }
+#ifndef TARGET_PS3
     __asm__ __volatile__("vopmula.xyz ACC, $vf8, $vf9\n\t"
                          "vopmsub.xyz $vf2, $vf9, $vf8\n\t"
                          "vaddz.x $vf2, $vf0, $vf2z\n\t"
@@ -1187,6 +1229,7 @@ static inline float volumeStripFaceZ(int i) /* derived name */
                          : "=f"(stripFaceZ[i])
                          :
                          : "$7");
+#endif
     return stripFaceZ[i];
 }
 

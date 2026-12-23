@@ -19,8 +19,9 @@
 #include <assert.h>
 #include "Matrix.h"
 #include "vu0.h"
+#include "vu0game.h"
 
-static Mtx cur;            /* vf4-vf7 */
+Mtx vu0Current;
 static Vec stack[256];     /* VU0 data memory, 4 KB */
 static unsigned char sp;   /* vi15; the memory wraps at 256 */
 static unsigned int rnd = 0x3F800000;
@@ -28,13 +29,13 @@ static int vu0PushDepth;
 
 void _InitCurrentMatrix(void)
 {
-    cur = unitMatrix();
+    vu0Current = unitMatrix();
     sp = 0;
 }
 
 void _UnitCurrentMatrix(void)
 {
-    cur = unitMatrix();
+    vu0Current = unitMatrix();
     sp = 0;
 }
 
@@ -42,7 +43,7 @@ void _PushCurrentMatrix(void)
 {
     int i;
     for (i = 0; i < 4; i++) {
-        stack[sp++] = cur.r[i];
+        stack[sp++] = vu0Current.r[i];
     }
 }
 
@@ -50,110 +51,110 @@ void _PopCurrentMatrix(void)
 {
     int i;
     for (i = 3; i >= 0; i--) {
-        cur.r[i] = stack[--sp];
+        vu0Current.r[i] = stack[--sp];
     }
 }
 
 void _TransCurrentMatrix(void *v)
 {
-    VU0(tinyMtx(&cur) | tinyVec(v), cur.r[3] = apply(cur, load(v), z));
+    VU0(tinyMtx(&vu0Current) | tinyVec(v), vu0Current.r[3] = apply(vu0Current, load(v), z));
 }
 
 void _SetTransCurrentMatrix(void *v)
 {
-    cur.r[3] = load(v);
+    vu0Current.r[3] = load(v);
 }
 
 void _ClearTransCurrentMatrix(void)
 {
-    cur.r[3] = unitW;
+    vu0Current.r[3] = unitW;
 }
 
 void _RotCurrentMatrixX(short angle)
 {
     float c = GetTableCos(angle), s = GetTableSin(angle);
-    VU0(tinyMtx(&cur), cur = mul(cur, rotX(c, s), z));
+    VU0(tinyMtx(&vu0Current), vu0Current = mul(vu0Current, rotX(c, s), z));
 }
 
 void _RotCurrentMatrixY(short angle)
 {
     float c = GetTableCos(angle), s = GetTableSin(angle);
-    VU0(tinyMtx(&cur), cur = mul(cur, rotY(c, s), z));
+    VU0(tinyMtx(&vu0Current), vu0Current = mul(vu0Current, rotY(c, s), z));
 }
 
 void _RotCurrentMatrixZ(short angle)
 {
     float c = GetTableCos(angle), s = GetTableSin(angle);
-    VU0(tinyMtx(&cur), cur = mul(cur, rotZ(c, s), z));
+    VU0(tinyMtx(&vu0Current), vu0Current = mul(vu0Current, rotZ(c, s), z));
 }
 
 void _ScaleCurrentMatrix(float sx, float sy, float sz)
 {
     Mtx m = unitMatrix();
     m.r[0].x = A(0.0f, sx, 1), m.r[1].y = A(0.0f, sy, 1), m.r[2].z = A(0.0f, sz, 1);
-    VU0(tinyMtx(&cur) | tinyFloat(sx) | tinyFloat(sy) | tinyFloat(sz), cur = mul(cur, m, z));
+    VU0(tinyMtx(&vu0Current) | tinyFloat(sx) | tinyFloat(sy) | tinyFloat(sz), vu0Current = mul(vu0Current, m, z));
 }
 
 void _GetCurrentMatrix(void *dst)
 {
-    storeM(dst, cur);
+    storeM(dst, vu0Current);
 }
 
 void _GetCurrentMatrixTrans(void *dst)
 {
-    store(dst, cur.r[3]);
+    store(dst, vu0Current.r[3]);
 }
 
 void _SetCurrentMatrix(void *m)
 {
-    cur = loadM(m);
+    vu0Current = loadM(m);
 }
 
 void _MulCurrentMatrixR(void *m)
 {
-    VU0(tinyMtx(&cur) | tinyMtx(m), cur = mul(cur, loadM(m), z));
+    VU0(tinyMtx(&vu0Current) | tinyMtx(m), vu0Current = mul(vu0Current, loadM(m), z));
 }
 
 void _MulCurrentMatrixL(void *m)
 {
-    VU0(tinyMtx(&cur) | tinyMtx(m), cur = mul(loadM(m), cur, z));
+    VU0(tinyMtx(&vu0Current) | tinyMtx(m), vu0Current = mul(loadM(m), vu0Current, z));
 }
 
 void _ApplyCurrentMatrix(void *dst, void *src)
 {
-    VU0(tinyMtx(&cur) | tinyVec(src), store(dst, apply(cur, load(src), z)));
+    VU0(tinyMtx(&vu0Current) | tinyVec(src), store(dst, apply(vu0Current, load(src), z)));
 }
 
 void _RotTransPersCurrentMatrix(void *dst, void *src)
 {
     Vec v;
-    VU0(tinyMtx(&cur) | tinyVec(src), v = apply(cur, load(src), z));
+    VU0(tinyMtx(&vu0Current) | tinyVec(src), v = apply(vu0Current, load(src), z));
     store(dst, scale3q(v, vuInv(v.w), 1)); /* a large w can make any result tiny */
 }
 
 void _TransposeCurrentMatrix(void)
 {
-    VU0(tinyMtx(&cur), cur = transposeAdd(cur, z));
+    VU0(tinyMtx(&vu0Current), vu0Current = transposeAdd(vu0Current, z));
 }
 
 void _TransposeRotationCurrentMatrix(void)
 {
     Mtx t;
-    VU0(tinyMtx(&cur), t = transposeAdd(cur, z));
-    t.r[0].w = cur.r[0].w, t.r[1].w = cur.r[1].w, t.r[2].w = cur.r[2].w;
-    t.r[3] = cur.r[3];
-    cur = t;
+    VU0(tinyMtx(&vu0Current), t = transposeAdd(vu0Current, z));
+    t.r[0].w = vu0Current.r[0].w, t.r[1].w = vu0Current.r[1].w, t.r[2].w = vu0Current.r[2].w;
+    t.r[3] = vu0Current.r[3];
+    vu0Current = t;
 }
 
 void _InverseCurrentMatrix(void)
 {
-    int tiny = tinyMtx(&cur);
+    int tiny = tinyMtx(&vu0Current);
     Vec t;
-    VU0(tiny, t = scale3(cur.r[3], -1.0f, z));
+    VU0(tiny, t = scale3(vu0Current.r[3], -1.0f, z));
     t.w = 1.0f;
     _TransposeRotationCurrentMatrix();
-    cur.r[3] = unitW;
-    VU0(tiny, cur.r[3] = apply(cur, t, z));
+    vu0Current.r[3] = unitW;
+    VU0(tiny, vu0Current.r[3] = apply(vu0Current, t, z));
 }
 
 /* vf1-vf31 on the PS2. The slots of the registers not kept here stay as they are. */
@@ -161,7 +162,7 @@ void _PushVu0Registers(void)
 {
     int i;
     for (i = 0; i < 4; i++) {
-        stack[(unsigned char)(sp + 3 + i)] = cur.r[i];
+        stack[(unsigned char)(sp + 3 + i)] = vu0Current.r[i];
     }
     sp += 31;
 
@@ -176,7 +177,7 @@ void _PopVu0Registers(void)
     int i;
     sp -= 31;
     for (i = 0; i < 4; i++) {
-        cur.r[i] = stack[(unsigned char)(sp + 3 + i)];
+        vu0Current.r[i] = stack[(unsigned char)(sp + 3 + i)];
     }
 
     if (--vu0PushDepth < 0) {
@@ -293,12 +294,6 @@ float _GetNorm(void *v)
     VU0(tinyVec(v), return vuSqrt(dot3(u, u, z)));
 }
 
-/* a difference can be much smaller than the numbers it comes from, hence the higher limit */
-INLINE int tinyDiff(void *a, void *b)
-{
-    return tinyBelow(a, 4, TINY_LENGTH) | tinyBelow(b, 4, TINY_LENGTH);
-}
-
 float _GetLength(void *a, void *b)
 {
     Vec v;
@@ -409,6 +404,13 @@ void _InitRandom(float seed)
     a.f = A(seed, 1.0f, 1);
     b.f = A(seed, seed, 1);
     rnd = 0x3F800000 | ((a.i ^ b.i) & 0x7FFFFF);
+}
+
+void vu0SetRandom(float seed)
+{
+    IntFloat a;
+    a.f = seed;
+    rnd = 0x3F800000 | (a.i & 0x7FFFFF);
 }
 
 float _GetRandom(void)

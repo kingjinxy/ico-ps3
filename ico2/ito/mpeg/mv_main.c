@@ -323,9 +323,13 @@ static void termAll(void)
 /* the VU0 status register */
 static inline int vu0Stat(void) /* derived name */
 {
+#ifdef TARGET_PS3
+    return 0; /* there is no VU0 to wait for */
+#else
     int r;
     __asm__ __volatile__("cfc2.ni %0, $vi29" : "=r"(r));
     return r;
+#endif
 }
 
 int movie_init(char *name, int imageW, int imageH, int dbx, int dby, int mono, int clearCol)

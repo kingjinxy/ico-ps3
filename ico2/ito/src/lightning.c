@@ -12,6 +12,9 @@
 #include "lightning.h"
 #include "DisplayList.h"
 #include "DmaPacket.h"
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 
 /* the four control points lightning_test draws through */
 typedef struct { /* field names derived */
@@ -63,6 +66,9 @@ static __inline__ int clip_flags(LightningVtx *p) /* derived name */
 {
     int flags;
 
+#ifdef TARGET_PS3
+    flags = vu0Clip(p);
+#else
     __asm__ __volatile__(".set noreorder\n\t"
                          "lqc2 $vf1, 0(%1)\n\t"
                          "vclipw.xyzw $vf1, $vf1w\n\t"
@@ -76,6 +82,7 @@ static __inline__ int clip_flags(LightningVtx *p) /* derived name */
                          : "=r"(flags)
                          : "r"(p)
                          : "memory");
+#endif
     return flags;
 }
 
@@ -177,6 +184,9 @@ static void set_vertex(LightningVtx *dir, LightningVtx *pos, float u, int *col, 
 /* out = the 3x4 part of m applied to in */
 inline void apply_m34(void *out, void *m, void *in)
 {
+#ifdef TARGET_PS3
+    vu0ApplyDirection(out, m, in);
+#else
     __asm__ __volatile__(".set noreorder\n\t"
                          "lqc2 $vf8, 0x0(%2)\n\t"
                          "lqc2 $vf4, 0x0(%1)\n\t"
@@ -190,6 +200,7 @@ inline void apply_m34(void *out, void *m, void *in)
                          :
                          : "r"(out), "r"(m), "r"(in)
                          : "memory");
+#endif
 }
 
 /* a random value between lo and hi */
@@ -306,12 +317,16 @@ void DrawLightning2(int num, LightningVtx *v, LightningColor *col, float stepMin
         if (seed == one) {
             seed = 1.5f;
         }
+#ifdef TARGET_PS3
+        vu0SetRandom(seed);
+#else
         __asm__ __volatile__("ctc2.ni %0, $vi20\n\t"
                              "vnop\n\t"
                              "vnop\n\t"
                              "vnop"
                              :
                              : "r"(seed));
+#endif
     }
     if (stepMin < 15.0f) {
         stepMin = 15.0f;

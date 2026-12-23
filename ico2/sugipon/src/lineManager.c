@@ -5,6 +5,9 @@
 #include "Matrix.h"
 #include "main.h"
 #include "matrixDrive.h"
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 
 /* the GS PRIM values the plain line, the line strip and the gouraud line are
    drawn with */
@@ -109,6 +112,9 @@ int _getLine(float *o1, float *o2, float *from, float *to)
     inline void perspLine(float *o1, float *o2, float *a, float *b) /* derived name */
     {
         if (a[2] < 1.0f) {
+#ifdef TARGET_PS3
+            vu0CutNear(a, b);
+#else
             __asm__ __volatile__(".set noreorder\n\t"
                                  "lqc2 $vf8, 0x0(%0)\n\t"
                                  "lqc2 $vf9, 0x0(%1)\n\t"
@@ -124,7 +130,12 @@ int _getLine(float *o1, float *o2, float *from, float *to)
                                  "\n\t.set reorder"
                                  :
                                  : "r"(a), "r"(b));
+#endif
         }
+#ifdef TARGET_PS3
+        vu0ProjectXYZW(o1, a);
+        vu0ProjectXYZW(o2, b);
+#else
         __asm__ __volatile__(".set noreorder\n\t"
                              "lqc2 $vf8, 0x0(%0)\n\t"
                              "lqc2 $vf9, 0x0(%1)\n\t"
@@ -147,10 +158,14 @@ int _getLine(float *o1, float *o2, float *from, float *to)
                              "\n\t.set reorder"
                              :
                              : "r"(a), "r"(b), "r"(o1), "r"(o2));
+#endif
     }
 
     inline void clipAtX(float *d, float *a, float *b, float x) /* derived name */
     {
+#ifdef TARGET_PS3
+        vu0CutX(d, a, b, x);
+#else
         __asm__ __volatile__(".set noreorder\n\t"
                              "lqc2 $vf8, 0x0(%1)\n\t"
                              "lqc2 $vf9, 0x0(%2)\n\t"
@@ -168,10 +183,14 @@ int _getLine(float *o1, float *o2, float *from, float *to)
                              "\n\t.set reorder"
                              :
                              : "r"(d), "r"(a), "r"(b), "f"(x));
+#endif
     }
 
     inline void clipAtY(float *d, float *a, float *b, float y) /* derived name */
     {
+#ifdef TARGET_PS3
+        vu0CutY(d, a, b, y);
+#else
         __asm__ __volatile__(".set noreorder\n\t"
                              "lqc2 $vf8, 0x0(%1)\n\t"
                              "lqc2 $vf9, 0x0(%2)\n\t"
@@ -189,6 +208,7 @@ int _getLine(float *o1, float *o2, float *from, float *to)
                              "\n\t.set reorder"
                              :
                              : "r"(d), "r"(a), "r"(b), "f"(y));
+#endif
     }
 
     float r0[4];

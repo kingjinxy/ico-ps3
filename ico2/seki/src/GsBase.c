@@ -31,6 +31,9 @@
 #include "main.h"
 #include <libgraph.h>
 #include <libcdvd.h>
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 
 /* declared here with an int count, not through string.h, as in
    layout_action.c and puddle.c */
@@ -2093,6 +2096,9 @@ int gsb_ClipBox(float *p)
     for (i = 0; i < 8; q += 4, i++) {
         int cf;
 
+#ifdef TARGET_PS3
+        cf = vu0ClipCurrentPoint(q);
+#else
         __asm__ __volatile__(".set noreorder\n\t"
                              "lqc2 $vf8, 0x0(%1)\n\t"
                              "vmulax.xyzw ACC, $vf4, $vf8x\n\t"
@@ -2110,6 +2116,7 @@ int gsb_ClipBox(float *p)
                              : "=r"(cf)
                              : "r"(q)
                              : "memory");
+#endif
         all &= cf;
         any |= cf;
     }
@@ -2122,6 +2129,9 @@ int gsb_ClipBox(float *p)
     for (i = 0; i < 8; p += 4, i++) {
         int cf;
 
+#ifdef TARGET_PS3
+        cf = vu0ClipCurrentPointAt(p, 0.99f);
+#else
         __asm__ __volatile__(".set noreorder\n\t"
                              "mfc1 $8, %1\n\t"
                              "lqc2 $vf8, 0x0(%2)\n\t"
@@ -2142,6 +2152,7 @@ int gsb_ClipBox(float *p)
                              : "=r"(cf)
                              : "f"(0.99f), "r"(p)
                              : "memory");
+#endif
         c |= cf;
     }
     return (c & 0x20) ? 2 : 1;

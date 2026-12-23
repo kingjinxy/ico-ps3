@@ -315,3 +315,32 @@ The slow path costs more than the recompiled code. How often the game takes it i
   `vmax` and `vmini` use the host's float compare; the VU compares bits (PCSX2 does too), which differs for -0 and tiny numbers.
 - `vu0.h` and `libvu0.c` hold no game code and could serve SH2's native replacements as they are, once SH2 rounds toward zero or accepts
   last-bit differences.
+
+## The rest of the inline assembly in C (2026-12-23)
+
+`ps3/src/vu0game.c` and `sugiCommon.c` have the vector math that the game files kept in their own assembly. All 224 game files now compile
+for the PS3; none are linked or run yet.
+
+- **Checked against the assembly text itself.** Most of these blocks sit inside larger functions, so there was no separate recompiled
+  function to compare with. A small PC program takes the assembly out of the game's source and runs it with the PS2's rules (rounding toward
+  zero, tiny numbers as 0). 30 tests, 20,000 random inputs each (the shadow strip is one test of 232,000 comparisons), four seeds: 0 differ.
+  With the tiny-number check off, 20 of the first 27 tests fail.
+  The interpreter is ours, so a wrong idea of what an instruction does could be in both. The PS3 build agrees with the PC in RPCS3; not run on
+  the console.
+- **Float to int:** above the int range the PS2 and the PS3 give `7FFFFFFF`, x86 gives `80000000`. PC tests must allow for it.
+
+### Applies to SH2
+
+- **VU0 state can outlive a block.** Besides the current matrix, code here relies on the clip flags of the last three points, on the random
+  register, and on registers kept from one edge of a shadow to the next. Look for reads of registers that the block did not write.
+- **Stale words:** some blocks store a whole register after computing three of its words. The C leaves the fourth word alone; check that no
+  reader uses it. None does here.
+- **GCC accepts some PS2 assembly for the PPU without an error**, such as `.word` with a VU0 instruction in it. On the PS3 the macros are left
+  undefined, so that a leftover stops the build.
+- **`-w` hides calls to undefined macros and functions.** They show up only when linking, or with `nm`.
+- **Do not put two random calls in one argument list** in a test: the PC and PS3 compilers evaluate them in a different order.
+
+### Specific to ICO
+
+Different from the PS2 on purpose: the debug printers for VU1's registers print nothing, and the movie player does not wait for VU1 to finish
+(there is none). When the drawing code is written, check whether the movie player needs another wait there.

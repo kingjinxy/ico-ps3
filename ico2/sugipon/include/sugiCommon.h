@@ -36,6 +36,13 @@ static __inline__ float random_signed_b(void) /* derived name */
     return random_unit() * 2.0f - 1.0f;
 }
 
+#ifdef TARGET_PS3
+/* in ps3/src/sugiCommon.c */
+float plane_distance(const void *pos, const void *plane);
+float distance_squared(const void *a, const void *b);
+#define distance_squared_b distance_squared
+float distance_squared_xz(const void *a, const void *b);
+#else
 /* Signed distance from a point to a plane: dot(plane.xyz, pos.xyz) + plane.w,
    evaluated on VU0 in macro mode.  vf1 <- pos (first argument), vf2 <- plane. */
 static __inline__ float plane_distance(const void *pos, const void *plane) /* derived name */
@@ -110,6 +117,8 @@ static __inline__ float distance_squared_xz(const void *a, const void *b) /* der
                          : "$2");
     return d;
 }
+
+#endif /* TARGET_PS3 */
 
 /* byte-sum checksum over a buffer, for ReadSkeltonFile and
    CSVSYSTEM_ReadCharFiles */

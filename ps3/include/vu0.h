@@ -15,6 +15,8 @@
 typedef struct { float x, y, z, w; } Vec;
 typedef struct { Vec r[4]; } Mtx;
 
+extern Mtx vu0Current; /* the current matrix, vf4 to vf7; in Matrix.c */
+
 static const Vec unitW = {0.0f, 0.0f, 0.0f, 1.0f};
 
 static inline Vec load(const void *p)
@@ -95,6 +97,12 @@ INLINE int tinyVec(const void *p)
 INLINE int tinyMtx(const void *p)
 {
     return tinyBelow(p, 16, TINY);
+}
+
+/* a difference can be much smaller than the numbers it comes from, hence the higher limit */
+INLINE int tinyDiff(const void *a, const void *b)
+{
+    return tinyBelow(a, 4, TINY_LENGTH) | tinyBelow(b, 4, TINY_LENGTH);
 }
 
 INLINE int tinyFloat(float x)

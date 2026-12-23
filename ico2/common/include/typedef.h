@@ -897,6 +897,13 @@ typedef int sceVu0IVECTOR[4] __attribute__((aligned(16)));
  * Each emits exactly one instruction inside a volatile inline-asm block.
  * ------------------------------------------------------------------ */
 
+#ifdef TARGET_PS3
+/* C takes the place of all VU0 code, so none of its macros exist here and one left over does not compile. */
+#define SYNC() __asm__ __volatile__("sync" : : : "memory")
+#define EI() EIntr()
+#define BREAK() __asm__ __volatile__("trap")
+#else
+#define BREAK() __asm__ __volatile__("break")
 /* Memory sync barrier, stalls the CPU until pending stores commit.
  * Used as a fence between a write and an external observer (GS, IPU,
  * VU0/1, DMAC).  ico2 sites: ito/mpeg/mv_disp, ito/mpeg/mv_vobuf. */
@@ -1060,6 +1067,8 @@ typedef int sceVu0IVECTOR[4] __attribute__((aligned(16)));
  */
 #define VU0_NOREORDER_BEGIN() __asm__ __volatile__(".set noreorder")
 #define VU0_NOREORDER_END() __asm__ __volatile__(".set reorder")
+
+#endif /* TARGET_PS3 */
 
 /* the stage's display setting: the lights, fog, shadow, post effects and camera limits */
 typedef struct StageSetting { /* field names derived */

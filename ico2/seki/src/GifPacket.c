@@ -11,6 +11,9 @@
 #ifdef VERSION_JUN26
 #include "main.h"
 #include "debug.h"
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 #endif
 
 typedef struct { /* field names derived */
@@ -760,6 +763,9 @@ static inline void rotTransPers(int *dst, void *src) /* derived name */
    fixed-point screen coordinates, stored to dst, in one asm statement. */
 static inline void rotTransPers(volatile int *dst, void *src) /* derived name */
 {
+#ifdef TARGET_PS3
+    vu0ProjectI4(dst, src);
+#else
     __asm__ __volatile__(".set noreorder\n\t"
                          "lqc2 $vf8, 0x0(%1)\n\t"
                          "vmulax.xyzw ACC, $vf4, $vf8x\n\t"
@@ -775,6 +781,7 @@ static inline void rotTransPers(volatile int *dst, void *src) /* derived name */
                          :
                          : "r"(dst), "r"(src)
                          : "memory");
+#endif
 }
 #endif
 

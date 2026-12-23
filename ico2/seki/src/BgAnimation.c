@@ -22,6 +22,9 @@
 #include "lightning.h"
 #include "gamesys.h"
 #include <assert.h>
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 
 #ifdef VERSION_AUG6
 /* the bga object kinds' names, in kind order, for the debug display */
@@ -2205,6 +2208,9 @@ static void _RotTransCurrentMatrixYXZ(void *t, int *rot)
     sy = SIGNF(rot[1]) * _Sqrt(1.0f - cy * cy);
     sz = SIGNF(rot[2]) * _Sqrt(1.0f - cz * cz);
 
+#ifdef TARGET_PS3
+    vu0RotTransYXZ(t, cx, sx, cy, sy, cz, sz);
+#else
     /* The rotation pairs go into $vf21..$vf26 while the vmr32 chain builds
        the identity rows in $vf14..$vf17.  The sequence is one asm block
        because it is ordered by hand: every mfc1 is separated from the qmtc2
@@ -2308,6 +2314,7 @@ static void _RotTransCurrentMatrixYXZ(void *t, int *rot)
     VU0_V2OP(vmove.xyzw, 5, 11);
     VU0_V2OP(vmove.xyzw, 6, 12);
     VU0_V2OP(vmove.xyzw, 7, 13);
+#endif
 #endif
 }
 

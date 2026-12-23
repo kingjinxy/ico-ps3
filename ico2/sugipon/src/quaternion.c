@@ -6,6 +6,9 @@
 
 #ifdef VERSION_JUN26
 #include <stdio.h>
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 #endif
 
 inline void MultiQuaternion(void *out, void *qa, void *qb);
@@ -101,6 +104,9 @@ void GetMatrixFromQuaternion(void *mtx, void *q)
 {
     float *m = mtx;
 
+#ifdef TARGET_PS3
+    vu0QuatToRotation(mtx, q);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf11, 0x0($5)\n"
                          "lqc2 $vf12, 0x0(%0)\n"
@@ -134,6 +140,7 @@ void GetMatrixFromQuaternion(void *mtx, void *q)
                          :
                          : "r"(quatToMatrixScale)
                          : "memory");
+#endif
     CopyVector(m + 12, ZeroPoint);
 }
 
@@ -200,6 +207,9 @@ void GetInverseQuaternion(void *dst, void *src)
 void RegularizeQuaternion(void *q)
 {
     float d;
+#ifdef TARGET_PS3
+    d = vu0QuatDot(q, q);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf14, 0x0(%1)\n"
                          "lqc2 $vf15, 0x0(%1)\n"
@@ -213,12 +223,16 @@ void RegularizeQuaternion(void *q)
                          : "=f"(d)
                          : "r"(q)
                          : "$2");
+#endif
     _ScaleVector(q, q, 1.0f / _Sqrt(d));
 }
 
 inline float GetQuaternionCosRadian(void *qa, void *qb)
 {
     float r;
+#ifdef TARGET_PS3
+    r = vu0QuatDot(qa, qb);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf14, 0x0(%1)\n"
                          "lqc2 $vf15, 0x0(%2)\n"
@@ -232,6 +246,7 @@ inline float GetQuaternionCosRadian(void *qa, void *qb)
                          : "=f"(r)
                          : "r"(qa), "r"(qb)
                          : "$2");
+#endif
     return r;
 }
 
@@ -420,6 +435,9 @@ inline void SetQuaternionByAxisRotateEAngle(float *out, float *in, float x, floa
 
 inline void MultiQuaternion(void *out, void *qa, void *qb)
 {
+#ifdef TARGET_PS3
+    vu0QuatMul(out, qa, qb);
+#else
     VU0_LSV(lqc2, 11, 0x0, 5);
     VU0_LSV(lqc2, 12, 0x0, 6);
     VU0_V3OP(vmul.xyzw, 13, 11, 12);
@@ -433,6 +451,7 @@ inline void MultiQuaternion(void *out, void *qa, void *qb)
     VU0_V3OP(vadd.xyz, 13, 14, 15);
     VU0_V3OP(vadd.xyz, 13, 13, 16);
     VU0_LSV(sqc2, 13, 0x0, 4);
+#endif
 }
 
 inline void DivQuaternion(void *self, void *qa, void *qb)
@@ -445,6 +464,9 @@ inline void DivQuaternion(void *self, void *qa, void *qb)
 
 inline void GetMatrixFromQuaternionRotElem(void *mtx, void *q)
 {
+#ifdef TARGET_PS3
+    vu0QuatToRotation(mtx, q);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf11, 0x0($5)\n"
                          "lqc2 $vf12, 0x0(%0)\n"
@@ -478,12 +500,16 @@ inline void GetMatrixFromQuaternionRotElem(void *mtx, void *q)
                          :
                          : "r"(quatToMatrixScale)
                          : "memory");
+#endif
 }
 
 inline void GetMatrixFromQuaternionPos(void *mtx, void *q, void *pos)
 {
     float *m = mtx;
 
+#ifdef TARGET_PS3
+    vu0QuatToRotation(m, q);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf11, 0x0(%2)\n"
                          "lqc2 $vf12, 0x0(%0)\n"
@@ -517,6 +543,7 @@ inline void GetMatrixFromQuaternionPos(void *mtx, void *q, void *pos)
                          :
                          : "r"(quatToMatrixScale), "r"(m), "r"(q)
                          : "memory");
+#endif
     CopyVector(m + 12, pos);
     m[15] = 1.0f;
 }
@@ -574,6 +601,9 @@ inline void RotQuaternionX(void *self, short ang)
     f = GetTableSin(half);
     _ScaleVector((int *)buf, axis, f);
     *(float *)(buf + 0xC) = GetTableCos(half);
+#ifdef TARGET_PS3
+    vu0QuatMul(self, self, buf);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf11, 0x0(%0)\n"
                          "lqc2 $vf12, %1\n"
@@ -592,6 +622,7 @@ inline void RotQuaternionX(void *self, short ang)
                          :
                          : "r"(self), "m"(buf[0])
                          : "memory");
+#endif
 }
 
 inline void RotQuaternionY(void *self, short ang)
@@ -603,6 +634,9 @@ inline void RotQuaternionY(void *self, short ang)
     f = GetTableSin(half);
     _ScaleVector((int *)buf, axis, f);
     *(float *)(buf + 0xC) = GetTableCos(half);
+#ifdef TARGET_PS3
+    vu0QuatMul(self, self, buf);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf11, 0x0(%0)\n"
                          "lqc2 $vf12, %1\n"
@@ -621,6 +655,7 @@ inline void RotQuaternionY(void *self, short ang)
                          :
                          : "r"(self), "m"(buf[0])
                          : "memory");
+#endif
 }
 
 inline void RotQuaternionZ(void *self, short ang)
@@ -632,6 +667,9 @@ inline void RotQuaternionZ(void *self, short ang)
     f = GetTableSin(half);
     _ScaleVector((int *)buf, axis, f);
     *(float *)(buf + 0xC) = GetTableCos(half);
+#ifdef TARGET_PS3
+    vu0QuatMul(self, self, buf);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf11, 0x0(%0)\n"
                          "lqc2 $vf12, %1\n"
@@ -650,12 +688,16 @@ inline void RotQuaternionZ(void *self, short ang)
                          :
                          : "r"(self), "m"(buf[0])
                          : "memory");
+#endif
 }
 
 inline void RotQuaternionEAX(void *self, float *in)
 {
     float q[4];
     SetQuaternionByAxisRotateEAngle(q, in, 1.0f, 0.0f, 0.0f);
+#ifdef TARGET_PS3
+    vu0QuatMul(self, self, q);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf11, 0x0(%0)\n"
                          "lqc2 $vf12, %1\n"
@@ -674,12 +716,16 @@ inline void RotQuaternionEAX(void *self, float *in)
                          :
                          : "r"(self), "m"(q[0])
                          : "memory");
+#endif
 }
 
 inline void RotQuaternionEAZ(void *self, float *in)
 {
     float q[4];
     SetQuaternionByAxisRotateEAngle(q, in, 0.0f, 0.0f, 1.0f);
+#ifdef TARGET_PS3
+    vu0QuatMul(self, self, q);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf11, 0x0(%0)\n"
                          "lqc2 $vf12, %1\n"
@@ -698,6 +744,7 @@ inline void RotQuaternionEAZ(void *self, float *in)
                          :
                          : "r"(self), "m"(q[0])
                          : "memory");
+#endif
 }
 
 inline void GetXUnitVectorOfQuaternion(float *out, float *q)
@@ -762,6 +809,9 @@ inline void GetDifferencialQuaternionWithNoRegularize(void *out, void *a, void *
 inline float GetQuaternionMagnitude(void *q)
 {
     float r;
+#ifdef TARGET_PS3
+    r = vu0QuatDot(q, q);
+#else
     __asm__ __volatile__(".set noreorder\n"
                          "lqc2 $vf14, 0x0(%1)\n"
                          "lqc2 $vf15, 0x0(%1)\n"
@@ -773,5 +823,6 @@ inline float GetQuaternionMagnitude(void *q)
                          ".set reorder\n"
                          : "=r"(r)
                          : "r"(q));
+#endif
     return _Sqrt(r);
 }

@@ -21,6 +21,9 @@
 #include "Matrix.h"
 #include "windField.h"
 #include "clothAnimation.h"
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 
 typedef struct { /* field names derived */
     float v[4];
@@ -1119,6 +1122,9 @@ static __inline__ float xzLengthSquare(const void *p) /* derived name */
 {
     float d;
     /* one asm block in plane_distance's style, without a memory clobber */
+#ifdef TARGET_PS3
+    d = vu0LengthSquareXZ(p);
+#else
     __asm__ __volatile__("lqc2 $vf4, 0x0(%1)\n\t"
                          "vmul.xz $vf4, $vf4, $vf4\n\t"
                          "vaddz.x $vf4, $vf4, $vf4z\n\t"
@@ -1127,6 +1133,7 @@ static __inline__ float xzLengthSquare(const void *p) /* derived name */
                          : "=f"(d)
                          : "r"(p)
                          : "$2");
+#endif
     return d;
 }
 
@@ -1860,6 +1867,9 @@ static __inline__ float fSqrtInv_i(float x) /* derived name */
 {
     float r;
 
+#ifdef TARGET_PS3
+    r = vu0InvSqrt(x);
+#else
     __asm__ __volatile__("mfc1 $8, %1\n\t"
                          "qmtc2.ni $8, $vf4\n\t"
                          "vrsqrt Q, $vf0w, $vf4x\n\t"
@@ -1869,6 +1879,7 @@ static __inline__ float fSqrtInv_i(float x) /* derived name */
                          : "=f"(r)
                          : "f"(x)
                          : "$2", "$8");
+#endif
     return r;
 }
 
@@ -1876,6 +1887,9 @@ static __inline__ float xzInvLength_i(const void *v) /* derived name */
 {
     float r;
 
+#ifdef TARGET_PS3
+    r = vu0InvLengthXZ(v);
+#else
     __asm__ __volatile__("lqc2 $vf4, 0x0(%1)\n\t"
                          "vmul.xz $vf4, $vf4, $vf4\n\t"
                          "vaddz.x $vf4, $vf4, $vf4z\n\t"
@@ -1886,11 +1900,15 @@ static __inline__ float xzInvLength_i(const void *v) /* derived name */
                          : "=f"(r)
                          : "r"(v)
                          : "$2");
+#endif
     return r;
 }
 
 static __inline__ void scaleVectorXZ_i(void *d, const void *s, float k) /* derived name */
 {
+#ifdef TARGET_PS3
+    vu0ScaleXZ(d, s, k);
+#else
     __asm__ __volatile__("lqc2 $vf4, 0x0(%1)\n\t"
                          "mfc1 $8, %2\n\t"
                          "qmtc2.ni $8, $vf5\n\t"
@@ -1899,6 +1917,7 @@ static __inline__ void scaleVectorXZ_i(void *d, const void *s, float k) /* deriv
                          :
                          : "r"(d), "r"(s), "f"(k)
                          : "$8");
+#endif
 }
 
 static __inline__ float subAndGetInvLength_i(void *d, const void *a,
@@ -1906,6 +1925,9 @@ static __inline__ float subAndGetInvLength_i(void *d, const void *a,
 {
     float inv;
 
+#ifdef TARGET_PS3
+    inv = vu0SubInvLength(d, a, b);
+#else
     __asm__ __volatile__("lqc2 $vf1, 0x0(%1)\n\t"
                          "lqc2 $vf2, 0x0(%2)\n\t"
                          "vsub.xyzw $vf4, $vf1, $vf2\n\t"
@@ -1920,12 +1942,16 @@ static __inline__ float subAndGetInvLength_i(void *d, const void *a,
                          : "=f"(inv)
                          : "r"(a), "r"(b), "r"(d)
                          : "$2");
+#endif
     return inv;
 }
 
 static __inline__ void scaleAndAddVectorXYZ_i(void *d, const void *a, const void *b,
                                               float k) /* derived name */
 {
+#ifdef TARGET_PS3
+    vu0AddScaledXYZ(d, a, b, k);
+#else
     __asm__ __volatile__("lqc2 $vf4, 0x0(%1)\n\t"
                          "lqc2 $vf5, 0x0(%2)\n\t"
                          "mfc1 $8, %3\n\t"
@@ -1936,6 +1962,7 @@ static __inline__ void scaleAndAddVectorXYZ_i(void *d, const void *a, const void
                          :
                          : "r"(d), "r"(a), "r"(b), "f"(k)
                          : "$8");
+#endif
 }
 
 static __inline__ void tensionMove_i(void *out, const void *a, const void *b, float k,
@@ -2720,6 +2747,54 @@ float GetChainCollision(ChainSet *sys, void *pos, float r)
     return -1.0f;
 }
 
+#ifdef TARGET_PS3
+float FSqrtInv(float x)
+{
+    return vu0InvSqrt(x);
+}
+
+float getXZLength(void *v)
+{
+    return _Sqrt(vu0LengthSquareXZ(v));
+}
+
+float getXZInvLength(void *v)
+{
+    return vu0InvLengthXZ(v);
+}
+
+float getXZLengthSquare(void *v)
+{
+    return vu0LengthSquareXZ(v);
+}
+
+float subAndGetInvLength(void *d, const void *a, const void *b)
+{
+    return vu0SubInvLength(d, a, b);
+}
+
+void scaleAndAddVectorXYZ(void *d, const void *a, const void *b, float k)
+{
+    vu0AddScaledXYZ(d, a, b, k);
+}
+
+void scaleVectorXZ(void *d, const void *s, float k)
+{
+    vu0ScaleXZ(d, s, k);
+}
+
+void tensionMoveNoReduce(void *out, void *a, void *b, float k)
+{
+    VECTOR buf;
+    k *= vu0SubInvLength(&buf, a, b);
+    vu0AddScaledXYZ(out, b, &buf, k);
+}
+
+void tensionMove(void *out, void *a, void *b, float k, float lim)
+{
+    tensionMove_i(out, a, b, k, lim);
+}
+#else
 void FSqrtInv(void)
 {
     VU0_NOREORDER_BEGIN();
@@ -2884,6 +2959,8 @@ void tensionMove(void *out, void *a, void *b, float k, float lim)
         VU0_LSV(sqc2, 4, 0x0, 4);
     }
 }
+
+#endif
 
 void getCrossPoint(void *out, void *seg, void *plane)
 {

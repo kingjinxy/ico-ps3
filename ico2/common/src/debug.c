@@ -3514,6 +3514,9 @@ void debug_PrintMatrix(float *arg)
 
 void debug_DispVu1FReg(int no, int mode)
 {
+#ifdef TARGET_PS3
+    /* there is no VU1 */
+#else
     int i;
     float f[4];
     int buf[4];
@@ -3546,6 +3549,7 @@ void debug_DispVu1FReg(int no, int mode)
             }
         }
     }
+#endif
 }
 
 #ifdef VERSION_NTSC
@@ -3560,6 +3564,9 @@ static unsigned char modeBlink = 0; /* derived name */
 
 inline void debug_DispVu1IReg(int no)
 {
+#ifdef TARGET_PS3
+    /* there is no VU1 */
+#else
     int i;
     int buf[4];
     if (no >= 0) {
@@ -3575,6 +3582,7 @@ inline void debug_DispVu1IReg(int no)
             debug_StdPrintfDummy("VI%02d:%08x %08x %08x %08x\n", i, buf[0], buf[1], buf[2], buf[3]);
         }
     }
+#endif
 }
 
 #ifdef VERSION_JUN26
@@ -3589,6 +3597,9 @@ static unsigned char modeBlink = 0; /* derived name */
 
 inline void debug_DispVu1SReg(int no)
 {
+#ifdef TARGET_PS3
+    /* there is no VU1 */
+#else
     int i;
     int buf[4];
     if (no >= 0) {
@@ -3604,6 +3615,7 @@ inline void debug_DispVu1SReg(int no)
             debug_StdPrintfDummy("VS%02d:%08x %08x %08x %08x\n", i, buf[0], buf[1], buf[2], buf[3]);
         }
     }
+#endif
 }
 
 inline int gsResetFunc(int val)

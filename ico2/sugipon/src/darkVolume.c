@@ -16,6 +16,9 @@
 
 #ifdef VERSION_JUN26
 #include "Primitive.h"
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 
 /* .bss in this build: one 136-float hatch row, the centre the game-over dark
    volume and its shock ring spread from (uninitialised: the object has no
@@ -228,11 +231,18 @@ static __inline__ void projectVertex(void *dst, const void *src) /* derived name
 #else
 static long stripPrim = 0x144; /* derived name */
 
+#ifdef TARGET_PS3
+static float screenClampHi, screenClampLo; /* vf12, vf13 */
+#endif
+
 /* project one object-space vertex through the VU0 matrix in vf4 to vf7,
    clamp it to the screen limits vf12 and vf13 carry and store the 12.4 fixed
    point result */
 static __inline__ void projectVertex(void *dst, const void *src) /* derived name */
 {
+#ifdef TARGET_PS3
+    vu0ProjectClampI4(dst, src, screenClampLo, screenClampHi);
+#else
     __asm__ __volatile__("lqc2 $vf8, 0x0(%1)\n\t"
                          "vmulax.xyzw ACC, $vf4, $vf8x\n\t"
                          "vmadday.xyzw ACC, $vf5, $vf8y\n\t"
@@ -247,6 +257,7 @@ static __inline__ void projectVertex(void *dst, const void *src) /* derived name
                          "sqc2 $vf11, 0x0(%0)"
                          :
                          : "r"(dst), "r"(src));
+#endif
 }
 #endif
 
@@ -478,6 +489,10 @@ static float sinA[8]; /* derived name */
    vf12 in projectVertex */
 static __inline__ void setScreenClamp(float hi, float lo) /* derived name */
 {
+#ifdef TARGET_PS3
+    screenClampHi = hi;
+    screenClampLo = lo;
+#else
     __asm__ __volatile__("mfc1 $8, %0\n\t"
                          "qmtc2.ni $8, $vf12\n\t"
                          "mfc1 $8, %1\n\t"
@@ -485,6 +500,7 @@ static __inline__ void setScreenClamp(float hi, float lo) /* derived name */
                          :
                          : "f"(hi), "f"(lo)
                          : "$8");
+#endif
 }
 #endif
 
@@ -505,6 +521,9 @@ static __inline__ void drawCut(float *v, int n, DVColor col, int neg) /* derived
 static __inline__ void addScaledVectorXYZ(void *dst, const void *base, const void *v,
                                           float s) /* derived name */
 {
+#ifdef TARGET_PS3
+    vu0AddScaledXYZ(dst, base, v, s);
+#else
     __asm__ __volatile__("lqc2 $vf14, 0x0(%1)\n\t"
                          "lqc2 $vf15, 0x0(%2)\n\t"
                          "mfc1 $8, %3\n\t"
@@ -515,6 +534,7 @@ static __inline__ void addScaledVectorXYZ(void *dst, const void *base, const voi
                          :
                          : "r"(dst), "r"(base), "r"(v), "f"(s)
                          : "$8");
+#endif
 }
 #endif
 

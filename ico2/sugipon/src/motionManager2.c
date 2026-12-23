@@ -2150,6 +2150,19 @@ static inline float motDecodeS16(int h) /* derived name */
 }
 
 #ifndef VERSION_JUN26
+#ifdef TARGET_PS3
+static float motSqrt; /* the Q register */
+
+static inline void motSqrtStart(float d)
+{
+    motSqrt = _Sqrt(1.0f - d);
+}
+
+static inline float motSqrtEnd(void)
+{
+    return motSqrt;
+}
+#else
 /* the VU0 square root split in two so the Q-pipeline latency is covered by
    the vector copy in between */
 static inline void motSqrtStart(float d) /* derived name */
@@ -2177,6 +2190,7 @@ static inline float motSqrtEnd(void) /* derived name */
                          : "=f"(r));
     return r;
 }
+#endif
 #endif
 
 void _getS16MotRotElem(void *dst, void *src)

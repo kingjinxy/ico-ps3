@@ -241,3 +241,16 @@ Left:
 
 Left:
 - Count how often the slow path runs once the game does. `_RotTransPersCurrentMatrix` could be faster. Then `sugiCommon.h` and the other 35 files.
+
+## DATE: 2026-12-23 10:09:54 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: all game files compile for the PS3
+
+- `sugiCommon.h` and the other files with inline assembly: the math is in `ps3/src/vu0game.c` and `ps3/src/sugiCommon.c`, called behind
+  `TARGET_PS3`. 224 of 224 game files compile (189 before), 0 errors. The PAL build still matches byte for byte.
+- New math against the assembly in the source: 30 tests, 20,000 inputs, four seeds, 0 differ. RPCS3 agrees with the PC on all 30.
+  `Matrix.c` and `libvu0.c` rerun: 77 functions, 0 differ; RPCS3 agrees on all 76. Method and limits in `docs/lessons.md`.
+- Not covered by those tests: `vu0SetRandom` (three lines, read only), and the game functions around the replaced blocks.
+- The tests are in `ps3/build/recomp/tune/game/` (not in git: they contain game code).
+
+Left:
+- The new math on the console. Then stubs for Sony's libraries, with a list of them, until everything links.

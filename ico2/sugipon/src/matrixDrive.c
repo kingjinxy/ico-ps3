@@ -3,7 +3,12 @@
 #include "tableSin.h"
 #include <libvu0.h>
 #include "matrixDrive.h"
+#ifdef TARGET_PS3
+#include "Matrix.h"
+#include "vu0game.h"
+#endif
 
+#ifndef TARGET_PS3
 /* Quadword copies this file alone uses; the wrappers shared with other
    programmers' trees are in ../common/include/typedef.h.  dst/src are
    implicit in $a0/$a1: each macro is the BODY of a two-pointer wrapper. */
@@ -27,6 +32,8 @@
 /* lq/sq of 16 bytes through $a2, with the base bound from a C pointer. */
 #define LQ16_FROM(p) __asm__ __volatile__("lq $6, 0(%0)" : : "r"(p) : "memory") /* derived name */
 #define SQ16_TO(p) __asm__ __volatile__("sq $6, 0(%0)" : : "r"(p) : "memory")   /* derived name */
+
+#endif
 
 /* a matrix as UnitRotation keeps it: its translation row moved as one
    128-bit quadword around the unit fill */
@@ -445,43 +452,70 @@ void MatrixDrive_SetTransposeMatrix(void *dstMtx, void *srcMtx)
 
 void CopyVector(void *dst, void *src)
 {
+#ifdef TARGET_PS3
+    _CopyVector(dst, src);
+#else
     QCOPY16("$6");
+#endif
 }
 
 void CopyIVector(void *dst, void *src)
 {
+#ifdef TARGET_PS3
+    _CopyIVector(dst, src);
+#else
     QCOPY16("$6");
+#endif
 }
 
 void CopyMatrix(void *dst, void *src)
 {
+#ifdef TARGET_PS3
+    _CopyMatrix(dst, src);
+#else
     QCOPY64_SERIAL("$6");
+#endif
 }
 
 void CopyMatrixUncached(void *dst, void *src)
 {
+#ifdef TARGET_PS3
+    _CopyMatrix(dst, src);
+#else
     MAP_A0_TO_SPR();
     QCOPY64_SERIAL("$6");
+#endif
 }
 
 void AddVectorXYZ(void *d, void *a, void *b)
 {
+#ifdef TARGET_PS3
+    _AddVectorXYZ(d, a, b);
+#else
     VU0_LSV(lqc2, 4, 0x0, 5);
     VU0_LSV(lqc2, 5, 0x0, 6);
     VU0_V3OP(vadd.xyz, 4, 4, 5);
     VU0_LSV(sqc2, 4, 0x0, 4);
+#endif
 }
 
 void SubVectorXYZ(void *d, void *a, void *b)
 {
+#ifdef TARGET_PS3
+    _SubVectorXYZ(d, a, b);
+#else
     VU0_LSV(lqc2, 4, 0x0, 5);
     VU0_LSV(lqc2, 5, 0x0, 6);
     VU0_V3OP(vsub.xyz, 4, 4, 5);
     VU0_LSV(sqc2, 4, 0x0, 4);
+#endif
 }
 
 void UnitRotation(void *m)
 {
+#ifdef TARGET_PS3
+    _UnitRotation(m);
+#else
     MatDrive *mat = m;
     Qw128 tmp[1];
     void *p = &mat->q;
@@ -490,10 +524,14 @@ void UnitRotation(void *m)
     sceVu0UnitMatrix(mat);
     LQ16_FROM(tmp);
     SQ16_TO(p);
+#endif
 }
 
 float FSqrt(float x)
 {
+#ifdef TARGET_PS3
+    return _Sqrt(x);
+#else
     VU0_NOREORDER_BEGIN();
     VU0_MFC1(8, 12);
     VU0_QMTC2_NI(8, 4);
@@ -504,10 +542,14 @@ float FSqrt(float x)
     VU0_CFC2_NI(2, 22);
     VU0_MTC1(2, 0);
     VU0_NOREORDER_END();
+#endif
 }
 
 float VectorLength(void *v)
 {
+#ifdef TARGET_PS3
+    return _GetNorm(v);
+#else
     VU0_LSV(lqc2, 4, 0x0, 4);
     VU0_V3OP(vmul.xyz, 4, 4, 4);
     VU0_V3OP_BC(vaddy.x, 4, 4, 4, y);
@@ -518,20 +560,28 @@ float VectorLength(void *v)
     VU0_CFC2_NI(2, 22);
     VU0_MTC1(2, 0);
     VU0_NOREORDER_END();
+#endif
 }
 
 float VectorLengthSquare(void *v)
 {
+#ifdef TARGET_PS3
+    return vu0LengthSquare(v);
+#else
     VU0_LSV(lqc2, 3, 0x0, 4);
     VU0_V3OP(vmul.xyz, 3, 3, 3);
     VU0_V3OP_BC(vaddy.x, 3, 3, 3, y);
     VU0_V3OP_BC(vaddz.x, 3, 3, 3, z);
     VU0_QMFC2_NI(2, 3);
     VU0_MTC1(2, 0);
+#endif
 }
 
 float GetPointDistance(void *a, void *b)
 {
+#ifdef TARGET_PS3
+    return _GetLength(a, b);
+#else
     sceVu0FVECTOR v;
     float r;
     sceVu0SubVector(v, a, b);
@@ -547,4 +597,5 @@ float GetPointDistance(void *a, void *b)
                          : "=r"(r)
                          : "r"(v));
     return r;
+#endif
 }

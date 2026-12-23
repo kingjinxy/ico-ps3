@@ -7,6 +7,12 @@
 #include <string.h>
 #include <assert.h>
 
+#ifdef TARGET_PS3
+#define BREAK() __asm__ __volatile__("trap")
+#else
+#define BREAK() __asm__ __volatile__("break")
+#endif
+
 typedef struct IosMemTag { /* field names derived */
     char c[16];
 } IosMemTag; /* derived name */
@@ -366,7 +372,7 @@ void *iosMallocDebug(IosMemPart *part, int size, const char *file, int line)
                 part->name, size, (float)size / 1024.0f / 1024.0f);
         debug_assertMessage(file, line, msg);
     }
-    __asm__ __volatile__("break");
+    BREAK();
 #ifdef VERSION_JUN26
     debug_assert(__FILE__, LN(598, 598, 598, 598, 595, 686, 598));
     __assert(__FILE__, LN(598, 598, 598, 598, 595, 686, 598), "0");
@@ -539,7 +545,7 @@ inline void *iosMallocDebug(IosMemPart *part, int size, const char *file, int li
         sprintf(buf, "MALLOC: NO EMEMORY FOR PARTITION \"%s\"\nSIZE %d BYTES (%1.1fM)\n",
                 part->name, size, (float)size / 1024.0f / 1024.0f);
         debug_assertMessage(file, line, buf);
-        __asm__ __volatile__("break");
+        BREAK();
         debug_assert(__FILE__, LN(716, 716, 716, 716, 716, 716, 716));
         __assert(__FILE__, LN(716, 716, 716, 716, 716, 716, 716), "0");
     }
@@ -601,7 +607,7 @@ void *iosFree(void *ptr)
     debug_StdPrintfDummy("mem:free ");
     if (ptr == 0) {
         debug_StdPrintfDummy("null memory pointer\n");
-        __asm__ __volatile__("break");
+        BREAK();
         debug_assertMessage(__FILE__, LN(820, 820, 820, 820, 804, 786, 820),
                             "IOSFREE(): NULL MEMORY POINTER\n");
 #ifdef VERSION_AUG6
@@ -940,13 +946,13 @@ void *iosReallocDebug(void *ptr, unsigned int size)
     nd = node->next;
     if (strcmp(nd->tag, "<FREE AREA>____") != 0) {
         debug_StdPrintfDummy("mem:realloc; not support yet\n");
-        __asm__ __volatile__("break");
+        BREAK();
         return 0;
     }
     n = (size + 0xF) >> 4;
     if (node->size - 0x40 < n) {
         debug_StdPrintfDummy("mem:realloc; not enough memory\n");
-        __asm__ __volatile__("break");
+        BREAK();
         return 0;
     }
     d = node->size - n;

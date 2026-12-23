@@ -27,6 +27,9 @@
 #include <assert.h>
 #include "sceneManager.h"
 #include "Primitive.h"
+#ifdef TARGET_PS3
+#include "vu0game.h"
+#endif
 
 typedef struct { /* field names derived */
     float x;
@@ -377,6 +380,9 @@ static void dispEnemyObject(void *self)
         ptr[i] = &buf[i];
         _SetCurrentMatrix((char *)GOBJ_SUB(self)->nodeMtx + i * 0x40);
         _MulCurrentMatrixL(matrixptr + 0x100);
+#ifdef TARGET_PS3
+        buf[i].z = vu0ProjectZ(ZeroPoint);
+#else
         __asm__ __volatile__("lqc2 $vf8, 0x0(%0)\n\t"
                              "vmulax.xyzw ACC, $vf4, $vf8x\n\t"
                              "vmadday.xyzw ACC, $vf5, $vf8y\n\t"
@@ -390,6 +396,7 @@ static void dispEnemyObject(void *self)
                              :
                              : "r"(ZeroPoint), "r"(&buf[i])
                              : "memory");
+#endif
         buf[i].idx = i;
     }
 
