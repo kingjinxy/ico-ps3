@@ -119,6 +119,19 @@ static inline float absf(float x)
 #define GOBJ_SUB(o) ((Sub15C *)*(int *)&((GObj *)(o))->dobj)
 #endif
 
+#ifdef TARGET_PS3
+/* dobj is an 8-byte pointer here: its int view would be the empty high half */
+#undef GOBJ_SUB
+#define GOBJ_SUB(o) (((GObj *)(o))->dobj)
+#define GOBJ_SUB_SET(o, v) (((GObj *)(o))->dobj = (Sub15C *)(v))
+/* step a pointer through records of another type */
+#define PTR_POSTINC(ptrtype, p) (*(__typeof__(ptrtype) *)&(p))++
+#else
+#define GOBJ_SUB_SET(o, v) (*(int *)&((GObj *)(o))->dobj = (int)(v))
+/* the cast used as an lvalue, which only the old compiler accepts and whose code it matches */
+#define PTR_POSTINC(ptrtype, p) ((ptrtype)(p))++
+#endif
+
 /* The 0x164 actor slot, the companion of GOBJ_SUB: the action-state object the
  * per-object functions run their state machines out of. */
 #define GOBJ_ACT(o) ((Act *)((GObj *)(o))->act)

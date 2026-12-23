@@ -275,7 +275,7 @@ inline GObj *CreateLayoutedGObj(int id, int model, int accessary, int light, voi
     void *(*fn)(GObj *, void *);
 
     /* the 0x15C slot is the int handle GOBJ_SUB reads (typedef.h) */
-    *(int *)&gobj->dobj = (int)dobj;
+    GOBJ_SUB_SET(gobj, dobj);
     dobj->accessary = accessary;
 
     light_AddLight(gobj, light, 1);

@@ -114,7 +114,7 @@ static void pac_DispQW(void *p, int size)
             debug_StdPrintfDummy("%12f ", ((float *)p)[i]);
         }
     }
-    debug_StdPrintfDummy("
+    debug_StdPrintfDummy("\n\
 ");
 }
 
@@ -167,7 +167,7 @@ void pac_DumpPac(PacHeader *pac)
             cnt--;
         }
         pac = pac->next;
-        debug_StdPrintfDummy("
+        debug_StdPrintfDummy("\n\
 ");
     }
 }
@@ -703,8 +703,9 @@ static void pac_setGifTag(PObjMaterial *mat, PObjTexInfo *tex, unsigned long lon
     ((PacketWord *)ctx->gifTag)[1].ul = gifTagTmpl[tme].regs;
     debug_StdPrintfDummy("GIFTAG    :");
     debug_StdPrintfDummy(ctx->gifTag);
-    debug_StdPrintfDummy(" (%d)
-", nloop);
+    debug_StdPrintfDummy(" (%d)\n\
+",
+                         nloop);
 }
 #endif
 

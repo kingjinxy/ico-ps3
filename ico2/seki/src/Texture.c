@@ -3352,8 +3352,9 @@ static int tex_initTextureSub(char *name, void *pkt)
         if (strcmp(name, texTable[no].rec.file) != 0) {
             /* "\x1b[31m" + EUC-JP "a texture of the same name was read from another path" + ".\n" */
             debug_StdPrintfDummy("\033[31mパスの違う同名のテクスチャを読み込もうとしました.\n");
-            debug_StdPrintfDummy("1:%s
-", name);
+            debug_StdPrintfDummy("1:%s\n\
+",
+                                 name);
             debug_StdPrintfDummy("2:%s\033[0m\n", texTable[no].rec.file);
         }
         return -1;

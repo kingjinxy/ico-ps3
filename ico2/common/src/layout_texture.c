@@ -93,7 +93,11 @@ static unsigned int fadeCount; /* derived name */
 
 /* memset with an int count, which this TU's calls pin over <string.h>'s
    unsigned one */
+#ifndef TARGET_PS3
+
 extern void *memset(void *dst, int c, int n);
+
+#endif
 
 #include "Texture.h"
 

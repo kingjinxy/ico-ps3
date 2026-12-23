@@ -1750,9 +1750,9 @@ static void debug_MakeFont(void)
     char *base;
     unsigned short *a, *b; unsigned short m0, m1; int i, j, k, n;
     base = iosMallocDebug(ios_partition_seki, 1, "src/debug.c", LN(2069, 2066, 2066, 2069, 2069, 2069, 2066)); w.ptr = base;
-    *((int *)w.ptr)++ = 0x1400000C;
-    *((int *)w.ptr)++ = 0;
-    *((long long *)w.ptr)++ = 0;
+    *PTR_POSTINC(int *, w.ptr) = 0x1400000C;
+    *PTR_POSTINC(int *, w.ptr) = 0;
+    *PTR_POSTINC(long long *, w.ptr) = 0;
 #endif
 
     for (i = 0; i < 256; i++) {
@@ -1781,12 +1781,12 @@ static void debug_MakeFont(void)
             *((long long *)ptr)++ = debugFontTag[1];
 #else
             w.ptr = fontPacket[i].packet = iosMallocDebug(ios_partition_seki, (n + 3) * 16, "src/debug.c", LN(2090, 2087, 2087, 2090, 2090, 2090, 2087));
-            *((long long *)w.ptr)++ = 0;
-            *((int *)w.ptr)++ = 0;
-            *((int *)w.ptr)++ = ((n + 1) << 16) | 0x6C008000;
+            *PTR_POSTINC(long long *, w.ptr) = 0;
+            *PTR_POSTINC(int *, w.ptr) = 0;
+            *PTR_POSTINC(int *, w.ptr) = ((n + 1) << 16) | 0x6C008000;
 
-            *((long long *)w.ptr)++ = n | ((long long)0x8000 << 38) | debugFontTag[0];
-            *((long long *)w.ptr)++ = debugFontTag[1];
+            *PTR_POSTINC(long long *, w.ptr) = n | ((long long)0x8000 << 38) | debugFontTag[0];
+            *PTR_POSTINC(long long *, w.ptr) = debugFontTag[1];
 #endif
             for (j = 0; j < 9; j++) {
                 m0 = b[j];
@@ -1816,11 +1816,11 @@ static void debug_MakeFont(void)
 #else
                         w.v[2] = 3.4028235e+38f;
                         w.v[3] = *(float *)&off;
-                        *((Qw128 *)w.ptr)++ = *(Qw128 *)w.v;
+                        *PTR_POSTINC(Qw128 *, w.ptr) = *(Qw128 *)w.v;
                     } else if (m1 & 1) {
                         w.v[2] = 1.7014117e+38f;
                         w.v[3] = *(float *)&on;
-                        *((Qw128 *)w.ptr)++ = *(Qw128 *)w.v;
+                        *PTR_POSTINC(Qw128 *, w.ptr) = *(Qw128 *)w.v;
 #endif
                     }
                 }
@@ -1830,9 +1830,9 @@ static void debug_MakeFont(void)
             *((int *)ptr)++ = 0;
             *((long long *)ptr)++ = 0;
 #else
-            *((int *)w.ptr)++ = 0x1400000A;
-            *((int *)w.ptr)++ = 0;
-            *((long long *)w.ptr)++ = 0;
+            *PTR_POSTINC(int *, w.ptr) = 0x1400000A;
+            *PTR_POSTINC(int *, w.ptr) = 0;
+            *PTR_POSTINC(long long *, w.ptr) = 0;
 #endif
         }
     }
@@ -1917,8 +1917,8 @@ static void debug_PrintCharacter(char *str, int x, int y, int r, int g, int b, i
     ((DbgPkWord *)(p + 0x18))->w[0] = 0x200017E; PacketBufferStruct.ptr.c = p + 0x1C;
     ((DbgPkWord *)(p + 0x1C))->w[0] = 0x6C048000; PacketBufferStruct.ptr.c = p + 0x20;
 
-    _CopyIVector(((sceVu0IVECTOR *)PacketBufferStruct.ptr.c)++, col);
-    _CopyIVector(((sceVu0IVECTOR *)PacketBufferStruct.ptr.c)++, v);
+    _CopyIVector(PTR_POSTINC(sceVu0IVECTOR *, PacketBufferStruct.ptr.c), col);
+    _CopyIVector(PTR_POSTINC(sceVu0IVECTOR *, PacketBufferStruct.ptr.c), v);
 
     q = PacketBufferStruct.ptr.c; px = x * ScreenWidth / 640 + 2048; px -= ScreenWidth / 2; ((DbgPkWord *)q)->f[0] = (float)px; q += 4; PacketBufferStruct.ptr.c = q;
     py = y * ScreenHeight / 224 + 2048; py -= ScreenHeight / 2; py--; ((DbgPkWord *)q)->f[0] = (float)py; PacketBufferStruct.ptr.c = q + 4;

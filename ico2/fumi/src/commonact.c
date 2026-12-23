@@ -4692,7 +4692,7 @@ void actCommonBar(GObj *volatile self)
     ((BarHold *)(int)GOBJ_SUB(self))->filterNode = -1;
     ((BarHold *)(int)GOBJ_SUB(self))->filterElem = 0;
 #else
-    (int)GOBJ_SUB(s) = (int)bar;
+    GOBJ_SUB_SET(s, bar);
     s->after = (void *)afterCommonBar;
     debug_StdPrintfDummy("set %p\n", bar);
     ((BarHold *)(int)GOBJ_SUB(self))->f1C0 = (int)bar;

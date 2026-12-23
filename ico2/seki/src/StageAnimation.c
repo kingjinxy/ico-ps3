@@ -173,7 +173,7 @@ static void stage_MakeGObj(int *dat, int no)
     e->obj[e->flags.b.count] = g;
 #endif
     d = CSVSYSTEM_InitDObj(kind, &init);
-    *(int *)&g->dobj = (int)d;
+    GOBJ_SUB_SET(g, d);
     d->colPerNode = 1;
 #ifdef VERSION_JUN26
     e->data[e->count] = dat;

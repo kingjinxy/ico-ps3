@@ -1042,8 +1042,8 @@ static void reg_setCMatrixPacket(Sub15C *o, float alpha, int prilist)
          * src/Primitive.c's setLight uses; the c + 0x10 store is overwritten
          * by the first increment's store */
         PacketBufferStruct.ptr.c = c + 0x10;
-        _CopyMatrix(((float (*)[16])PacketBufferStruct.ptr.c)++, (char *)o->lightMtx);
-        _CopyMatrix(((float (*)[16])PacketBufferStruct.ptr.c)++, (char *)o->lightMtx + 64);
+        _CopyMatrix(PTR_POSTINC(float (*)[16], PacketBufferStruct.ptr.c), (char *)o->lightMtx);
+        _CopyMatrix(PTR_POSTINC(float (*)[16], PacketBufferStruct.ptr.c), (char *)o->lightMtx + 64);
         n = PacketBufferStruct.ptr.c;
         *(int *)n = 0x15000012;
         n += 4;

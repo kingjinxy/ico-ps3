@@ -592,7 +592,7 @@ void prim_DispMesh3D(Mesh3D *m, void *la, void *lb, int tex)
         dd->gif.c = q + 0xC;
         ((GifPkWord *)(q + 0xC))->w[0] = 0x6C048000;
         dd->ptr.c = q + 0x10;
-        _CopyMatrix(((float (*)[16])dd->ptr.c)++, mtx);
+        _CopyMatrix(PTR_POSTINC(float (*)[16], dd->ptr.c), mtx);
         r = dd->ptr.c;
         ((GifPkWord *)r)->w[0] = 0x15000010;
         r += 4;
@@ -621,8 +621,8 @@ void prim_DispMesh3D(Mesh3D *m, void *la, void *lb, int tex)
         dd->gif.c = q + 0xC;
         ((GifPkWord *)(q + 0xC))->w[0] = 0x6C088000;
         dd->ptr.c = q + 0x10;
-        _CopyMatrix(((float (*)[16])dd->ptr.c)++, lb);
-        _CopyMatrix(((float (*)[16])dd->ptr.c)++, la);
+        _CopyMatrix(PTR_POSTINC(float (*)[16], dd->ptr.c), lb);
+        _CopyMatrix(PTR_POSTINC(float (*)[16], dd->ptr.c), la);
         r = dd->ptr.c;
         ((GifPkWord *)r)->w[0] = 0x15000012;
         r += 4;
@@ -674,7 +674,7 @@ void prim_DispMesh3D(Mesh3D *m, void *la, void *lb, int tex)
         dd->gif.c = q + 0xC;
         ((GifPkWord *)(q + 0xC))->w[0] = 0x6C018000;
         dd->ptr.c = q + 0x10;
-        _CopyVector(((float (*)[4])dd->ptr.c)++, v);
+        _CopyVector(PTR_POSTINC(float (*)[4], dd->ptr.c), v);
         r = dd->ptr.c;
         ((GifPkWord *)r)->w[0] = 0x15000002;
         r += 4;

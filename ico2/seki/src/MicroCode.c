@@ -14,6 +14,12 @@ extern void ParticleMicroProgram();
 
 /* Indexed by the microprogram id the mesh and shadow paths pass around;
    slots 0 and 6 are unused. */
+#ifdef TARGET_PS3
+
+int MicroCodeAddress[7]; /* stub: the VU1 programs are not built for the PS3 yet */
+
+#else
+
 int MicroCodeAddress[7] = {
     0,
     (int)NormalCMicroProgram,
@@ -23,6 +29,8 @@ int MicroCodeAddress[7] = {
     (int)ParticleMicroProgram,
     0,
 };
+
+#endif
 
 /* The count of microprogram uploads
    this frame, and the program currently resident in each of the 13 VU1
