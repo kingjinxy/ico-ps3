@@ -498,3 +498,19 @@ they parted.
 - **Work out such formulas from pictures.** The drawn and the shown picture of one frame, from PCSX2 save states in software mode, settle rounding questions in minutes.
 - **RPCS3 needs less memory** here with the shader mode "Legacy Recompiler (single-threaded)": 1.1 GB instead of over 2.
 - **RPCS3 does not see what the CPU writes into a picture the RSX drew.** Test such things on the console.
+
+## Graphics: 2D from the PS2's own lists (2026-12-23)
+
+- **PSL1GHT loses its place** when the command buffer goes on to the next part: `rsxLoadVertexProgram` and others keep the old write place in a register. A few
+  commands a frame can get away with it. Check for room yourself before each group of commands (`screenRoom` in `ps3/src/screen.c`).
+- **Packets run into each other.** ICO sends a packet one quadword short on purpose or by mistake, and the next packet's head fills it. Read the lists as one
+  stream, as the PS2 does, not packet by packet.
+- **Read every packet form.** One skipped form (REGLIST) made the rest of the frame vanish without an error.
+- **PS2 bilinear filter:** 4-bit weights; across first, then down, each step rounded down. Texture times colour / 128, rounded down.
+  Pixels have their middle on whole numbers, so the RSX needs half a pixel more. Points go to the nearest pixel, half up.
+- **The random seed explains noise.** With the seed from the recording, every point of the PS2's picture could be predicted, which settled how it rounds.
+- **PAL game, 50 or 60 Hz:** make sure a recording is in the right mode. At 50 Hz the picture has 512 lines and everything sits lower.
+- **Write to the RSX's memory only on whole multiples of the write's size.** An 8-byte write to a 28-byte vertex stopped the console's thread without a word; RPCS3 allows it.
+  The compiler makes such writes from an ordinary structure copy. Make vertices a multiple of 8 bytes, build them in normal memory and copy.
+- **Round texture colours to whole numbers before calculating with them** (times 255, plus 0.5, `FLR`). Without it the console had 0.6% of a screen's pixels 1 or 2
+  too dark where RPCS3 had none. Exact in RPCS3 says little about exact on the console.

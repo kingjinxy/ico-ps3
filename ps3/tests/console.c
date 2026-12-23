@@ -4,8 +4,8 @@
  *
  * A line: screens passed, milliseconds, stage, screen layout, the boy's place; then since the last line: pad reads (one a
  * frame), milliseconds in all, in the slowest frame, swapping bytes and reading the disc.
- * With SHOT the picture of that game frame goes to PICTURE, and as shown on the TV to PICTURE.tv, for
- * tools/ps2_record/picture.py.
+ * With SHOT the pictures of those game frames go to PICTURE, with the frame's number, and as shown on the TV to the same name with .tv,
+ * for tools/ps2_record/picture.py.
  * With STATE a line for each frame instead, as in recordings/NAME/state.txt of tools/ps2_record.
  */
 #include <stdio.h>
@@ -18,7 +18,7 @@
 #include <sys/thread.h>
 
 #define LOG "/dev_hdd0/tmp/ico_log.txt"
-#define PICTURE "/dev_hdd0/tmp/ico_picture.raw"
+#define PICTURE "/dev_hdd0/tmp/ico_picture.%d.raw"
 #define GIVEN "/dev_hdd0/ico/given.raw" /* if it exists, it replaces the picture */
 #ifndef SHOT
 #define SHOT -1
@@ -121,14 +121,16 @@ int __wrap_debug_TryToGetStartStage(void) { return STAGE ? STAGE : __real_debug_
 
 static char copy[512 * 448 * 4]; /* files cannot go straight to or from the RSX's memory */
 
-static void save(const char *name, int asShown)
+static void save(int asShown)
 {
+    char name[80];
     extern void *screenPicture(int asShown, unsigned int *bytes);
     unsigned int bytes;
     void *p = screenPicture(asShown, &bytes);
     s32 f;
     u64 n;
 
+    sprintf(name, asShown ? PICTURE ".tv" : PICTURE, lock_execIcoMisc);
     sysLv2FsOpen(name, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &f, 0666, 0, 0);
     memcpy(copy, p, bytes);
     sysLv2FsWrite(f, copy, bytes, &n);
@@ -139,7 +141,13 @@ static void save(const char *name, int asShown)
 void __real_screenShrink(int red, int green, int blue);
 void __wrap_screenShrink(int red, int green, int blue)
 {
-    if (lock_execIcoMisc == SHOT) {
+    static const int shots[] = {SHOT};
+    int i, shot = 0;
+
+    for (i = 0; i < sizeof shots / sizeof *shots; i++) {
+        shot |= lock_execIcoMisc == shots[i];
+    }
+    if (shot) {
         extern void *screenPicture(int asShown, unsigned int *bytes);
         unsigned int bytes;
         void *p = screenPicture(0, &bytes);
@@ -152,11 +160,11 @@ void __wrap_screenShrink(int red, int green, int blue)
             sysLv2FsClose(f);
             put("given picture\n", 14);
         }
-        save(PICTURE, 0);
+        save(0);
     }
     __real_screenShrink(red, green, blue);
-    if (lock_execIcoMisc == SHOT) {
-        save(PICTURE ".tv", 1);
+    if (shot) {
+        save(1);
         char s[80];
         put(s, sprintf(s, "picture, tint %d %d %d\n", red, green, blue));
     }

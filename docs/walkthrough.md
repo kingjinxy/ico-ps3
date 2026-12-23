@@ -471,3 +471,41 @@ Left:
 
 Left:
 - Stage 2: textures, text and 2D. The option to show all 448 lines. A stage with a tint.
+
+## DATE: 2026-12-23 15:39:47 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: graphics, stage 2: textures, text and 2D
+
+- `ps3/src/gs.c` reads the game's own draw lists at `dl_Swap` (`sceDmaSend`) and does what they tell the PS2's graphics chip: registers become RSX state;
+  points, lines, triangles and sprites become quads; pictures sent to video memory become RSX textures at first use. `ps3/src/gs.fp` works out each pixel
+  with the PS2's rounding. What the vector unit (VU1) draws is left out until stages 3 and 4. `Texture.c` tells it when a new picture takes an old one's address.
+- Compared with PCSX2 (software renderer), drawn picture 512x448:
+  - "Sony Computer Entertainment Europe Presents": 0 of 229,376 pixels different. As shown on the TV, with the stage's tint (149 142 139): 0 different.
+  - Language menu, text and logo: equal, but for 18 pixels in one column of the heading. There the exact place is on a whole texel, which the port draws;
+    PCSX2 is 1/16 of a texel lower.
+  - Noise behind the chosen item: the PS2's points could be worked out from its random seed. Points go to the nearest pixel, half up; blending rounds
+    down. The port puts them in the same places. Where points overlap the port can be 1 brighter.
+- The title shows its texts ("New Game", copyright) in the right place, by eye. The castle and logo are 3D and glow effects: stages 3 and 5.
+- **Bug in PSL1GHT:** when the command buffer goes on to its next part, the library's functions go on writing at the old place, and the RSX stops.
+  `screenRoom()` in `screen.c` makes room before each group of commands.
+- PAL check passes.
+
+Known differences:
+- Blending in the RSX rounds to nearest, the PS2 down: up to 1 of 255 where something is drawn over a colour that is not black.
+- Not done yet, each reported once in the log ("GS, not yet"): drawing to other places than the picture, copies in video memory, the test of the
+  picture's alpha, textures that were drawn. The menus over a paused game need the last (`fbKeep`).
+
+Four console runs:
+- Run 1 and 2 stopped in the first list. Vertices of 28 bytes were copied 8 bytes at a time to the RSX's memory; the console stops the thread at such a write
+  when the address is not a multiple of 8, RPCS3 does not. Vertices now have 32 bytes. (Run 2 had a report for a stuck RSX, `screenWait`, which stays.)
+- Also fixed, seen in RPCS3: saving a test picture spoiled the number the game waits for.
+- Run 3 went through menu and title to the end of the script. "Presents": 1,348 of 229,376 pixels 1 or 2 too dark (228,028 equal). Language menu text: the same
+  kind of difference. Probably the console's texture colours are a little less exact, so that rounding down lands one lower. `gs.fp` now rounds them to whole
+  numbers first, as `shrink.fp` does. 
+- Run 4, with that: **"Presents" has 0 of 229,376 pixels different on the console**, as drawn and as shown on the TV. Language menu text and logo equal, but for the 18
+  pixels above. The title frame is the same as in RPCS3, every pixel.
+- 120 title frames in 2.0 s, 16.7 ms each: it waits for the TV, so this says nothing about time to spare. Single frames took up to 0.5 s when a screen loads;
+  not looked into.
+- `SHOT=N[,N...]` with `ps3/tests/console.sh` saves several frames in one run.
+
+Left:
+- Stage 3, when the user says so.

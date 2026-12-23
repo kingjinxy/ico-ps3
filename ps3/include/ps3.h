@@ -12,6 +12,8 @@ void LoadExecPS2();
 
 /* src/screen.c */
 void screenShrink(int red, int green, int blue);
+/* src/gs.c */
+void gsForget(unsigned int image);
 
 /* the PS2 has 16 KB of fast memory at a fixed address; the PPU's cache does that job */
 extern char scratchpad[16384];

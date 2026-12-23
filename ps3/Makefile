@@ -68,7 +68,7 @@ $(OUT)/sce/libm/%.o: CFLAGS += -ffixed-fr10 -ffixed-fr11 -ffixed-fr12 -ffixed-fr
 $(OUT)/sce/libm/%.o: EXACT = -v exact=1
 
 # the PS3 library's own headers and pointers
-$(OUT)/ps3/src/screen.o: $(ROOT)/ps3/src/screen.c $(OUT)/shaders.h Makefile
+$(OUT)/ps3/src/screen.o $(OUT)/ps3/src/gs.o: $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c $(OUT)/shaders.h Makefile
 	@mkdir -p $(@D)
 	$(CC) -std=gnu99 -O2 -mcpu=cell -Wall -fno-tree-vectorize -I$(PS3DEV)/ppu/include -I$(OUT) -c $< -o $@
 

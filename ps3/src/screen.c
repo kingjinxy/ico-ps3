@@ -21,7 +21,7 @@ enum { WIDTH = 512, HEIGHT = 448, SHOWN = 224, IO_SIZE = 1 << 20 };
 
 unsigned int screenClear; /* xRGB */
 
-static gcmContextData *rsx;
+gcmContextData *rsx; /* also for gs.c */
 static u32 *picture, *shown, pictureAt, shownAt, wideAt, depthAt, tvAt[2], shrinkAt;
 static int tvWidth, tvHeight, tvNext;
 static float (*corners)[4][7][4]; /* two of: 4 corners with place and 6 texture coordinates */
@@ -93,6 +93,47 @@ static void start(void)
     sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, onSystem, NULL);
 }
 
+/*
+ * Before a group of commands: room for 1024 words, else on to the next part of the command buffer. The library does this too, but wrongly: its
+ * functions keep the old write place across the change (seen in their machine code). So it must never come to that.
+ */
+void screenRoom(void)
+{
+    if (rsx->end - rsx->current < 1024) {
+        const u32 *small = (u32 *)rsx->callback; /* the system's function descriptors have 4-byte addresses */
+        u64 descriptor[3] = {small[0], small[1], 0};
+        s32 (*volatile next)(gcmContextData *, u32) = (void *)descriptor;
+
+        __asm__ __volatile__("" : : "r"(descriptor) : "memory");
+        CHECK(next(rsx, 1024));
+    }
+}
+
+u32 screenSent; /* the number the RSX writes when it is done with the last list (gs.c) */
+
+/* until then; a stuck RSX ends the program with the place where it stopped */
+void screenWait(void)
+{
+    gcmControlRegister *control = gcmGetControlRegister();
+    char s[300];
+    int i, tries;
+
+    for (tries = 0; screenSent && control->ref != screenSent; tries++) {
+        if (tries == 20000) { /* over 2 seconds */
+            u32 begin, get = control->get, *at;
+            rsxAddressToOffset(rsx->begin, &begin);
+            at = rsx->begin + (int)(get - begin) / 4;
+            write(1, s, sprintf(s, "RSX stuck: done %x of %x, get %x put %x, begin %x\n", control->ref, screenSent, get, control->put, begin));
+            for (i = -48; i < 16; i += 8) {
+                u32 *w = at + i;
+                write(1, s, sprintf(s, "%4d: %08x %08x %08x %08x %08x %08x %08x %08x\n", i, w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]));
+            }
+            stop("RSX stuck", 0);
+        }
+        usleep(100);
+    }
+}
+
 static void stretch(u32 from, int fromW, int fromPitch, u32 to, int toPitch, int x, int y, int w, int lines)
 {
     gcmTransferScale a;
@@ -127,6 +168,7 @@ static void show(void)
 {
     int w = tvWidth == 1280 ? 960 : tvWidth, lines = tvHeight / 240;
 
+    screenRoom();
     gcmSetWaitFlip(rsx); /* until the buffer is off the TV */
     stretch(shownAt, WIDTH, WIDTH * 4, wideAt, tvWidth * 4, 0, 0, w, 1);
     rsxSetWaitForIdle(rsx);
@@ -174,6 +216,7 @@ void screenShrink(int red, int green, int blue)
     if (!rsx) {
         return;
     }
+    screenRoom();
     rsxSetWaitForIdle(rsx);
     target(shownAt, SHOWN);
     rsxSetClearColor(rsx, 0);
@@ -232,6 +275,7 @@ void screenShrink(int red, int green, int blue)
 
 static void begin(void)
 {
+    screenRoom();
     target(pictureAt, HEIGHT);
     rsxSetDepthWriteEnable(rsx, GCM_TRUE);
     rsxSetClearColor(rsx, screenClear);
@@ -258,7 +302,7 @@ void *screenPicture(int asShown, unsigned int *bytes)
 {
     *bytes = WIDTH * (asShown ? SHOWN : HEIGHT) * 4;
     if (rsx) {
-        rsxFinish(rsx, 1);
+        rsxFinish(rsx, ++screenSent);
     }
     return asShown ? shown : picture;
 }

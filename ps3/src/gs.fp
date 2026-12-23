@@ -1,0 +1,72 @@
+!!ARBfp1.0
+# One pixel as the PS2's graphics chip makes it: texture (4-bit weights), times colour, times blend factor, each rounded down.
+# Texture colours are first rounded to whole numbers, 0 to 255: on the console, without this, some pixels came out 1 or 2 too dark.
+# texcoord 0: place in the texture in texels, times q; 1: colour. The same for all pixels, set by gs.c:
+# 2: 1/width, 1/height, bilinear 0 or 1, a little; 3: least and greatest place; 4: 255, 0.5, 1/255, 1/128;
+# 5: repeat u, repeat v, texture has alpha, its alpha if not; 6: blend factor = alpha * x + y (128 is 1); 16, 1/16
+TEMP R0, R1, R2, R3, R4, R5, R6, R7, R8, R9, R10;
+MOV R5, fragment.texcoord[5];
+MOV R6, fragment.texcoord[6];
+MOV R7, fragment.texcoord[4];
+MOV R8, fragment.texcoord[2];
+MOV R0, fragment.texcoord[0];
+RCP R1.x, R0.z;
+MUL R0, R0, R1.x;
+MAD R0, R0, R6.z, R8.w;
+FLR R0, R0;
+MUL R0, R0, R6.w;
+FLR R1, R0;
+ADD R2, R0, -R1;
+MUL R2, R2, R8.z;
+ADD R1, R1, R7.y;
+MUL R1.xy, R1, R8;
+ADD R1.zw, R1.xyxy, R8.xyxy;
+FRC R3, R1;
+ADD R3, R3, -R1;
+MAD R1, R3, R5.xyxy, R1;
+MOV R3, fragment.texcoord[3];
+MAX R1, R1, R3.xyxy;
+MIN R1, R1, R3.zwzw;
+MOV R0.xy, R1.zyzy;
+TEX R4, R0, texture[0], 2D;
+MOV R0.xy, R1.xwxw;
+TEX R9, R0, texture[0], 2D;
+MOV R0.xy, R1.zwzw;
+TEX R10, R0, texture[0], 2D;
+TEX R3, R1, texture[0], 2D;
+MAD R3, R3, R7.x, R7.y;
+FLR R3, R3;
+MAD R4, R4, R7.x, R7.y;
+FLR R4, R4;
+MAD R9, R9, R7.x, R7.y;
+FLR R9, R9;
+MAD R10, R10, R7.x, R7.y;
+FLR R10, R10;
+ADD R4, R4, -R3;
+MAD R4, R4, R2.x, R8.w;
+FLR R4, R4;
+ADD R3, R3, R4;
+ADD R10, R10, -R9;
+MAD R10, R10, R2.x, R8.w;
+FLR R10, R10;
+ADD R9, R9, R10;
+ADD R9, R9, -R3;
+MAD R9, R9, R2.y, R8.w;
+FLR R9, R9;
+ADD R3, R3, R9;
+MAD R3.w, R3.w, R5.z, R5.w;
+MOV R1, fragment.texcoord[1];
+MAD R1, R1, R7.x, R6.w;
+FLR R1, R1;
+MUL R3, R3, R1;
+MAD R3, R3, R7.w, R8.w;
+FLR R3, R3;
+MIN R3, R3, R7.x;
+MAD R1.x, R3.w, R6.x, R6.y;
+MUL R1.x, R1.x, R7.w;
+MAD R0.xyz, R3, R1.x, R8.w;
+FLR R0, R0;
+MUL R0.xyz, R0, R7.z;
+MUL R0.w, R3.w, R7.w;
+MOV result.color, R0;
+END

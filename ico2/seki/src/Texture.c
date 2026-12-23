@@ -3128,6 +3128,9 @@ static void tex_makeCopyImage(Tim2Picture *pic, TexData *t, char *src, int conve
             malloc_MemCpy((char *)t->lv[0].addr + 32, src, pic->imageSize);
         }
 
+#ifdef TARGET_PS3
+        gsForget((unsigned int)t->lv[0].addr);
+#endif
         p = t->lv[0].addr;
         n = pic->imageSize >> 4;
         p->vif[0] = 0;
@@ -3153,6 +3156,9 @@ static void tex_makeCopyImage(Tim2Picture *pic, TexData *t, char *src, int conve
                 malloc_MemCpy((char *)t->lv[i].addr + 32, src, mip->sizes[i]);
             }
 
+#ifdef TARGET_PS3
+            gsForget((unsigned int)t->lv[i].addr);
+#endif
             p = t->lv[i].addr;
             n = mip->sizes[i] >> 4;
             p->vif[0] = 0;
