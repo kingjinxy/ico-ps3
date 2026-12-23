@@ -89,10 +89,8 @@ tools/cc/
 tools/ghidra/
 
 # --- Agent guidance / local-only ---
-# CLAUDE.md is auto-loaded by Claude Code and is the agent's local preamble;
-# it stays out of the public repo.
-CLAUDE.md
-.claude/
+# CLAUDE.md and .claude/ are tracked in this fork; per-machine settings are not.
+.claude/settings.local.json
 # Ninja build files: the manifest is written by tools/gen_ninja.py from
 # config/link_order.<slug>.txt on every `tools/build.sh setup`, for one
 # target at a time. Ninja's .ninja_log and .ninja_deps are runtime state, kept
