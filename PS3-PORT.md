@@ -39,13 +39,17 @@ The math calls are the exception, spread over about 100 files.
 | IOP pad and memory card | PS3 pad (with pressure and rumble) and save functions | |
 | IOP and SPU2 sound | Silent | Software mixer on an SPU behind the same function names |
 | Disc | `DATA.DF` as a file on the hard disk, decompressed on the PPU | Decompression on an SPU |
-| Kernel threads | PPU threads behind the `fumi/ios` functions | |
+| Kernel threads | `ps3/src/kernel.c`, all on one PPU thread | Sound, disc and drawing on the second hardware thread |
+| Screen refresh | 59.94 Hz. At 30 FPS the PS2 game runs in 240p, about 59.82 Hz, so the PS3 is 0.2% faster | |
 
 ## Decisions that shape the port
 
-1. **Threads run one at a time at first.** The PS2 has one core and runs the highest-priority ready thread. The PS3 runs
-   two at once and switches on its own, so the game may have races that never showed on PS2. One shared lock, handed
-   over by priority, keeps the old behaviour.
+1. **The game's threads share one PS3 thread** (decided 2026-12-23). `ps3/src/kernel.c` switches between them by the PS2's
+   rules. The same input gives the same run, and stacks stay at low addresses, where pointers kept in an `int` survive.
+   Known difference: the screen interrupt never lands in the middle of a calculation, so a loop that waits without a system
+   call needs an edit. For now a screen passes only when all threads wait; the real clock will be checked at system calls, so
+   late frames count. If the comparison with the PS2 needs more, the compiler can add a check to every function. The PPU's second hardware thread is free for sound, disc and drawing; the user wants
+   to look into using it later.
 2. **Replace at the game's own functions, not at the hardware.** Threads, disc, pad and sound each have a small set of
    functions to replace. Drawing has two good places: `reg_DispObj` and the packet builders for 3D, `gif_*` for 2D and
    effects.

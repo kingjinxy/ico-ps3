@@ -53,6 +53,9 @@ $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c Makefile
 
 $(OUT)/sce/libm/math/sf_atan.o: CFLAGS += -frounding-math
 
+# main in src/kernel.c starts it as a thread
+$(OUT)/ico2/common/src/main.o: CFLAGS += -Dmain=icoMain
+
 # defines Sony's functions without their arguments, so it must not see the real declarations
 $(OUT)/ps3/src/stubs.o: INCS =
 

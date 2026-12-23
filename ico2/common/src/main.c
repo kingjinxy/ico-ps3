@@ -32,6 +32,9 @@
 #include "mv_main.h"
 #include "geometryManager.h"
 #include "libgraph.h"
+#ifdef TARGET_PS3
+#include "kernel.h"
+#endif
 #include <stdlib.h>
 
 #ifdef VERSION_JUN26
@@ -439,6 +442,9 @@ static void idle(void)
     debug_StdPrintfDummy("--- loop continues infinitely ... ---\n");
     iosThreadSetPri(0, 0x20);
     while (1) {
+#ifdef TARGET_PS3
+        kernelIdle(); /* no other thread has work: on to the next screen */
+#endif
         idleCount++;
         if (idleCount < 10000000) {
             continue;

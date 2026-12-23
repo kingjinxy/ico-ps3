@@ -282,3 +282,17 @@ Left:
 
 Left:
 - Step 2: threads, vertical blank, disc, pad. Casts between pointers and `int`. Division rounding on the console, with its cost.
+
+## DATE: 2026-12-23 10:44:39 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: threads (step 2, first part)
+
+- `ps3/src/kernel.c`: the PS2 kernel's threads, semaphores and screen interrupt on one PS3 thread. The game's idle loop now moves on to the
+  next screen; the main program runs as one of these threads. Game stacks are 4 times larger, at least 64 KB.
+- Test (`ps3/build/recomp/tune/kern`, not in git): 16 cases on the PC, 17 in the PS3 build in RPCS3, 0 wrong: order, priorities, semaphores,
+  sleep and wakeup, interrupt, registers kept. It found one bug: the screen interrupt could not wake the last thread to fall asleep.
+  Expected orders come from the PS2 kernel's rules as PS2Recomp has them, not from a real PS2.
+- No real-time pacing yet: a screen passes whenever every thread waits.
+- PAL build matches.
+
+Left:
+- Console: switching, and rounding inside threads. Then the disc: the game now stops at its first call.

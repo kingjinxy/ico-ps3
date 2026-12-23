@@ -55,7 +55,7 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
 
 1. **Compile.** Build `ico2/` for the PPU with stubs for the Sony libraries. Replace the inline assembly with C.
    *Done when:* everything compiles and links, with a list of every stub.
-2. **Run the game logic without graphics or sound.** Add threads, vblank timing, disc reads from the user's own image and
+2. **Run the game logic without graphics or sound.** Add threads (done), vblank timing, disc reads from the user's own image and
    scripted pad input. Run in the 60 Hz mode at 30 FPS. Convert data as each file type is reached.
    *Done when:* a new game starts, reaches the first playable room and follows scripted input on the PS3.
 3. **Check it.** Play the same input in PCSX2 (accurate settings, PAL disc in its 60 Hz mode) and compare game state at chosen frames: position,

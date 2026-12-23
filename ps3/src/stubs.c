@@ -55,14 +55,7 @@ NOTHING(sceFsReset, 0)
 /* VU0 is in C */
 NOTHING(sceVpu0Reset, 0)
 
-/* ---- threads, semaphores, interrupts (step 2) ---- */
-TODO(CreateThread) TODO(DeleteThread) TODO(StartThread) TODO(ExitThread) TODO(TerminateThread)
-TODO(ChangeThreadPriority) TODO(RotateThreadReadyQueue) TODO(GetThreadId) TODO(ReferThreadStatus)
-TODO(SleepThread) TODO(WakeupThread) TODO(iWakeupThread) TODO(CancelWakeupThread)
-TODO(SuspendThread) TODO(ResumeThread)
-TODO(CreateSema) TODO(DeleteSema) TODO(SignalSema) TODO(WaitSema) TODO(ReferSemaStatus)
-TODO(DIntr) TODO(EIntr)
-TODO(AddIntcHandler) TODO(RemoveIntcHandler) TODO(EnableIntc) TODO(DisableIntc)
+/* ---- threads and interrupts are in kernel.c; these are for movies (step 6) ---- */
 TODO(AddDmacHandler) TODO(RemoveDmacHandler) TODO(EnableDmac) TODO(DisableDmac)
 
 /* ---- disc and files (step 2) ---- */
@@ -80,7 +73,7 @@ TODO(scePadInfoAct) TODO(scePadInfoMode) TODO(scePadInfoPressMode) TODO(scePadEn
 TODO(scePadSetActAlign) TODO(scePadSetActDirect) TODO(scePadSetMainMode)
 
 /* ---- drawing: replaced by RSX code (step 5) ---- */
-TODO(sceGsResetPath) TODO(sceGsResetGraph) TODO(sceGsSyncPath) TODO(sceGsSyncV)
+TODO(sceGsResetPath) TODO(sceGsResetGraph) TODO(sceGsSyncPath)
 TODO(sceGsGetIMR) TODO(sceGsPutIMR) TODO(sceGsPutDispEnv) TODO(sceGsSwapDBuff)
 TODO(sceGsSetDefDBuff) TODO(sceGsSetDefDispEnv) TODO(sceGsSetHalfOffset)
 TODO(sceGsSetDefStoreImage) TODO(sceGsExecStoreImage)
