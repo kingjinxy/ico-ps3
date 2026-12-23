@@ -16,8 +16,9 @@ OBJS := $(SRCS:%.c=$(OUT)/%.o)
 
 # Match the EE compiler's assumptions: signed char, no fused multiply-add,
 # type punning and integer wraparound allowed, shared tentative globals.
+# No automatic AltiVec: it always rounds to nearest, and the game rounds toward zero.
 CFLAGS := -std=gnu89 -O2 -mcpu=cell -fsigned-char -ffp-contract=off -fno-strict-aliasing \
-	-fwrapv -fcommon -fno-builtin -MMD -MP \
+	-fwrapv -fcommon -fno-builtin -fno-tree-vectorize -frounding-math -MMD -MP \
 	-DTARGET_PS3 -DVERSION_PAL '-DLN(pal,jpn,kor,ntsc,aug6,jun26,cn)=pal'
 WARN ?= -w
 

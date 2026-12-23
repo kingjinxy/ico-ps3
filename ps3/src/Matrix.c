@@ -7,7 +7,7 @@
  * the stack (VU0 memory and vi15) and the random number (R). Leftovers in the other registers are not kept.
  *
  * Known differences: a result above the largest IEEE float becomes that float, where the PS2 goes one exponent higher;
- * very small results become zero only if the PPU is set to do so (not yet tested on the console); _InversMatrix and the
+ * very small numbers (below 1.2e-38) are kept, where the PS2 makes them zero (the PPU has no working mode for it); _InversMatrix and the
  * sceVu0 functions leave the current matrix alone. On the PS2 they overwrite it, but the game never uses it afterwards:
  * only a type 12 or 13 node with children in bga_CalcObject could, and no animation on the PAL disc has one.
  * Not here, because nothing in the PAL executable calls them: _GetRandomVector, _GetRandomVector0,

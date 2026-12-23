@@ -215,3 +215,15 @@ Left:
 Left:
 - Console: `ni.self` (does the PPU turn tiny numbers into 0 when told to?) and `mtx.self` (should print `pc_ps3.txt`). If the first says no,
   tiny numbers need handling in the C.
+
+## DATE: 2026-12-23 09:18:51 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: math tests on the console
+
+- One program (`ps3/build/recomp/tune/con/`, not in git), run with `tools/ps3run.sh`: 74 of 76 functions right. The other two used AltiVec,
+  added by the compiler; now turned off in `ps3/Makefile`. Rounding only that call to nearest on the PC gives the console's exact wrong value
+  for `_TransCurrentMatrix`. No PS3 object has AltiVec float math now, and RPCS3 still agrees on all 76.
+- The PPU keeps very small numbers even when told to flush them.
+- `rp.sh` deleted the RPCS3 log of a Silent Hill 2 run in progress. Restored from the running process; the script now refuses to start then.
+
+Left:
+- Rerun on the console. Very small numbers: check in the code, with its cost measured.

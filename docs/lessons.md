@@ -245,7 +245,9 @@ game file with the same name, so the PS2 source stays as it is.
 
 - **Checked against the recompiled PAL code:** 52 functions, 20,000 random inputs each, rounding toward zero. Results are bit for bit
   the same, including the sign of zeros and division by zero, except for results above the largest IEEE float (below). The PS3 build in
-  RPCS3 agrees with a PC build that rounds to nearest, since RPCS3 ignores the rounding mode. Not run on the console.
+  RPCS3 agrees with a PC build that rounds to nearest, since RPCS3 ignores the rounding mode.
+- **On the console (2026-12-23):** 74 of 76 functions gave the PC's results. `_TransCurrentMatrix` and `_InverseCurrentMatrix` did not: GCC 13 had
+  turned them into AltiVec at `-O2`, which always rounds to nearest. Fixed with `-fno-tree-vectorize` in `ps3/Makefile`; not rerun on the console yet.
 - **The recompiled code is not a real PS2.** Its adds and subtracts can be one unit off when the signs differ, multiplies in about 0.1% of cases
   (see the rounding section above), and the C is off in the same way.
 - **State that outlives a call:** the current matrix (vf4 to vf7), its stack in VU0 memory, and the random number.
@@ -271,7 +273,7 @@ game file with the same name, so the PS2 source stays as it is.
 shares with `Matrix.c`.
 
 - **Checked the same way:** 20,000 random inputs per function against the PAL code, bit for bit the same except above the largest IEEE
-  float. The PS3 build in RPCS3 agrees with the PC. Not run on the console.
+  float. The PS3 build in RPCS3 and the console agree with the PC.
 
 ### Edge cases (both files)
 
@@ -281,13 +283,16 @@ shares with `Matrix.c`.
 - **Above the largest IEEE float:** clamped to that float. The PS2's larger values cannot be stored: the PS3 reads those bits as Inf or NaN,
   and comparisons in the rest of the game would go wrong. With random inputs only `_RotTransPersCurrentMatrix`, `_SetCameraMatrix` and
   `sceVu0DivVector` got there, nearly always by dividing by zero.
-- **Very small numbers:** the PS2 reads and writes them as 0. The C matches when the CPU does that too (tested on the PC). The PPU has a
-  mode bit for it (FPSCR NI, `mtfsfi 7,5` together with rounding toward zero); whether the Cell obeys it is **not known**. RPCS3 ignores it.
+- **Very small numbers:** the PS2 reads and writes them as 0. The C matches when the CPU does that too (tested on the PC). The PPU's mode bit for it
+  (FPSCR NI) **does nothing for normal floats on the console**: tiny inputs and results are kept, and multiplying them is 1.5 to 1.8 times slower. So the
+  C still differs here; matching would need a check in the code.
 
 ### Applies to SH2
 
 - **The recompiler swaps this library for its own C++ versions**, by name, so comparing with its normal output does not test against the
   PS2 code. Rename the functions in the function list (`sceVu0X` to `vulib_X`) and it translates the real instructions.
+- **Build native C with `-fno-tree-vectorize`** (or `-mno-altivec`) if it must round toward zero. RPCS3 cannot show this mistake; look for
+  `vaddfp` and `vmaddfp` in the objects, or run on the console.
 - **A test reference needs the PS2's rules for tiny numbers too.** The recompiler leaves tiny inputs to the host, so set DAZ on x86. Its
   `vmax` and `vmini` use the host's float compare; the VU compares bits (PCSX2 does too), which differs for -0 and tiny numbers.
 - `vu0.h` and `libvu0.c` hold no game code and could serve SH2's native replacements as they are, once SH2 rounds toward zero or accepts
