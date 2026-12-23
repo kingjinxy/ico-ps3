@@ -311,3 +311,28 @@ Left:
 
 Left:
 - Byte order per file type, starting with `tm2`; overlapping fields. Then the pad. On the console: threads, disc, rounding.
+
+## DATE: 2026-12-23 11:58:58 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: byte order and the pad, up to the first room (step 2, third part)
+
+- `ps3/src/swap.c` swaps the data files in memory; `ptr32.cc` keeps 8-byte numbers low word first; overlapping fields marked `LITTLE` or given
+  a PS3 version in about 30 game files. How and why: `docs/lessons.md`.
+- `ps3/src/controller.c`: pad, or the script `/dev_hdd0/ico/pad.txt` (lines "READS BUTTONS(hex) [X Y]"). `memmap.c` and `ico.ld`: memory
+  map. `disc.c`: a read lasts until the next screen. Movies are skipped, sound calls answer "no free voice".
+- `ps3/tests/`: `width.sh`, `width.c`, `width.py`, the detector for wrong byte order and null pointers.
+- RPCS3: from the start through menus, title, new game and opening (stages 41, 42, 43, 45, 40, each skipped with Start) into stage 3, where the boy
+  walks by script. No crash. The build with the detector gives the same position at the end.
+- Tried and removed: an empty page for null pointers. It hid an error in `gamesys.c`.
+- File swapping checked on the PC over all files of the archive by type: 0 problems. PAL build matches.
+
+Left:
+- Console: threads, disc, memory map, byte order, pad, and the time swapping takes. The real clock at 59.94 Hz. The opening unskipped.
+
+## DATE: 2026-12-23 12:10:05 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: 60 Hz only, and the movies
+
+- Decided by the user: only the 60 Hz mode, and only the trailer's 60 Hz file (`advertise.pss`). See `PLAN.md` and "Screen output" in `PS3-PORT.md`.
+- The disc has one trailer in three encodings. Both checked for it (`advertise.pss`, `pal_advertise.pss`) are truly interlaced, top field first.
+
+Left:
+- What a PAL console set to 576 allows.

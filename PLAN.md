@@ -21,7 +21,9 @@ decompilation. It is not a promise of a finished ICO port.
 
 ## Frame rate
 
-The PAL game has a 60 Hz mode, chosen at boot or from the save data. That mode is the target; 50 Hz is not.
+The PAL game has a 60 Hz mode, chosen at boot or from the save data. That mode is the only one the port supports
+(decided 2026-12-23): it is always on, the 50/60 Hz question at boot goes, and a 50 Hz setting in save data is ignored. The PS3's own output
+is a separate matter, see "Screen output" in `PS3-PORT.md`.
 
 1. **First: 30 FPS, 33.3 ms a frame.** This is the game's own 60 Hz mode (`systemStatus[0]` = 0, frame step `systemStatus[1]` = 2),
    so its behavior can be checked against the PS2.
@@ -56,7 +58,8 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
 1. **Compile.** Build `ico2/` for the PPU with stubs for the Sony libraries. Replace the inline assembly with C.
    *Done when:* everything compiles and links, with a list of every stub.
 2. **Run the game logic without graphics or sound.** Add threads (done), vblank timing, disc reads (done) from the user's own image and
-   scripted pad input. Run in the 60 Hz mode at 30 FPS. Convert data as each file type is reached.
+   scripted pad input (done). Run in the 60 Hz mode at 30 FPS. Convert data as each file type is reached (done up to the first room). So far in
+   RPCS3 only.
    *Done when:* a new game starts, reaches the first playable room and follows scripted input on the PS3.
 3. **Check it.** Play the same input in PCSX2 (accurate settings, PAL disc in its 60 Hz mode) and compare game state at chosen frames: position,
    animation, random seed, flags.

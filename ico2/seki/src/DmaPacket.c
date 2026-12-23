@@ -18,11 +18,17 @@ void dpk_Init(void)
         (int *)iosMallocDebug(ios_partition_common, 524288, "src/DmaPacket.c", 127);
 #else
     PacketBufferStruct.buf[0] =
-        (int *)((int)iosMallocDebug(ios_partition_common, 524288, "src/DmaPacket.c", 134) |
-                0x30000000);
+        (int *)((int)iosMallocDebug(ios_partition_common, 524288, "src/DmaPacket.c", 134)
+#ifndef TARGET_PS3 /* no uncached window */
+                | 0x30000000
+#endif
+        );
     PacketBufferStruct.buf[1] =
-        (int *)((int)iosMallocDebug(ios_partition_common, 524288, "src/DmaPacket.c", 135) |
-                0x30000000);
+        (int *)((int)iosMallocDebug(ios_partition_common, 524288, "src/DmaPacket.c", 135)
+#ifndef TARGET_PS3 /* no uncached window */
+                | 0x30000000
+#endif
+        );
 #endif
     PacketBufferStruct.ptr.i = PacketBufferStruct.buf[PacketBufferStruct.cur];
 }

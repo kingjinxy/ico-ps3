@@ -108,8 +108,11 @@ void dl_Init(void)
 #else
             dlBufferHead[i][j] =
                 (int)iosMallocDebug(ios_partition_common, dlBufferSize[j], __FILE__,
-                                    LN(393, 393, 393, 393, 387, 393, 393)) |
-                0x30000000;
+                                    LN(393, 393, 393, 393, 387, 393, 393))
+#ifndef TARGET_PS3 /* no uncached window */
+                | 0x30000000
+#endif
+                ;
 #endif
 #endif
         }

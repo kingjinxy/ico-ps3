@@ -42,9 +42,17 @@ typedef struct BgaPlayNode { /* field names derived */
     int no : 15; /* 0x00 */
     int play : 1;
 #else
+#ifdef TARGET_PS3
+    struct {
+        short no : 14;
+        short play : 1;
+        short kill : 1;
+    } LITTLE;
+#else
     int no : 14; /* 0x00 */
     int play : 1;
     int kill : 1;
+#endif
 #endif
     short num;                /* 0x02 */
     float frame;              /* 0x04 */

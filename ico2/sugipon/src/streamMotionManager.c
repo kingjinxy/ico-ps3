@@ -9,6 +9,9 @@
 #include "main.h"
 #include <string.h>
 #include "thread.h"
+#ifdef TARGET_PS3
+#include "swap.h"
+#endif
 
 static inline int _closeHander(void);
 static inline int _handler(struct CdvdBgReq *self);
@@ -496,9 +499,15 @@ static void getStreamMotionData(char *dst, int off, int no)
 
         memcpy(dst, ringBuf + off, first);
         memcpy(dst + first, ringBuf, over);
+#ifdef TARGET_PS3
+        swapStreamMotion(dst, size);
+#endif
         return;
     }
     memcpy(dst, ringBuf + off, size);
+#ifdef TARGET_PS3
+    swapStreamMotion(dst, size);
+#endif
 }
 
 static void getStreamMotionBlendData(char *dst, int no)

@@ -114,8 +114,8 @@ typedef union { /* field names derived */
 #endif
 #endif
 #endif
-    } bits;
-} MotionModeBits; /* derived name */
+    } LITTLE bits;
+} LITTLE MotionModeBits; /* derived name */
 
 #if defined(VERSION_JPN) || defined(VERSION_KOR) || defined(VERSION_CN)
 typedef union { /* field names derived */
@@ -143,8 +143,8 @@ typedef union { /* field names derived */
         unsigned int loop : 1;         /* the motion loops */
         unsigned int clothPlane : 1;   /* cloth is pushed out of the object's floor plane */
         unsigned int : 2;
-    } bits;
-} MotionFlags; /* derived name */
+    } LITTLE bits;
+} LITTLE MotionFlags; /* derived name */
 #else
 typedef union { /* field names derived */
     unsigned int word;
@@ -219,8 +219,8 @@ typedef union { /* field names derived */
         unsigned int : 4;
 #endif
 #endif
-    } bits;
-} MotionFlags; /* derived name */
+    } LITTLE bits;
+} LITTLE MotionFlags; /* derived name */
 #endif
 
 #ifdef VERSION_JUN26
@@ -311,8 +311,8 @@ typedef union { /* field names derived */
         unsigned int : 22;
 #endif
 #endif
-    } bits;
-} MotionFlags2; /* derived name */
+    } LITTLE bits;
+} LITTLE MotionFlags2; /* derived name */
 
 #if defined(VERSION_NTSC) || defined(VERSION_AUG6)
 /* motion-def: one motion kind, 0x190 bytes, indexed by the motion id the

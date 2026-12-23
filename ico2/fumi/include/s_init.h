@@ -8,6 +8,11 @@
 #ifndef S_INIT_H
 #define S_INIT_H
 
+/* typedef.h's mark for the PS3 build */
+#ifndef LITTLE
+#define LITTLE
+#endif
+
 struct GObj;
 
 struct AdpcmStreamTag;
@@ -157,8 +162,8 @@ typedef union SeFlag { /* field names derived */
         unsigned int soloMute : 1;      /* silenced while another slot plays solo */
         unsigned int maxVolumeType : 1; /* the curve past maxVolumeRange */
         unsigned int : 1;
-    } bit;
-} SeFlag; /* derived name */
+    } LITTLE bit;
+} LITTLE SeFlag; /* derived name */
 
 typedef struct SeSlot { /* field names derived */
     unsigned short num; /* 0x00, bumped on each release: the handle's top byte */

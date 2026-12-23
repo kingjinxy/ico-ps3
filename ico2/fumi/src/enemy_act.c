@@ -4081,7 +4081,7 @@ inline void subEnemyBrain_ToGenerator(GObj *self)
 
     GOBJ_WORK(gobj)->genTarget = target;
     if ((unsigned char)_ApproachTarget(gobj, target, (char *)sub + 0x110, 0, 50.0f,
-                                       *(unsigned char *)((char *)GOBJ_ACT(gobj)->enemy + 0x21C)) ==
+                                       (unsigned char)*(int *)((char *)GOBJ_ACT(gobj)->enemy + 0x21C)) ==
         0) {
         debug_StdPrintfDummy("to generator way error!");
         sub->stick.mag = 0;
@@ -4293,7 +4293,7 @@ inline void subEnemyBrain_ToGenerator(GObj *self)
 
     GOBJ_WORK(gobj)->genTarget = target;
     if ((unsigned char)_ApproachTarget(gobj, target, (char *)sub + 0x100, 0, 50.0f,
-                                       *(unsigned char *)((char *)GOBJ_ACT(gobj)->enemy + 0x21C)) ==
+                                       (unsigned char)*(int *)((char *)GOBJ_ACT(gobj)->enemy + 0x21C)) ==
         0) {
         debug_StdPrintfDummy("to generator way error!");
         sub->stick.mag = 0;
@@ -4342,7 +4342,7 @@ void subEnemyBrain_ToGenerator(GObj *self)
         }
     }
     if ((unsigned char)_ApproachTarget(gobj, target, (char *)sub + 0x120, 0, 50.0f,
-                                       *(unsigned char *)((char *)GOBJ_ACT(gobj)->enemy + 0x224)) ==
+                                       (unsigned char)*(int *)((char *)GOBJ_ACT(gobj)->enemy + 0x224)) ==
         0) {
         debug_StdPrintfDummy("to generator way error!");
         sub->stick.mag = 0;
@@ -4490,7 +4490,7 @@ inline void subEnemyBrain_ToGenerator(GObj *self)
 
     GOBJ_WORK(gobj)->genTarget = target;
     if ((unsigned char)_ApproachTarget(gobj, target, (char *)sub + 0x100, 0, 50.0f,
-                                       *(unsigned char *)((char *)GOBJ_ACT(gobj)->enemy + 0x21C)) ==
+                                       (unsigned char)*(int *)((char *)GOBJ_ACT(gobj)->enemy + 0x21C)) ==
         0) {
         debug_StdPrintfDummy("to generator way error!");
         sub->stick.mag = 0;

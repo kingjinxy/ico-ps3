@@ -22,10 +22,11 @@ OBJS := $(SRCS:%.c=$(OUT)/%.o)
 # Rounding, as on the PS2: constants worked out by the compiler to nearest; at run time toward zero, but divisions and
 # double precision (software on the PS2) to nearest, which nearest.awk does by switching the mode around them. Our own math in
 # src/ does its own rounding. sf_atan.c adds two constants at run time.
-# ptr32.cc: 4-byte pointers, as on the PS2.
+# ptr32.cc: 4-byte pointers; in the game's files 8-byte numbers with the low word first, as on the PS2.
 CFLAGS := -fplugin=$(OUT)/ptr32.so -std=gnu89 -O2 -mcpu=cell -fsigned-char -ffp-contract=off -fno-strict-aliasing \
 	-fwrapv -fcommon -fno-builtin -fno-tree-vectorize -MMD -MP \
-	-DTARGET_PS3 -DVERSION_PAL '-DLN(pal,jpn,kor,ntsc,aug6,jun26,cn)=pal'
+	-DTARGET_PS3 -DVERSION_PAL '-DLN(pal,jpn,kor,ntsc,aug6,jun26,cn)=pal' $(CHECK)
+# CHECK and CHECKLINK: extra options for a test build (tests/width.sh)
 # Never -w: it hides calls to undeclared functions, which pass and return the wrong types.
 WARN := -Wno-discarded-qualifiers -Wno-discarded-array-qualifiers -Werror=implicit-function-declaration
 
@@ -37,8 +38,14 @@ INCS = -Iinclude -include ps3.h $(patsubst %,-I$(ROOT)/ico2/%/include,$(prog) su
 all: $(OUT)/ico.elf
 
 # librt first: otherwise its startup code takes a C library lock before the lock exists, and the program exits
-$(OUT)/ico.elf: $(OBJS)
-	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $^ -o $@ -L$(PS3DEV)/ppu/lib -lm -Wl,-u,__librt_write_r -lrt
+$(OUT)/ico.elf: $(OBJS) $(OUT)/ico.ld
+	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $(OBJS) $(CHECKLINK) -o $@ -T $(OUT)/ico.ld -L$(PS3DEV)/ppu/lib -lm -lsysutil -lio -Wl,-u,__librt_write_r -lrt
+
+# The memory map: all of the game's data, heap and stacks lie from 128 to 256 MB, as the game cuts addresses to 28 bits in
+# places (no difference on the PS2). It also writes into constant tables, which nothing stops on the PS2: they are writable
+# here too.
+$(OUT)/ico.ld: $(PS3DEV)/ppu/powerpc64-ps3-elf/lib/lv2.ld Makefile
+	sed '/^\t\.data\.rel\.ro/d; /hdr_srodata\t/s/0x04/0x06/; 0,/^\t\. = ALIGN(256M);/s//\t. = 0x8000000;\n\t.data.rel.ro : { *(.data.rel.ro*) } : hdr_srodata/' $< > $@
 
 $(OUT)/ptr32.so: ptr32.cc
 	@mkdir -p $(@D)
@@ -46,7 +53,7 @@ $(OUT)/ptr32.so: ptr32.cc
 
 $(OUT)/%.o: $(ROOT)/%.c Makefile nearest.awk $(OUT)/ptr32.so
 	@mkdir -p $(@D)
-	$(CC) $(CFLAGS) $(WARN) $(INCS) -MT $@ -MF $(@:.o=.d) -S $< -o $(@:.o=.s)
+	$(CC) $(CFLAGS) -fplugin-arg-ptr32-lowfirst $(WARN) $(INCS) -MT $@ -MF $(@:.o=.d) -S $< -o $(@:.o=.s)
 	awk -f nearest.awk $(@:.o=.s) | $(CC) -mcpu=cell -x assembler -c - -o $@
 	@rm $(@:.o=.s)
 

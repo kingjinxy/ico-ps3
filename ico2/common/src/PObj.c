@@ -93,8 +93,8 @@ typedef struct PObj { /* field names derived */
             short bits;  /* 0x32, the display type, shade and level-of-detail bits tag.ll sets */
 #endif
             float lightScale; /* 0x34 */
-        } v;
-    } tag; /* 0x30 */
+        } LITTLE v;
+    } LITTLE tag; /* 0x30 */
 
     float ambientScale; /* 0x38 */
     float shadowLength; /* 0x3C */

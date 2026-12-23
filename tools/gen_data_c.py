@@ -356,7 +356,7 @@ class Header:
     def __init__(self, path):
         self.path = path
         text = version_lines((ROOT / path).read_text(encoding="latin-1"))
-        self.toks = tokenize(strip_c(text))
+        self.toks = [t for t in tokenize(strip_c(text)) if t != "LITTLE"]  # typedef.h's mark for the PS3 build
         self.cache = {}
         # the headers it includes, as the compile finds them: "x.h" beside
         # it first, then the include paths; one the tree lacks is skipped

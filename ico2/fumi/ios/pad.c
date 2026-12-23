@@ -18,6 +18,13 @@
 /* the terminal id the reconnect check compares against, which nothing in the
    retail build writes, and the enable flag iosPadEnable and iosPadDisable
    set */
+/* the first four bytes of a pad reading as one number, the first byte lowest */
+#ifdef TARGET_PS3
+#define PAD_WORD(p) __builtin_bswap32(*(unsigned int *)(p))
+#else
+#define PAD_WORD(p) (*(unsigned int *)(p))
+#endif
+
 static int padTermId; /* derived name */
 
 static int padEnabled; /* derived name */
@@ -578,7 +585,7 @@ static int iosPadDevReadFunc(void)
                 dev->phase = 0;
             } else {
                 IosPadBuf *b = &dev->buf[dev->idx];
-                unsigned int t = (*(unsigned int *)b >> 12) & 0xF;
+                unsigned int t = (PAD_WORD(b) >> 12) & 0xF;
 
                 if (t != 7 && t != 5) {
                     b->rx = b->ry = b->lx = b->ly = 127;
@@ -588,7 +595,7 @@ static int iosPadDevReadFunc(void)
         sh = &dev->shock;
         port = dev->port;
         Shock_Decode(&sh->box, &dev->shock.motor0, &dev->shock.motor1);
-        if (((*(unsigned int *)((char *)dev + (dev->idx << 5) + 0x10) >> 12) & 0xF) != 7 ||
+        if (((PAD_WORD((char *)dev + (dev->idx << 5) + 0x10) >> 12) & 0xF) != 7 ||
             dev->error == 1) {
             port = -1;
         }
@@ -703,7 +710,7 @@ static int iosPadDevReadFunc(void)
 #endif
             } else {
                 IosPadBuf *b = &dev->buf[dev->idx];
-                unsigned int t = (*(unsigned int *)b >> 12) & 0xF;
+                unsigned int t = (PAD_WORD(b) >> 12) & 0xF;
 
                 if (t != 7 && t != 5) {
                     b->rx = b->ry = b->lx = b->ly = 127;
@@ -715,10 +722,10 @@ static int iosPadDevReadFunc(void)
         port = dev->port;
         Shock_Decode(&sh->box, &dev->shock.motor0, &dev->shock.motor1);
 #if defined(VERSION_AUG6) || defined(VERSION_JUN26)
-        if (((*(unsigned int *)((char *)dev + (dev->idx << 5) + 0x10) >> 12) & 0xF) != 7 ||
+        if (((PAD_WORD((char *)dev + (dev->idx << 5) + 0x10) >> 12) & 0xF) != 7 ||
             dev->error == 1) {
 #else
-        if (((*(unsigned int *)((char *)dev + (dev->idx << 5) + 0x10) >> 12) & 0xF) != 7 ||
+        if (((PAD_WORD((char *)dev + (dev->idx << 5) + 0x10) >> 12) & 0xF) != 7 ||
             dev->error != 0) {
 #endif
             port = -1;

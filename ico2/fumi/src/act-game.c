@@ -111,10 +111,10 @@ typedef struct { /* field names derived */
 
         struct {
             unsigned short lo, hi;
-        } h;
+        } LITTLE h;
 
         char b;
-    } modeBits;
+    } LITTLE modeBits;
 
     unsigned int flags;
 #ifndef VERSION_JUN26
@@ -1552,7 +1552,7 @@ inline int ACTGameView_Check(GObj *self, GObj *obj)
     int i;
     for (i = 0; i < actGameView.num; i++) {
         if (actGameView.obj[i] == obj) {
-            return *(unsigned char *)&actGameView.view[i];
+            return (unsigned char)actGameView.view[i];
         }
     }
     return 0;
@@ -1564,7 +1564,7 @@ inline int ACTGameViewSimple_Check(GObj *self, GObj *obj)
     int i;
     for (i = 0; i < actGameView.num; i++) {
         if (actGameView.obj[i] == obj) {
-            return *(unsigned char *)&actGameView.simple[i];
+            return (unsigned char)actGameView.simple[i];
         }
     }
     return 0;

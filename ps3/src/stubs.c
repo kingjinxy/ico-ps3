@@ -70,15 +70,15 @@ LATER(RemoveDmacHandler, 0) LATER(DisableDmac, 0)
 
 /* ---- the disc is in disc.c; these open single files ---- */
 TODO(sceOpen) TODO(sceClose) TODO(sceRead) TODO(sceWrite) TODO(sceLseek)
-/* the console's language setting; starting another program (demo discs only) */
-TODO(sceScfGetLanguage) TODO(LoadExecPS2)
-
-/* ---- controller (step 2) ---- */
-LATER(scePadInit, 1) LATER(scePadPortOpen, 1)
-LATER(scePadGetState, 0) /* no controller */
-TODO(scePadRead) TODO(scePadGetReqState)
-TODO(scePadInfoAct) TODO(scePadInfoMode) TODO(scePadInfoPressMode) TODO(scePadEnterPressMode)
-TODO(scePadSetActAlign) TODO(scePadSetActDirect) TODO(scePadSetMainMode)
+/* the console's language setting: the first eight have the PS2's numbers, the others become English */
+extern int sysUtilGetSystemParamInt(int id, int *value);
+int sceScfGetLanguage(void)
+{
+    int lang;
+    return sysUtilGetSystemParamInt(0x111, &lang) == 0 && lang < 8 ? lang : 1;
+}
+/* starting another program (demo discs only) */
+TODO(LoadExecPS2)
 
 /* ---- drawing: replaced by RSX code (step 5) ---- */
 LATER(sceGsResetPath, 0) LATER(sceGsResetGraph, 0) LATER(sceGsSyncPath, 0) LATER(sceGsPutDispEnv, 0)
@@ -116,17 +116,20 @@ LATER(SgGetDmaTransferStatus, 0) LATER(SgStAdpcmInit, 0)
 /* copies to the sound memory */
 NOTHING(sceSifDmaStat, -1) /* finished */
 
-TODO(SgGetSlotStatus)
-LATER(SgGetSpuSlotMalloc, 0)
-TODO(SgVabOpenFakeBody) TODO(SgVabClose)
-TODO(SgSePlay) TODO(SgSeStop) TODO(SgSetSeMasterVol) TODO(SgSetSePitchDirect) TODO(SgSetSeVolDirect)
-TODO(SgBgmOpen) TODO(SgBgmClose) TODO(SgBgmPlay) TODO(SgBgmStop) TODO(SgSetBgmVol)
-TODO(SgStAdpcmOpen) TODO(SgStAdpcmClose) TODO(SgStAdpcmPlay) TODO(SgStAdpcmStop)
-TODO(SgStAdpcmIopReadAddr) TODO(SgStAdpcmChannelPitch) TODO(SgStAdpcmChannelVolume)
+LATER(SgGetSpuSlotMalloc, 0) LATER(SgGetSlotStatus, 0)
+LATER(SgVabOpenFakeBody, 0) LATER(SgVabClose, 0)
+/* no free voice; the game goes on without, and also without the vibration that comes with a sound */
+LATER(SgSePlay, -1) LATER(SgBgmOpen, -1)
+LATER(SgSeStop, 0) LATER(SgSetSeMasterVol, 0) LATER(SgSetSePitchDirect, 0) LATER(SgSetSeVolDirect, 0)
+LATER(SgBgmClose, 0) LATER(SgBgmPlay, 0) LATER(SgBgmStop, 0) LATER(SgSetBgmVol, 0)
+/* music and speech: never move on, so they also never end */
+LATER(SgStAdpcmOpen, 0) LATER(SgStAdpcmClose, 0) LATER(SgStAdpcmPlay, 0) LATER(SgStAdpcmStop, 0)
+LATER(SgStAdpcmIopReadAddr, 0) LATER(SgStAdpcmChannelPitch, 0) LATER(SgStAdpcmChannelVolume, 0)
+/* the sound of movies */
 TODO(SgStPcmInit) TODO(SgStPcmQuit) TODO(SgStPcmOpen) TODO(SgStPcmClose) TODO(SgStPcmPlay) TODO(SgStPcmStop)
 TODO(SgStPcmIopReadAddr) TODO(SgStPcmLseek) TODO(SgStPcmVolume) TODO(SgStPcmSetEffect)
 
-/* ---- movies (step 6) ---- */
+/* ---- movies (step 6); the game's mv_main.c skips them ---- */
 TODO(sceMpegInit) TODO(sceMpegCreate) TODO(sceMpegDelete) TODO(sceMpegReset) TODO(sceMpegAddCallback)
 TODO(sceMpegAddStrCallback) TODO(sceMpegDemuxPssRing) TODO(sceMpegGetPicture) TODO(sceMpegIsEnd)
 TODO(sceMpegIsRefBuffEmpty)

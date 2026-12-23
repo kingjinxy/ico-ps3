@@ -37,6 +37,7 @@ typedef struct {
 } Sema;
 
 volatile int eeTimer[4];                               /* eeregs.h */
+volatile unsigned int eeDraw[3];
 char scratchpad[16384] __attribute__((aligned(16384))); /* the PS2's fast memory: ps3.h */
 
 static Thread threads[THREADS]; /* 0 is unused, as on the PS2 */

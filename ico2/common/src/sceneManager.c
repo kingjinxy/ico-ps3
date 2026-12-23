@@ -288,7 +288,11 @@ inline GObj *CreateLayoutedGObj(int id, int model, int accessary, int light, voi
 }
 
 typedef union { /* field names derived */
+#ifdef TARGET_PS3
+    short flag; /* info.flag, all that is used of it */
+#else
     long long flag;
+#endif
     GamesysObjInfo info;
 } GamesysObjInfoFlag; /* derived name */
 

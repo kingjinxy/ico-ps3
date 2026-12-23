@@ -28,8 +28,15 @@ typedef struct { /* field names derived */
     int stage;
 } GamesysObjInfoReq; /* derived name */
 
+/* the flag, and what follows it on the PS2; only its lowest bits are used */
+#ifdef TARGET_PS3
+typedef short GamesysFlag; /* derived name */
+#else
+typedef long long GamesysFlag; /* derived name */
+#endif
+
 typedef union { /* field names derived */
-    long long flag;
+    GamesysFlag flag;
     GamesysObjInfo info;
 } GamesysObjInfoFlag; /* derived name */
 
@@ -212,8 +219,8 @@ void gamesysObjInfoSave(GamesysMemCursor *h)
 
     p = (char *)gameSysObjInfo;
 
-    save = (int)(*(long long *)(p + 0x40) >> 1) & 1;
-    *(long long *)(p + 0x40) = *(long long *)(p + 0x40) | 2;
+    save = (int)(*(GamesysFlag *)(p + 0x40) >> 1) & 1;
+    *(GamesysFlag *)(p + 0x40) = *(GamesysFlag *)(p + 0x40) | 2;
 
 #ifdef VERSION_JUN26
     gamesysMemoryHandlerWrite(h, p, 7808);
@@ -221,7 +228,7 @@ void gamesysObjInfoSave(GamesysMemCursor *h)
     gamesysMemoryHandlerWrite(h, p, 0x2D80);
 #endif
 
-    *(long long *)(p + 0x40) = (*(long long *)(p + 0x40) & -3) | ((long long)save << 1);
+    *(GamesysFlag *)(p + 0x40) = (*(GamesysFlag *)(p + 0x40) & -3) | ((long long)save << 1);
 
 #if !defined(VERSION_PAL) && !defined(VERSION_JUN26)
     gamesysMemoryHandlerWrite(h, gamesysStageExitTime, 0x1A0);
@@ -500,8 +507,8 @@ void gamesysNObjInfoInit(void)
 
 void gamesysObjInfoStageInitFlagCls(void)
 {
-    long long mask = -2LL;
-    long long *p = (long long *)gameSysObjInfo;
+    GamesysFlag mask = -2LL;
+    GamesysFlag *p = (GamesysFlag *)gameSysObjInfo;
 #ifdef VERSION_JUN26
     int i = 121;
 #else
@@ -509,15 +516,15 @@ void gamesysObjInfoStageInitFlagCls(void)
 #endif
     do {
         *p &= mask;
-        p = (long long *)((char *)p + 0x40);
+        p = (GamesysFlag *)((char *)p + 0x40);
         i--;
     } while (i >= 0);
 }
 
 void gamesysObjInfoStageInitPosSaveUnlock(void)
 {
-    long long mask = -3LL;
-    long long *p = (long long *)gameSysObjInfo;
+    GamesysFlag mask = -3LL;
+    GamesysFlag *p = (GamesysFlag *)gameSysObjInfo;
 #ifdef VERSION_JUN26
     int i = 121;
 #else
@@ -525,7 +532,7 @@ void gamesysObjInfoStageInitPosSaveUnlock(void)
 #endif
     do {
         *p &= mask;
-        p = (long long *)((char *)p + 0x40);
+        p = (GamesysFlag *)((char *)p + 0x40);
         i--;
     } while (i >= 0);
 }

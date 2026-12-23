@@ -47,6 +47,9 @@ static IosSema jimakuFrameSema; /* derived name */
 #include "jimaku.h"
 #include "layout_texture.h" /* jimaku's texProperty rows: 434, 435 (JPN and CN 410, 411; KOR 404, 405) */
 #include "gflag.h"
+#ifdef TARGET_PS3
+#include "swap.h"
+#endif
 
 typedef struct JimCol { /* field names derived */
     unsigned char r;
@@ -275,6 +278,9 @@ static void jimakuMgrNext(JimakuArg *p)
     }
     g->node->state = 1;
     sprintf(buf, "jimaku%02d.tm2", (sub->n + 1) % 4);
+#ifdef TARGET_PS3
+    swapTexture(g->node->buf);
+#endif
     g->node->tex = tex_InitTexture(buf, g->node->buf);
     tex_SetSamplingType(tex_GetTextureData(g->node->tex), 1, 1);
 #if defined(VERSION_AUG6) || defined(VERSION_JUN26)

@@ -97,8 +97,8 @@ typedef struct PacLine {        /* field names derived */
             unsigned short tex : 11;
             unsigned short blend : 2;
             short type : 3;
-        } b;
-    } attr; /* 0xB8 */
+        } LITTLE b;
+    } LITTLE attr; /* 0xB8 */
 } PacLine;  /* derived name */
 #endif
 

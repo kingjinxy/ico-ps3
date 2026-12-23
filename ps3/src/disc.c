@@ -2,13 +2,16 @@
  * The disc: the sceCd* calls, reading the user's own disc files copied to the PS3's hard disk, in DISC with the same folders
  * and names as on the disc (only DFDATAS/DATA.DF is needed).
  *
- * Different from the PS2: a read is finished when the call returns, so loading is faster and other threads do not run during
- * it, and the disc is always there: no open tray, no read retries.
+ * A read is finished when the next screen starts, not earlier: during a load the game counts on other threads getting their
+ * turn (its main loop drops the old stage's objects from its lists).
+ *
+ * Different from the PS2: that is faster than its disc, and the disc is always there: no open tray, no read retries.
  */
 #include <string.h>
 #include <time.h>
 #include <libcdvd.h>
 #include <sifrpc.h>
+#include "kernel.h"
 
 #define DISC "/dev_hdd0/ico/"
 
@@ -32,16 +35,24 @@ struct sceCdlFILE {
     unsigned int lsn, size;
 };
 
-static int error, streamLsn, streamSectors;
+static int error, streamLsn, streamSectors, readTick = -1; /* the screen the last read started in */
 
 int sceCdInit(int mode) { return 1; }
 int sceCdMmode(int media) { return 1; }
 int sceCdDiskReady(int mode) { return 2; }  /* ready */
 int sceCdGetDiskType(void) { return 20; }   /* a PlayStation 2 DVD */
 int sceCdStatus(void) { return 10; }        /* waiting */
-int sceCdSync(int mode) { return 0; }       /* not reading */
-int sceCdBreak(void) { return 1; }
+int sceCdBreak(void) { return readTick = -1, 1; }
 int sceCdGetError(void) { return error; }
+
+/* 1: still reading; mode 0 waits for the end */
+int sceCdSync(int mode)
+{
+    while (mode == 0 && readTick == kernelTicks) {
+        kernelIdle();
+    }
+    return readTick == kernelTicks;
+}
 
 int sceCdSearchFile(struct sceCdlFILE *fp, const char *name)
 {
@@ -87,6 +98,7 @@ int sceCdRead(int lsn, int sectors, void *buf, CdRMode *mode)
     }
     memset((char *)buf + done, 0, size - done); /* the end of the file, inside its last sector */
     error = size - done >= 2048 ? 0x30 : 0;     /* read error */
+    readTick = kernelTicks;
     return 1;
 }
 

@@ -109,8 +109,8 @@ typedef struct PObjMaterial { /* field names derived */
             unsigned long long hasUv : 1;
             unsigned long long hasCol : 1;
             unsigned long long fba : 1;
-        } b;
-    } attr; /* 0x60 */
+        } LITTLE b;
+    } LITTLE attr; /* 0x60 */
 
     char pad68[8];
 } PObjMaterial; /* derived name */
@@ -205,8 +205,8 @@ typedef struct PObjModel { /* field names derived */
             unsigned short shade : 4; /* the shade the strips carry */
             unsigned short lod : 4;   /* the level of detail the packet is built for */
             float lightScale;         /* 0x34, scales the colours of the lights */
-        } s;
-    } mode; /* 0x30 */
+        } LITTLE s;
+    } LITTLE mode; /* 0x30 */
 
     float ambientScale; /* 0x38 */
     float shadowLength; /* 0x3C */

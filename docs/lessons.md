@@ -391,15 +391,50 @@ version, `GetThreadId`. `ps3/src/stubs.c` is the list: 156 calls stop the progra
   files of the first pack have the same CRC-32 as when unpacked with Python's zlib from the disc image's file.
 - **Overlapping fields:** a `long long` with flags in bit 0 and a command in its second word is one thing on the PS2 and collides on the PPU.
   GCC's `scalar_storage_order` (`LITTLE` in `ps3.h`) gives one structure the PS2's order without touching the code that uses it.
-- **Known differences:** a read is finished when the call returns, so loading is faster and other threads do not run meanwhile; no open tray or
-  read errors. The timers read 0 (used only for the developers' measurements).
+- **Known differences:** a read is finished at the start of the next screen (at first: when the call returned, which broke the game, see
+  below), so loading is faster; no open tray or read errors. The timers read 0 (used only for the developers' measurements).
 - **Calls that stay silent for now** are marked `LATER` in `stubs.c` and named in the log: 36. Another 70 still stop the program.
 
 ### Applies to SH2
 
 - The plugin helps native C code that must share structures with recompiled code or PS2 data.
 
+## Byte order, and the first playable room (2026-12-23)
+
+Result, in RPCS3 only: the PS3 build goes through the language and 60 Hz questions, the title, a new game and the opening, and the boy walks
+around the first room by scripted pad input. No picture, sound or movies. The run ends without a crash.
+
+Three parts, each for what the others cannot do:
+
+| Part | What for |
+|---|---|
+| `ps3/src/swap.c` | Data files: swapped in memory, once, right after unpacking. Every file as 4-byte numbers first, then names, colours and 2-byte numbers are put right by file type |
+| `ptr32.cc`, "lowfirst" | 8-byte numbers, which the game also uses as two ints or floats: stored low word first, as on the PS2 |
+| `LITTLE` on a structure | Flags, bytes or shorts that overlap a wider number: the compiler swaps at each access |
+
+- **Finding the places:** reading the source was not enough. `ps3/tests/width.sh` builds the game so that every load is compared with the size
+  that memory was written in (it borrows the calls of GCC's address checker). It lists about 145 places up to the first room; each was looked at, and those
+  left are harmless: text, copied structures, `LITTLE` fields, reads past a table's end that the PS2 game does too.
+- **The detector missed a real error at first.** `flag |= 1` reaches it as a load only, so the flag never counted as written. Now the first
+  2-byte load counts too. Putting the error back shows that it is found.
+- **A workaround hid that error.** The boy's object was missing in the opening. I took null pointers for something the shipped game does, and built an empty page
+  for them into every memory access. What I had checked was the memory of another game (SH2). The boy was missing because a mask cleared the wrong
+  field of his record. With that fixed the game uses no null pointer up to the first room, and the page is gone again. Lesson: a missing object
+  is a symptom; find out who should have made it first.
+- **Loading must take time.** With reads finished at once, a whole stage loaded within one frame, and other threads used lists that were not rebuilt
+  yet. A read now lasts until the next screen.
+- **Memory map:** all data, heap and stacks lie from 128 to 256 MB, since the game cuts addresses to 28 bits and adds the PS2's bits for
+  uncached memory (left out on the PS3). Constant tables are writable, as the game writes into some.
+- **Library calls** that store a pointer through a pointer (`strtol`) write 8 bytes; do not hand them our 4-byte ones.
+- **Known differences:** no sound, so also no vibration that a sound starts, and streams never move on; movies count as watched to the end;
+  languages the PAL disc lacks start in English.
+
+### Applies to SH2
+
+- The detector's idea works for any native C on the PPU that shares data with PS2 code, and only needs GCC.
+- `lowfirst` helps where PS2 C treats two 4-byte values as one 8-byte one.
+
 ### Left for the next step
 
-- Byte order: 22 file types in the packs, by size `p2o`, `tm2`, `mob`, `bga`, `jim`, `p2c` first. The game stops at the first texture (`tm2`).
-- Other unions and bit fields that overlap by the PS2's byte order, such as the memory card request in `mcard.c`.
+- On the console: everything since the threads, and what the swapping costs.
+- The real clock, at 59.94 Hz. File types and code that the first room does not reach.

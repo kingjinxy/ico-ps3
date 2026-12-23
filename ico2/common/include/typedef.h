@@ -49,6 +49,12 @@
 #ifndef TYPEDEF_H
 #define TYPEDEF_H
 
+/* Marks the types whose bits, bytes or 2-byte numbers overlap a wider number. Empty here; the PS3 build
+   (ps3/include/ps3.h) keeps those types in the PS2's byte order. */
+#ifndef LITTLE
+#define LITTLE
+#endif
+
 /* ------------------------------------------------------------------ *
  * (a) the line-74 helper, a float absolute value.
  *
@@ -157,7 +163,7 @@ struct DObjNode {   /* field names derived */
     union {
         int i;
         long long ll; /* bit 0 fade, bits 1 and 2 */
-    } flags;          /* 0x38; its 0x3A half is also stored as a short, the Z angle; stored
+    } LITTLE flags;   /* 0x38; its 0x3A half is also stored as a short, the Z angle; stored
                          through a union member, worm.o and enemyParts.o move (measured) */
 
     float pos[4]; /* 0x40, reset to 0 0 0 1 */
@@ -1571,7 +1577,7 @@ typedef union { /* field names derived */
     struct {
         int wait;
         unsigned char st[2];
-    } w;
+    } LITTLE w;
 #else
     long long flags;
     unsigned char st[2];
@@ -1579,9 +1585,9 @@ typedef union { /* field names derived */
     struct {
         unsigned long long : 16;
         unsigned long long wayDetail : 1;
-    } bits;
+    } LITTLE bits;
 #endif
-} WayState; /* derived name */
+} LITTLE WayState; /* derived name */
 
 /* one of the actor's 64-bit wish words (Act + 0x478 .. 0x49F): act-wish.c sets
    and tests their bits, other readers take the low or high word */

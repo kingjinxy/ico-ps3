@@ -27,7 +27,7 @@ typedef union { /* field names derived */
 typedef union { /* field names derived */
     long l;
     short h;
-} PlayWord; /* derived name */
+} LITTLE PlayWord; /* derived name */
 #endif
 
 typedef struct { /* field names derived */
@@ -62,14 +62,14 @@ typedef union { /* field names derived */
         int nodes : 10;
         int play : 10;
         int mode : 2;
-    } b;
-} StageFlags; /* derived name */
+    } LITTLE b;
+} LITTLE StageFlags; /* derived name */
 
 typedef struct AnimNode { /* field names derived */
     long bits;            /* 0x00 */
     char pad08[12];
     struct AnimNode *next; /* 0x14 */
-} AnimNode;                /* derived name */
+} LITTLE AnimNode;                /* derived name */
 
 /* The 0x290-byte animation record stageAnimTable holds: the kind, object and
    data tables, the three entry pointers and the packed count/mode word. */

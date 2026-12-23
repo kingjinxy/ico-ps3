@@ -912,7 +912,7 @@ static void pac_checkDivide(int num, PObjMaterial *mat, PObjTexInfo *tex)
 /* the material attribute word's microprogram-mode bit, read at word width */
 typedef struct { /* field names derived */
     unsigned int mode : 1;
-} PacMatMode; /* derived name */
+} LITTLE PacMatMode; /* derived name */
 
 /* Copy a finished packet down into a fresh seki-heap block.  The packet
    builder holds its packet addresses as words (pacWork's tags and cursor,

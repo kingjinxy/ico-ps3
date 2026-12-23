@@ -55,8 +55,8 @@ void SugiLeafGeo2(GObj *gobj)
             CopyMatrix(MatrixDrive_GetMatrix(), (char *)p->model->parts[i].mtx);
             p->nodes[i].rot[0] = (int)(GetTableCos((short)((ang[i / 3] * 9 + i) * 10)) * 768.0f);
             p->nodes[i].rot[1] = (int)(GetTableSin((short)((ang[i / 3] * 6 + i) * 16)) * 768.0f);
-            MatrixDrive_RotMatrixY(*(short *)&p->nodes[i].rot[1]);
-            MatrixDrive_RotMatrixX(*(short *)&p->nodes[i].rot[0]);
+            MatrixDrive_RotMatrixY((short)p->nodes[i].rot[1]);
+            MatrixDrive_RotMatrixX((short)p->nodes[i].rot[0]);
             sceVu0MulMatrix((char *)p->nodeMtx + i * 64, (char *)p->nodeMtx + i * 64,
                             MatrixDrive_GetMatrix());
             ang[i / 3]++;

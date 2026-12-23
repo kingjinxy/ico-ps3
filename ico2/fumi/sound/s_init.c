@@ -241,8 +241,12 @@ found:
 inline SqEntry *soundDataAreaGet(int no, int bank, int mode, int seg)
 {
     SqEntry *e;
+#ifdef TARGET_PS3
+    int key = no << 16 | (bank & 0xFFFF); /* num and bank as one number */
+#else
     int hi = bank << 16;
     int key = (no & 0xFFFF) | hi;
+#endif
 
     e = soundDataAreaSearch(&key);
     if (e == 0) {
@@ -835,21 +839,21 @@ static void soundSeVolSet(SeSlot *self)
         self->vol0 = (d > 0) ? cur + 256 : cur - 256;
 #endif
     }
-    cur = *(unsigned short *)&self->flag;
+    cur = (unsigned short)self->flag.bit.vol1;
     d = (short)(r - cur);
 #ifdef VERSION_JUN26
     if (((d < 0) ? -d : d) < 1024 || (short)cur == -1) {
-        *(short *)&self->flag = r;
+        self->flag.bit.vol1 = r;
     } else {
-        *(short *)&self->flag = (d > 0) ? cur + 1024 : cur - 1024;
+        self->flag.bit.vol1 = (d > 0) ? cur + 1024 : cur - 1024;
 #else
     if (((d < 0) ? -d : d) < 256 || (short)cur == -1) {
-        *(short *)&self->flag = r;
+        self->flag.bit.vol1 = r;
     } else {
-        *(short *)&self->flag = (d > 0) ? cur + 256 : cur - 256;
+        self->flag.bit.vol1 = (d > 0) ? cur + 256 : cur - 256;
 #endif
     }
-    SgSetSeVolDirect(self->handle, self->vol0, *(short *)&self->flag);
+    SgSetSeVolDirect(self->handle, self->vol0, self->flag.bit.vol1);
     if (self->padAct != 0) {
         vol = (r < l) ? l : r;
         vol = (int)((float)vol * (1.0f / 4096.0f) * 255.0f);
@@ -1237,8 +1241,13 @@ static int _soundSeDefPlay(int kind, unsigned int owner, float *pos, int playMod
         int all;
 
         struct {
+#ifdef TARGET_PS3
+            unsigned int bank : 16;
+            unsigned int num : 16;
+#else
             unsigned int num : 16;
             unsigned int bank : 16;
+#endif
         } b;
     } key;
 
@@ -1353,8 +1362,13 @@ static int _soundSeDefPlay(int kind, unsigned int owner, float *pos, int playMod
         int all;
 
         struct {
+#ifdef TARGET_PS3
+            unsigned int bank : 16;
+            unsigned int num : 16;
+#else
             unsigned int num : 16;
             unsigned int bank : 16;
+#endif
         } b;
     } key;
 

@@ -35,8 +35,8 @@ The math calls are the exception, spread over about 100 files.
 | DMA and VIF1 | Not needed: drawing is taken over higher up | |
 | GIF and GS | RSX calls from the game's own drawing functions | |
 | GS memory | Textures converted at load; effects use RSX render targets | |
-| IPU movies | Skipped | SPU decoder, or convert the movies beforehand |
-| IOP pad and memory card | PS3 pad (with pressure and rumble) and save functions | |
+| IPU movies | Skipped | Only the title screen's 60 Hz trailer (`advertise.pss`; decided 2026-12-23). The two 25 fps copies, 261 MB, are not needed. SPU decoder, or convert it beforehand |
+| IOP pad and memory card | Pad: `ps3/src/controller.c`, or a script in `/dev_hdd0/ico/pad.txt` for tests. Memory card: none yet | Save functions |
 | IOP and SPU2 sound | Silent | Software mixer on an SPU behind the same function names |
 | Disc | `ps3/src/disc.c`: `/dev_hdd0/ico/DFDATAS/DATA.DF`, the user's own, decompressed on the PPU | Decompression on an SPU |
 | Kernel threads | `ps3/src/kernel.c`, all on one PPU thread | Sound, disc and drawing on the second hardware thread |
@@ -55,9 +55,22 @@ The math calls are the exception, spread over about 100 files.
    effects.
 3. **Drawing is native from the start** (decided 2026-12-23): RSX drawing at the functions in decision 2, checked against
    PCSX2. The Silent Hill 2 port's hardware-level code (chains, VU1, GS) is not used. See PLAN.md, step 5.
-4. **Convert byte order after decompression**, once per file type. Data built into the program needs no conversion.
+4. **Convert byte order in memory, right after decompression** (`ps3/src/swap.c`, decided 2026-12-23). Its cost is still to be measured on the
+   console; the same code could convert the archive beforehand. Data built into the program needs no conversion. 8-byte numbers keep the PS2's word
+   order (`ps3/ptr32.cc`), and overlapping fields are marked `LITTLE`. `ps3/tests/width.sh` finds the places that need it.
 5. **Pointers take 4 bytes**, as on the PS2, through a compiler plugin (`ps3/ptr32.cc`). The game reaches fields by raw offsets, sends pointers
    through `int`s and loads structures with room for pointers from the disc; with 8 bytes each of those needs an edit.
+
+## Screen output
+
+The game runs at 59.94 Hz only. What the PS3 sends to the TV depends on the console's settings, asked with `videoGetResolutionAvailability`:
+
+1. 720p or 1080: ask for 59.94 Hz (`VIDEO_REFRESH_59_94HZ`).
+2. 480: used if available, always 59.94 Hz.
+3. Only 576 available (a PAL console on a standard-definition output): that is 50 Hz. Game time must then come from a clock, not from the screen, so
+   the game keeps its speed and about one screen in six is not shown. Or stop with a message. Not decided.
+
+Not known: whether a PAL console offers 480 when it is set to 576, and over which cables. Test on a PAL console, or ask someone with one.
 
 ## VU0 and VU1 notes
 

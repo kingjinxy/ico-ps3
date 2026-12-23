@@ -59,8 +59,8 @@ typedef union { /* field names derived */
         unsigned int b29 : 1;
         unsigned int b30 : 1;
         unsigned int b31 : 1;
-    } bit;
-} EnvFlag; /* derived name */
+    } LITTLE bit;
+} LITTLE EnvFlag; /* derived name */
 
 void ACTGetEnvironment(void *self, void *dir, float *orient, EnvFlag *flags, ActEnv *env);
 

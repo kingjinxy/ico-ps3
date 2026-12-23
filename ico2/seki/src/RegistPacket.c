@@ -17,6 +17,13 @@
 #include "DmaPacket.h"
 #include <assert.h>
 
+/* a node's Z angle, the second half of its flag word */
+#ifdef TARGET_PS3
+#define NODE_ROT_Z(node) ((short)((node)->flags.ll >> 16)) /* derived name */
+#else
+#define NODE_ROT_Z(node) (*(short *)((char *)(node) + 58)) /* derived name */
+#endif
+
 /* the scissor switch reg_SetScissorSw sets and reg_Init clears */
 static int scissorSw = 0; /* derived name */
 
@@ -720,7 +727,7 @@ static int reg_setMMatrixPacket(Sub15C *o, int idx, int prilist)
         s.z = _GetLength(&v, &um2.r[3]);
         _InitCurrentMatrix();
         _TransCurrentMatrix(matrixptr + 0x1B0);
-        _RotCurrentMatrixZ(*(short *)((char *)&o->nodes[idx] + 58));
+        _RotCurrentMatrixZ(NODE_ROT_Z(&o->nodes[idx]));
         _ScaleCurrentMatrix(s.x, s.y, s.z);
         _GetCurrentMatrix(matrixptr + 0x180);
         _MulMatrix(matrixptr + 0x140, matrixptr + 0xC0, matrixptr + 0x180);
@@ -892,7 +899,7 @@ static char *reg_setMMatrixPacket(Sub15C *o, int idx)
         s.z = _GetLength(&v, &um2.r[3]);
         _InitCurrentMatrix();
         _TransCurrentMatrix(matrixptr + 0x1B0);
-        _RotCurrentMatrixZ(*(short *)((char *)&o->nodes[idx] + 58));
+        _RotCurrentMatrixZ(NODE_ROT_Z(&o->nodes[idx]));
         _ScaleCurrentMatrix(s.x, s.y, s.z);
         _GetCurrentMatrix(matrixptr + 0x180);
         _MulMatrix(matrixptr + 0x140, matrixptr + 0xC0, matrixptr + 0x180);

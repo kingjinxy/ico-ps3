@@ -949,8 +949,12 @@ inline void ReadSoundAdpcmFile(void *h, int name, int size, int id, int kind, in
     systemStatus[8]++;
     if (size > 0x5C000)
         size = 0x5C000;
+#ifdef TARGET_PS3
+    key = id << 16 | (kind & 0xFFFF); /* SqEntry's num and bank as one number */
+#else
     hi = kind << 16;
     key = (id & 0xFFFF) | hi;
+#endif
     if (soundDataAreaSearch(&key) == 0) {
         p = iosMallocDebug(ios_partition_smotion, size, __FILE__,
                            LN(757, 744, 744, 744, 744, 715, 744));

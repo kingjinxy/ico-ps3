@@ -1684,7 +1684,11 @@ static inline void *girlBrainGetTarget(void) /* derived name */
     *flag = 0;
     if (b->idx != -1) {
         obj = (void *)b->tgt[b->idx].gobj;
+#ifdef TARGET_PS3
+        *flag = b->tgt[b->idx].detail & 1;
+#else
         *flag = *(unsigned short *)&b->tgt[b->idx].detail & 1;
+#endif
 #endif
     }
     return obj;

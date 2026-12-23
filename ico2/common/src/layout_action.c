@@ -57,8 +57,8 @@ typedef union { /* field names derived */
         unsigned int hasSpace : 1;  /* 360 free clusters or more */
         unsigned int hasSave : 1;   /* the card holds this game's save files */
         unsigned int bothSave : 1;  /* both cards do */
-    } bit;
-} McPortFlags; /* derived name */
+    } LITTLE bit;
+} LITTLE McPortFlags; /* derived name */
 
 typedef struct {       /* field names derived */
     McPortFlags flags; /* 0x0 */

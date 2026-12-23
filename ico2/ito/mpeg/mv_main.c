@@ -338,6 +338,9 @@ int movie_init(char *name, int imageW, int imageH, int dbx, int dby, int mono, i
     unsigned int i;
     unsigned int j;
 
+#ifdef TARGET_PS3
+    return 0; /* no movies yet: each is over at once, as if watched to its end */
+#endif
     while (vu0Stat() & 0x100) {}
     sceGsSyncPath(0, 0);
 
@@ -395,6 +398,10 @@ void movie_end(void)
 int movie_proc(int (*poll)(void))
 {
     int r;
+
+#ifdef TARGET_PS3
+    return 0;
+#endif
     debug_StdPrintfDummy("= %d =\n", movieFrameNo++);
     r = readMpeg(&videoDec, &mpegReadBuf, mpegStrFile, poll);
     movie_end();

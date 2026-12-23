@@ -17,6 +17,13 @@
 #include <libcdvd.h>
 #include <sifrpc.h>
 #include <sound.h>
+#ifdef TARGET_PS3
+#include "swap.h"
+
+/* the pack member being read, for iosCdvdHandlerRead to swap */
+static void *swapOwner;
+static char *swapName;
+#endif
 
 #ifndef VERSION_NTSC
 static inline void iosCdvdDiskReadyBlock(void);
@@ -31,11 +38,7 @@ static void iosCdvdBackGroundMgr(void);
 union IosCdvdCtl { /* field names derived */
     long long ll;
     int i[2];
-}
-#ifdef TARGET_PS3
-LITTLE
-#endif
-; /* derived name */
+}; /* derived name */
 #endif
 
 /* The record sceCdSearchFile fills in: it writes 0x24 bytes of it (lsn, size,
@@ -895,11 +898,18 @@ static void iosCdvdMgrPackLoad(IosCdvdHandle *self)
                 debug_StdPrintfDummy("load %s\n", pk->name);
             }
 #endif
+#ifdef TARGET_PS3
+            swapName = pk->name;
+            swapOwner = self;
+#endif
             if (f != 0) {
                 f(self, pk->name, pk->size, pk->id, pk->kind, pk->word08, self->seg);
             } else {
                 temp_loadfunc(self, pk->name, pk->size, pk->id, pk->kind, pk->word08, self->seg);
             }
+#ifdef TARGET_PS3
+            swapOwner = 0;
+#endif
             debugCdvdLoadInfoSegAdd(self->seg, kind, pk->size);
 #if defined(VERSION_NTSC) || defined(VERSION_AUG6) || defined(VERSION_JUN26)
             time = debug_GetTimerSec();
@@ -1285,6 +1295,11 @@ void iosCdvdHandlerRead(IosCdvdHandle *self, void *dst, int size)
         } else {
             iosCdvdHandlerReadNoInflate(self, dst, size);
         }
+#ifdef TARGET_PS3
+        if (self == swapOwner) {
+            swapFile(swapName, dst, size);
+        }
+#endif
         return;
     }
     while (size > 0) {

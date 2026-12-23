@@ -2103,7 +2103,7 @@ typedef struct { /* field names derived */
     unsigned char n;
     signed char adj : 7;
     unsigned char neg : 1;
-} MotS16Hdr; /* derived name */
+} LITTLE MotS16Hdr; /* derived name */
 
 #ifdef VERSION_JUN26
 /* the sign and adjustment byte of a packed rotation on its own, as the

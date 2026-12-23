@@ -462,10 +462,10 @@ typedef union BgaParticleBits { /* field names derived */
         int loop : 2;
         int eff : 15;
         int id : 15;
-    } b;
+    } LITTLE b;
 
     long long w;
-} BgaParticleBits; /* derived name */
+} LITTLE BgaParticleBits; /* derived name */
 
 typedef struct BgaParticleEnt { /* field names derived */
     /* 0x00 */ float pos[4];
@@ -2332,10 +2332,10 @@ typedef struct BgaNodeBits { /* field names derived */
             int screenPos : 1; /* drawn unrotated at pos in view space (type 10) */
             int billboard : 1; /* faces the camera, turned only by rotZ (type 4) */
             short rotZ;
-        } b;
+        } LITTLE b;
 
         long long w;
-    } flags;
+    } LITTLE flags;
 
     /* 0x40 */ float pos[4];
 } BgaNodeBits; /* derived name */

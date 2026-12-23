@@ -1176,6 +1176,13 @@ typedef struct { /* field names derived */
     int b;
 } CharPos; /* derived name */
 
+/* where bits 8 to 15 of a word are */
+#ifdef TARGET_PS3
+#define SECOND_BYTE 2 /* derived name */
+#else
+#define SECOND_BYTE 1 /* derived name */
+#endif
+
 /* the wall hit actBoyStart hands the boy and the girl with mail 0x36: the
    ClipWall work record's wall pair and the wall it hit */
 static WallCfg sofaWallHit; /* derived name */
@@ -8848,7 +8855,7 @@ inline void MakeCharacterPacket(void)
         *(int *)(pkt + 0x14) =
             (*(int *)(pkt + 0x14) & ~0x10000) |
             (((int)((unsigned char)((unsigned long long)boyInfo[1] >> 34)) & 1) << 16);
-        *(unsigned char *)(pkt + 0x15) =
+        *(unsigned char *)(pkt + 0x14 + SECOND_BYTE) =
             (int)((unsigned char)((unsigned long long)boyInfo[1] >> 33)) & 1;
         *(CharPos *)pkt = BOYINFO.f50;
     }
@@ -8890,7 +8897,7 @@ inline void MakeCharacterPacket(void)
         *(int *)(pkt + 0x14) =
             (*(int *)(pkt + 0x14) & ~0x10000) |
             (((int)((unsigned char)((unsigned long long)boyInfo[1] >> 34)) & 1) << 16);
-        *(unsigned char *)(pkt + 0x15) =
+        *(unsigned char *)(pkt + 0x14 + SECOND_BYTE) =
             (int)((unsigned char)((unsigned long long)boyInfo[1] >> 33)) & 1;
 #else
         if (sub->actMode == 0x2D) {
@@ -8904,7 +8911,7 @@ inline void MakeCharacterPacket(void)
         *(int *)(pkt + 0x1C) =
             (*(int *)(pkt + 0x1C) & ~0x10000) |
             (((int)((unsigned char)((unsigned long long)boyInfo[1] >> 34)) & 1) << 16);
-        *(unsigned char *)(pkt + 0x1D) =
+        *(unsigned char *)(pkt + 0x1C + SECOND_BYTE) =
             (int)((unsigned char)((unsigned long long)boyInfo[1] >> 33)) & 1;
 #endif
         *(CharPos *)pkt = BOYINFO.f50;
