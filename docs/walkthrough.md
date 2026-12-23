@@ -336,3 +336,15 @@ Left:
 
 Left:
 - What a PAL console set to 576 allows.
+
+## DATE: 2026-12-23 12:32:46 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: the first run on the console, 60 Hz without asking
+
+- `main.c`, `kanbanBoot.c`: on the PS3 always the 60 Hz mode, no question, the save data's setting ignored. PAL build matches.
+- `tools/ps3_data.py`: `DATA.DF` without the two PAL trailers; all other files identical. Copied to the PS3 and compared.
+- `ps3/tests/console.sh`, `console.c`: a build that logs to `/dev_hdd0/tmp/ico_log.txt` with times and always ends by itself.
+- Fixed for the console: `.sys_proc_param` (`memmap.c`), flags of the program's parts (`ico.ld` in the Makefile).
+- Console: menus, title, new game, opening (skipped with Start), first room; about 5.5 ms a frame. RPCS3 with the same build: the same run.
+
+Left:
+- The small difference in the boy's place between RPCS3 and the console. The real clock. The opening unskipped.

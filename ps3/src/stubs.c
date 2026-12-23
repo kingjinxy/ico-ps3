@@ -28,7 +28,7 @@ void debug_assertMessage(const char *file, int line, const char *mes)
         sprintf(no, " %lx", sp[2]);
         say(no);
     }
-    say("\n");
+    say("\nSTOPPED\n");
     __asm__ __volatile__("trap");
 }
 

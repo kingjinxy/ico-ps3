@@ -344,7 +344,9 @@ static int kanbanBootMcCheck(void)
         mcCheckStep++;
         r = &IosMcProductFile[mc->port];
         NonLinearCameraMove = r->cameraMove;
+#ifndef TARGET_PS3 /* always the 60 Hz mode */
         systemStatus[0] = r->palMode;
+#endif
         gsResetFunc(0);
         break;
     case 97:
@@ -428,7 +430,11 @@ static int kanbanBootMcCheck(void)
             break;
         }
         if (mcKanbanId != 0) {
+#ifdef TARGET_PS3 /* do not ask for 50 or 60 Hz */
+            mcCheckStep = 202;
+#else
             mcCheckStep = 200;
+#endif
         } else {
             mcCheckStep = 300;
         }

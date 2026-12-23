@@ -1,0 +1,125 @@
+/*
+ * For a run on the console by script (tests/console.sh): writes what happens to LOG, with times, and always ends the program:
+ * when the pad script is over ("DONE"), when a call is missing ("STOPPED") or after LIMIT seconds ("STOPPED").
+ *
+ * A line: screens passed, milliseconds, stage, screen layout, the boy's place; then since the last line: pad reads (one a
+ * frame), milliseconds in all, in the slowest frame, swapping bytes and reading the disc.
+ */
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <ppu-types.h>
+#include <sys/file.h>
+#include <sys/process.h>
+#include <sys/systime.h>
+#include <sys/thread.h>
+
+#define LOG "/dev_hdd0/tmp/ico_log.txt"
+enum { LIMIT = 60, EVERY = 120 };
+
+extern int kernelTicks, stage_no, current_layout_id;
+extern unsigned int boyGObj; /* the game's pointers have 4 bytes */
+extern void GetRootPosition(float *pos, void *obj);
+
+static s32 fd = -1;
+static unsigned long start, last, frame, slowest, swapping, reading;
+
+static inline unsigned long now(void)
+{
+    unsigned long t;
+    __asm__ __volatile__("mftb %0" : "=r"(t));
+    return t;
+}
+
+static double ms(unsigned long t) { return t / 79800.0; }
+
+static void put(const char *s, unsigned long n)
+{
+    u64 done;
+    sysLv2FsWrite(fd, s, n, &done);
+}
+
+static void end(const char *s)
+{
+    put(s, strlen(s));
+    sysLv2FsClose(fd);
+    sysProcessExit(0);
+}
+
+static void watch(void *arg)
+{
+    sysUsleep(LIMIT * 1000000);
+    end("\nSTOPPED: time is up\n");
+}
+
+/* what the program prints goes to the log as well */
+long __real_write(int to, const void *buf, unsigned long n);
+long __wrap_write(int to, const void *buf, unsigned long n)
+{
+    if (fd >= 0) {
+        put(buf, n);
+    }
+    return __real_write(to, buf, n);
+}
+
+int __real_main(void);
+int __wrap_main(void)
+{
+    sys_ppu_thread_t id;
+
+    sysLv2FsOpen(LOG, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &fd, 0666, 0, 0);
+    put("started\n", 8);
+    sysThreadCreate(&id, watch, 0, 100, 0x4000, 0, "limit");
+    start = last = frame = now();
+    return __real_main();
+}
+
+void __real_swapFile(char *name, void *p, int size);
+void __wrap_swapFile(char *name, void *p, int size)
+{
+    unsigned long t = now();
+    __real_swapFile(name, p, size);
+    swapping += now() - t;
+}
+
+int __real_sceCdRead(int lsn, int sectors, void *buf, void *mode);
+int __wrap_sceCdRead(int lsn, int sectors, void *buf, void *mode)
+{
+    unsigned long t = now();
+    int r = __real_sceCdRead(lsn, sectors, buf, mode);
+    reading += now() - t;
+    return r;
+}
+
+int __real_scePadRead(int port, int slot, void *data);
+int __wrap_scePadRead(int port, int slot, void *data)
+{
+    extern int scriptOver(void);
+    static int reads, stage = -1, layout = -1;
+    unsigned long t = now();
+    char s[200];
+
+    if (port == 0) {
+        if (t - frame > slowest) {
+            slowest = t - frame;
+        }
+        frame = t;
+        reads++;
+        if (stage != stage_no || layout != current_layout_id || reads == EVERY) {
+            float p[4] = {0, 0, 0, 0};
+            if (boyGObj && *(unsigned int *)(unsigned long)(boyGObj + 0x15C)) {
+                GetRootPosition(p, (void *)(unsigned long)boyGObj);
+            }
+            put(s, sprintf(s, "t%d %.0f ms stage %d layout %d boy %.1f %.1f %.1f | %d reads %.1f ms, slowest %.1f, swap %.1f, disc %.1f\n",
+                           kernelTicks, ms(t - start), stage_no, current_layout_id, p[0], p[1], p[2], reads, ms(t - last),
+                           ms(slowest), ms(swapping), ms(reading)));
+            stage = stage_no, layout = current_layout_id;
+            reads = slowest = swapping = reading = 0;
+            last = frame = now();
+        }
+        if (scriptOver()) {
+            end("DONE\n");
+        }
+    }
+    return __real_scePadRead(port, slot, data);
+}

@@ -103,6 +103,9 @@ static void scriptRead(unsigned short *button)
     button[4] = button[5] = 128, button[6] = stickX, button[7] = stickY;
 }
 
+/* for tests/console.c */
+int scriptOver(void) { return line && !*line && left == 0; }
+
 int scePadRead(int port, int slot, void *data)
 {
     struct {

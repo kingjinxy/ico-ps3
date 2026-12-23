@@ -58,8 +58,8 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
 1. **Compile.** Build `ico2/` for the PPU with stubs for the Sony libraries. Replace the inline assembly with C.
    *Done when:* everything compiles and links, with a list of every stub.
 2. **Run the game logic without graphics or sound.** Add threads (done), vblank timing, disc reads (done) from the user's own image and
-   scripted pad input (done). Run in the 60 Hz mode at 30 FPS. Convert data as each file type is reached (done up to the first room). So far in
-   RPCS3 only.
+   scripted pad input (done). Run in the 60 Hz mode at 30 FPS. Convert data as each file type is reached (done up to the first room). Works on the
+   PS3 since 2026-12-23. Left: the real clock at 59.94 Hz.
    *Done when:* a new game starts, reaches the first playable room and follows scripted input on the PS3.
 3. **Check it.** Play the same input in PCSX2 (accurate settings, PAL disc in its 60 Hz mode) and compare game state at chosen frames: position,
    animation, random seed, flags.

@@ -438,3 +438,22 @@ Three parts, each for what the others cannot do:
 
 - On the console: everything since the threads, and what the swapping costs.
 - The real clock, at 59.94 Hz. File types and code that the first room does not reach.
+
+## The first run on the console (2026-12-23)
+
+The same script as in RPCS3 runs on the PS3 to its end: no crash, the boy walks around the first room.
+
+| Measured on the PS3, nothing drawn, no sound | Milliseconds |
+|---|---|
+| A frame of game logic in the first room, average | about 5.5, of 33.3 |
+| Slowest frame in the first room while walking | 7.3 |
+| Swapping bytes, for each stage loaded | 12 to 25 |
+
+- **Swapping in memory is cheap**: about 130 ms in the whole run, with eight loads. No reason to convert the archive beforehand.
+- **RPCS3 starts programs that the console refuses**, without a message. Parts of the program
+  that share a 256 MB region need matching flags for the SPUs' access. A tiny program with the same linker script found it quickly.
+- The usual `.sys_proc_param` block was missing too, and was added; whether the console needs it was not tried on its own.
+- **Launching takes about 20 seconds**; a time limit shorter than that looks like a failure.
+- **Not explained:** the boy's place differs a little from RPCS3's (1.7 units after the first walk, at most about 10 later), first seen on the title screen.
+  Two RPCS3 runs agree with each other. To find out in step 3, as it decides which of the two can be compared with the PS2.
+- **60 Hz only:** the question at boot is gone. `tools/ps3_data.py` makes a `DATA.DF` without the trailer's two PAL copies (867 to 607 MB).

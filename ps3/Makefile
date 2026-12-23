@@ -44,8 +44,10 @@ $(OUT)/ico.elf: $(OBJS) $(OUT)/ico.ld
 # The memory map: all of the game's data, heap and stacks lie from 128 to 256 MB, as the game cuts addresses to 28 bits in
 # places (no difference on the PS2). It also writes into constant tables, which nothing stops on the PS2: they are writable
 # here too.
+# Code and data then share the console's first 256 MB, and it only starts the program if their flags agree on the SPUs' access
+# (0x00400000 read, 0x00200000 write). RPCS3 does not check that.
 $(OUT)/ico.ld: $(PS3DEV)/ppu/powerpc64-ps3-elf/lib/lv2.ld Makefile
-	sed '/^\t\.data\.rel\.ro/d; /hdr_srodata\t/s/0x04/0x06/; 0,/^\t\. = ALIGN(256M);/s//\t. = 0x8000000;\n\t.data.rel.ro : { *(.data.rel.ro*) } : hdr_srodata/' $< > $@
+	sed '/^\t\.data\.rel\.ro/d; /^\thdr_text/s/(0x01 | 0x04)/(0x00400005)/; /^\thdr_s*r*o*data/s/FLAGS(.*)/FLAGS(0x00600006)/; 0,/^\t\. = ALIGN(256M);/s//\t. = 0x8000000;\n\t.data.rel.ro : { *(.data.rel.ro*) } : hdr_srodata/' $< > $@
 
 $(OUT)/ptr32.so: ptr32.cc
 	@mkdir -p $(@D)

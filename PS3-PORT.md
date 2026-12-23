@@ -55,8 +55,8 @@ The math calls are the exception, spread over about 100 files.
    effects.
 3. **Drawing is native from the start** (decided 2026-12-23): RSX drawing at the functions in decision 2, checked against
    PCSX2. The Silent Hill 2 port's hardware-level code (chains, VU1, GS) is not used. See PLAN.md, step 5.
-4. **Convert byte order in memory, right after decompression** (`ps3/src/swap.c`, decided 2026-12-23). Its cost is still to be measured on the
-   console; the same code could convert the archive beforehand. Data built into the program needs no conversion. 8-byte numbers keep the PS2's word
+4. **Convert byte order in memory, right after decompression** (`ps3/src/swap.c`, decided 2026-12-23). It costs 12 to 25 ms for each
+   stage loaded on the PS3. Data built into the program needs no conversion. 8-byte numbers keep the PS2's word
    order (`ps3/ptr32.cc`), and overlapping fields are marked `LITTLE`. `ps3/tests/width.sh` finds the places that need it.
 5. **Pointers take 4 bytes**, as on the PS2, through a compiler plugin (`ps3/ptr32.cc`). The game reaches fields by raw offsets, sends pointers
    through `int`s and loads structures with room for pointers from the disc; with 8 bytes each of those needs an edit.
