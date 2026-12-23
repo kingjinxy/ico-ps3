@@ -31,7 +31,11 @@ static void iosCdvdBackGroundMgr(void);
 union IosCdvdCtl { /* field names derived */
     long long ll;
     int i[2];
-}; /* derived name */
+}
+#ifdef TARGET_PS3
+LITTLE
+#endif
+; /* derived name */
 #endif
 
 /* The record sceCdSearchFile fills in: it writes 0x24 bytes of it (lsn, size,
@@ -855,6 +859,9 @@ static void iosCdvdMgrPackLoad(IosCdvdHandle *self)
         /* The entry count is the header's first word; the loop re-reads it
          * through this view after every member call. */
         num = hdr;
+#ifdef TARGET_PS3
+        LE32(*num);
+#endif
         debug_StdPrintfDummy("n=%d\n", *num);
 #if defined(VERSION_NTSC) || defined(VERSION_AUG6) || defined(VERSION_JUN26)
         debug_StdPrintfDummy("------------------------------------------------files %d -----\n",
@@ -872,6 +879,14 @@ static void iosCdvdMgrPackLoad(IosCdvdHandle *self)
                                         LN(1174, 1164, 1174, 898, 872, 860, 1174));
         iosCdvdHandlerRead(self, ent, size);
         pk = ent;
+#ifdef TARGET_PS3
+        for (seg = 0; seg < *num; seg++) {
+            LE32(ent[seg].id);
+            LE32(ent[seg].kind);
+            LE32(ent[seg].word08);
+            LE32(ent[seg].size);
+        }
+#endif
         for (seg = 0; seg < *num; seg++, pk++) {
             debug_BeginTimer(3);
             f = getPackLoader(pk->name, &kind);
@@ -1291,14 +1306,23 @@ static int unifile_read_func(IosCdvdHandle *self, int arg)
     int lsn;
 
     iosCdvdHandlerRead(self, &cnt, 4);
+#ifdef TARGET_PS3
+    LE32(cnt);
+#endif
     while (cnt-- > 0) {
         iosCdvdHandlerRead(self, work, 32);
         sprintf(self->name, "DFDATAS/%s", work);
         chgFileName(self->name);
         strcpy(iosCdvdSrhBuff[srhBuffCnt].name, self->name);
         iosCdvdHandlerRead(self, &lsn, 4);
+#ifdef TARGET_PS3
+        LE32(lsn);
+#endif
         iosCdvdSrhBuff[srhBuffCnt].lsn = lsn / 2048 + self->file.lsn;
         iosCdvdHandlerRead(self, &iosCdvdSrhBuff[srhBuffCnt].size, 4);
+#ifdef TARGET_PS3
+        LE32(iosCdvdSrhBuff[srhBuffCnt].size);
+#endif
         srhBuffCnt++;
     }
     return 1;
@@ -2149,8 +2173,13 @@ void iosCdvdBackGroundMgrDelete(CdvdBgReq *self)
 
 int iosCdvdBackGroundMgrNotDiskReadyPauseSet(CdvdBgReq *req, int on)
 {
+#ifdef TARGET_PS3
+    req->flags.noPause = on;
+    return on & 1; /* no caller looks at it */
+#else
     int *p = (int *)&req->flags;
     return *p = (*p & ~0x10) | ((on & 1) << 4);
+#endif
 }
 
 int iosCdvdBackGroundMgrDeleteRequestGet(void)

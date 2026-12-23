@@ -3,6 +3,7 @@
  *
  * TODO     stops the program and names the function: nothing may go on with an invented result.
  * NOTHING  has no job on the PS3 and stays like this; returns what the caller waits for.
+ * LATER    not written yet, but the game can run without: does nothing, and says so once in the log. A known gap each.
  *
  * To write one for real, define it in its own file and delete its line here.
  */
@@ -18,9 +19,16 @@ static void say(const char *s)
 
 void debug_assertMessage(const char *file, int line, const char *mes)
 {
+    unsigned long *sp;
     char no[32];
     sprintf(no, ":%d: ", line);
-    say(file), say(no), say(mes), say("\n");
+    say(file), say(no), say(mes), say("\ncalled from:");
+    /* the return addresses, for: powerpc64-ps3-elf-addr2line -fe ps3/build/ico.elf ADDRESS... */
+    for (sp = __builtin_frame_address(0); sp; sp = (unsigned long *)sp[0]) {
+        sprintf(no, " %lx", sp[2]);
+        say(no);
+    }
+    say("\n");
     __asm__ __volatile__("trap");
 }
 
@@ -37,6 +45,7 @@ static int todo(const char *name)
 
 #define TODO(f) int f() { return todo(#f); }
 #define NOTHING(f, result) int f() { return result; }
+#define LATER(f, result) int f() { static int said; if (!said++) say("later: " #f "\n"); return result; }
 
 /* thread start parameter; the PS3 has no such register to set */
 int _gp;
@@ -56,45 +65,63 @@ NOTHING(sceFsReset, 0)
 NOTHING(sceVpu0Reset, 0)
 
 /* ---- threads and interrupts are in kernel.c; these are for movies (step 6) ---- */
-TODO(AddDmacHandler) TODO(RemoveDmacHandler) TODO(EnableDmac) TODO(DisableDmac)
+LATER(AddDmacHandler, 0) LATER(EnableDmac, 0)
+LATER(RemoveDmacHandler, 0) LATER(DisableDmac, 0)
 
-/* ---- disc and files (step 2) ---- */
-TODO(sceCdInit) TODO(sceCdMmode) TODO(sceCdDiskReady) TODO(sceCdGetDiskType) TODO(sceCdGetError)
-TODO(sceCdStatus) TODO(sceCdSync) TODO(sceCdBreak) TODO(sceCdSearchFile) TODO(sceCdRead) TODO(sceCdReadIOPm)
-TODO(sceCdReadClock)
-TODO(sceCdStInit) TODO(sceCdStStart) TODO(sceCdStRead) TODO(sceCdStStat) TODO(sceCdStStop)
+/* ---- the disc is in disc.c; these open single files ---- */
 TODO(sceOpen) TODO(sceClose) TODO(sceRead) TODO(sceWrite) TODO(sceLseek)
 /* the console's language setting; starting another program (demo discs only) */
 TODO(sceScfGetLanguage) TODO(LoadExecPS2)
 
 /* ---- controller (step 2) ---- */
-TODO(scePadInit) TODO(scePadPortOpen) TODO(scePadRead) TODO(scePadGetState) TODO(scePadGetReqState)
+LATER(scePadInit, 1) LATER(scePadPortOpen, 1)
+LATER(scePadGetState, 0) /* no controller */
+TODO(scePadRead) TODO(scePadGetReqState)
 TODO(scePadInfoAct) TODO(scePadInfoMode) TODO(scePadInfoPressMode) TODO(scePadEnterPressMode)
 TODO(scePadSetActAlign) TODO(scePadSetActDirect) TODO(scePadSetMainMode)
 
 /* ---- drawing: replaced by RSX code (step 5) ---- */
-TODO(sceGsResetPath) TODO(sceGsResetGraph) TODO(sceGsSyncPath)
-TODO(sceGsGetIMR) TODO(sceGsPutIMR) TODO(sceGsPutDispEnv) TODO(sceGsSwapDBuff)
-TODO(sceGsSetDefDBuff) TODO(sceGsSetDefDispEnv) TODO(sceGsSetHalfOffset)
+LATER(sceGsResetPath, 0) LATER(sceGsResetGraph, 0) LATER(sceGsSyncPath, 0) LATER(sceGsPutDispEnv, 0)
+LATER(sceGsSwapDBuff, 0) LATER(sceGsSetDefDBuff, 0) LATER(sceGsSetDefDispEnv, 0) LATER(sceGsSetHalfOffset, 0)
+LATER(sceGsPutIMR, 0) LATER(sceGsGetIMR, 0) LATER(sceDmaReset, 0) LATER(sceDmaSend, 0)
+
 TODO(sceGsSetDefStoreImage) TODO(sceGsExecStoreImage)
-TODO(sceDmaReset) TODO(sceDmaGetChan) TODO(sceDmaSend)
+
+/* a channel's registers, as memory nobody reads */
+void *sceDmaGetChan(int i)
+{
+    static int channel[10][32];
+    return channel[i];
+}
 
 /* ---- memory card: saves (step 6) ---- */
-TODO(sceMcInit) TODO(sceMcSync) TODO(sceMcGetInfo) TODO(sceMcGetDir) TODO(sceMcChdir) TODO(sceMcMkdir)
+LATER(sceMcInit, 0)
+/* no card */
+LATER(sceMcGetInfo, 0)
+int sceMcSync(int mode, int *cmd, int *result)
+{
+    *cmd = 1; /* GetInfo */
+    *result = -12;
+    return 1;
+}
+TODO(sceMcGetDir) TODO(sceMcChdir) TODO(sceMcMkdir)
 TODO(sceMcOpen) TODO(sceMcClose) TODO(sceMcRead) TODO(sceMcWrite) TODO(sceMcSeek) TODO(sceMcFlush)
 TODO(sceMcDelete) TODO(sceMcFormat) TODO(sceMcUnformat)
 
 /* ---- sound (step 6) ---- */
+LATER(SgInit, 0) LATER(SgSndn2RemoteInit, 0) LATER(SgSndn2RemoteSync, 0) LATER(SgSetTickMode, 0)
+LATER(SgCalledTickProc, 0) LATER(SgSetMasterVol, 0) LATER(SgSetOutputMode, 0) LATER(SgSetDigitalOutputMode, 0)
+LATER(SgSetReverbType, 0) LATER(SgSetReverbDepth, 0) LATER(SgSetReverbEndAddr, 0) LATER(SgDmaWrite, 0)
+LATER(SgGetDmaTransferStatus, 0) LATER(SgStAdpcmInit, 0)
 /* copies to the sound memory */
-TODO(sceSifSetDma) TODO(sceSifDmaStat) TODO(sceSifAllocIopHeap) TODO(sceSifFreeIopHeap)
-TODO(SgInit) TODO(SgSndn2RemoteInit) TODO(SgSndn2RemoteSync) TODO(SgSetTickMode) TODO(SgCalledTickProc)
-TODO(SgSetMasterVol) TODO(SgSetOutputMode) TODO(SgSetDigitalOutputMode)
-TODO(SgSetReverbType) TODO(SgSetReverbDepth) TODO(SgSetReverbEndAddr)
-TODO(SgDmaWrite) TODO(SgGetDmaTransferStatus) TODO(SgGetSlotStatus) TODO(SgGetSpuSlotMalloc)
+NOTHING(sceSifDmaStat, -1) /* finished */
+
+TODO(SgGetSlotStatus)
+LATER(SgGetSpuSlotMalloc, 0)
 TODO(SgVabOpenFakeBody) TODO(SgVabClose)
 TODO(SgSePlay) TODO(SgSeStop) TODO(SgSetSeMasterVol) TODO(SgSetSePitchDirect) TODO(SgSetSeVolDirect)
 TODO(SgBgmOpen) TODO(SgBgmClose) TODO(SgBgmPlay) TODO(SgBgmStop) TODO(SgSetBgmVol)
-TODO(SgStAdpcmInit) TODO(SgStAdpcmOpen) TODO(SgStAdpcmClose) TODO(SgStAdpcmPlay) TODO(SgStAdpcmStop)
+TODO(SgStAdpcmOpen) TODO(SgStAdpcmClose) TODO(SgStAdpcmPlay) TODO(SgStAdpcmStop)
 TODO(SgStAdpcmIopReadAddr) TODO(SgStAdpcmChannelPitch) TODO(SgStAdpcmChannelVolume)
 TODO(SgStPcmInit) TODO(SgStPcmQuit) TODO(SgStPcmOpen) TODO(SgStPcmClose) TODO(SgStPcmPlay) TODO(SgStPcmStop)
 TODO(SgStPcmIopReadAddr) TODO(SgStPcmLseek) TODO(SgStPcmVolume) TODO(SgStPcmSetEffect)

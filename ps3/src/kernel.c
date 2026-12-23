@@ -28,13 +28,16 @@ typedef struct Thread {
     struct ThreadParam param;
     void *arg;
     char *stack;
-    void *sp; /* saved registers while not running */
+    unsigned long sp; /* saved registers while not running; the switch needs all 8 bytes */
 } Thread;
 
 typedef struct {
     int used, count;
     struct SemaParam param;
 } Sema;
+
+volatile int eeTimer[4];                               /* eeregs.h */
+char scratchpad[16384] __attribute__((aligned(16384))); /* the PS2's fast memory: ps3.h */
 
 static Thread threads[THREADS]; /* 0 is unused, as on the PS2 */
 static Sema semas[SEMAS];
@@ -48,7 +51,7 @@ static struct {
 } intc[16];
 
 /* saves the registers a call must keep on the old stack and takes up the new one */
-void kernelSwitch(void **oldSp, void *newSp);
+void kernelSwitch(unsigned long *oldSp, unsigned long newSp);
 void kernelEntry(void);
 
 #ifdef __powerpc64__
@@ -66,26 +69,26 @@ __asm__(".text\n.align 2\n" FUNCTION("kernelSwitch")
         /* a new thread: returned to by kernelSwitch, on its empty stack */
         FUNCTION("kernelEntry") "bl kernelRun\n nop\n trap\n");
 
-static void *newStack(char *stack, long size)
+static unsigned long newStack(char *stack, long size)
 {
     unsigned long *top = (unsigned long *)(stack + size - 512), *sp = top - 352 / 8;
     memset(sp, 0, 352 + 512);
     top[2] = *(unsigned long *)kernelEntry; /* LR: the code address in the function's descriptor */
     sp[0] = (unsigned long)top;
     sp[5] = ((unsigned long *)kernelEntry)[1]; /* TOC */
-    return sp;
+    return (unsigned long)sp;
 }
 #else /* the PC test */
 __asm__(".text\n.globl kernelSwitch\nkernelSwitch:\n push %rbp\n push %rbx\n push %r12\n push %r13\n push %r14\n push %r15\n"
         " mov %rsp, (%rdi)\n mov %rsi, %rsp\n pop %r15\n pop %r14\n pop %r13\n pop %r12\n pop %rbx\n pop %rbp\n ret\n"
         ".globl kernelEntry\nkernelEntry:\n call kernelRun\n ud2\n");
 
-static void *newStack(char *stack, long size)
+static unsigned long newStack(char *stack, long size)
 {
     unsigned long *top = (unsigned long *)(stack + size - 64), *sp = top - 7;
     memset(sp, 0, 7 * 8 + 64);
     top[-1] = (unsigned long)kernelEntry;
-    return sp;
+    return (unsigned long)sp;
 }
 #endif
 
@@ -555,7 +558,12 @@ static void startGame(void *arg)
 int main(void)
 {
     struct ThreadParam p;
-    void *sp;
+    unsigned long sp;
+#ifdef __powerpc64__
+    /* The PS2 rounds toward zero; so must any PS3 thread that runs game code. (Not a constructor function: with 4-byte
+     * pointers the compiler writes a table of them that the PS3 library cannot read.) */
+    __asm__ __volatile__("mtfsfi 7,1");
+#endif
     memset(&p, 0, sizeof(p));
     p.entry = startGame;
     p.stackSize = 65536;

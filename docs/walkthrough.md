@@ -296,3 +296,18 @@ Left:
 
 Left:
 - Console: switching, and rounding inside threads. Then the disc: the game now stops at its first call.
+
+## DATE: 2026-12-23 11:04:01 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: 4-byte pointers and the disc (step 2, second part)
+
+- `ps3/ptr32.cc`: compiler plugin for 4-byte pointers, built and used by `ps3/Makefile`. The rounding mode is now set in `kernel.c`'s `main`.
+- `ps3/src/disc.c`: the `sceCd*` calls, reading `/dev_hdd0/ico/DFDATAS/DATA.DF`. Heap, scratchpad, timers and the screen's odd/even bit are
+  ordinary memory (`ios.c`, `ps3.h`, `ps3/include/eeregs.h`). Byte order of the archive's directory and pack headers in `cdvd.c`.
+- `stubs.c`: `LATER`, for calls that do nothing for now and say so once in the log (36); stops print the return addresses.
+- RPCS3: the game starts its threads, reaches `Main`, sets up graphics (without drawing), reads and unpacks the first pack and stops at the
+  first texture, whose numbers are still in PS2 byte order. All 249 files of that pack match Python's unpacking.
+- Rerun with 4-byte pointers: thread tests 16 on the PC and 17 in RPCS3, 0 wrong; math 30 and 76 checksums agree between PC and RPCS3.
+- PAL build matches. Not run on the console.
+
+Left:
+- Byte order per file type, starting with `tm2`; overlapping fields. Then the pad. On the console: threads, disc, rounding.

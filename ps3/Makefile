@@ -1,6 +1,5 @@
 # Compile and link the game for the PPU: make -C ps3 -j4, from the root. Makes build/ico.elf.
 # Needs the PS2 build first (./build.sh): it writes the game's data tables as C, from your own disc.
-#   make -C ps3 -k -j4 PTR=                  (list the pointer casts)
 
 PS3DEV ?= $(HOME)/ps3dev
 CC := $(PS3DEV)/ppu/bin/powerpc64-ps3-elf-gcc
@@ -23,12 +22,12 @@ OBJS := $(SRCS:%.c=$(OUT)/%.o)
 # Rounding, as on the PS2: constants worked out by the compiler to nearest; at run time toward zero, but divisions and
 # double precision (software on the PS2) to nearest, which nearest.awk does by switching the mode around them. Our own math in
 # src/ does its own rounding. sf_atan.c adds two constants at run time.
-CFLAGS := -std=gnu89 -O2 -mcpu=cell -fsigned-char -ffp-contract=off -fno-strict-aliasing \
+# ptr32.cc: 4-byte pointers, as on the PS2.
+CFLAGS := -fplugin=$(OUT)/ptr32.so -std=gnu89 -O2 -mcpu=cell -fsigned-char -ffp-contract=off -fno-strict-aliasing \
 	-fwrapv -fcommon -fno-builtin -fno-tree-vectorize -MMD -MP \
 	-DTARGET_PS3 -DVERSION_PAL '-DLN(pal,jpn,kor,ntsc,aug6,jun26,cn)=pal'
 # Never -w: it hides calls to undeclared functions, which pass and return the wrong types.
-PTR := -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast
-WARN := $(PTR) -Wno-discarded-qualifiers -Wno-discarded-array-qualifiers -Werror=implicit-function-declaration
+WARN := -Wno-discarded-qualifiers -Wno-discarded-array-qualifiers -Werror=implicit-function-declaration
 
 # Each programmer's own include folder first, as the PS2 build does.
 prog = $(word 2,$(subst /, ,$<))
@@ -41,13 +40,17 @@ all: $(OUT)/ico.elf
 $(OUT)/ico.elf: $(OBJS)
 	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $^ -o $@ -L$(PS3DEV)/ppu/lib -lm -Wl,-u,__librt_write_r -lrt
 
-$(OUT)/%.o: $(ROOT)/%.c Makefile nearest.awk
+$(OUT)/ptr32.so: ptr32.cc
+	@mkdir -p $(@D)
+	g++ -shared -fPIC -fno-rtti -O1 -I$(shell $(CC) -print-file-name=plugin)/include $< -o $@
+
+$(OUT)/%.o: $(ROOT)/%.c Makefile nearest.awk $(OUT)/ptr32.so
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) $(WARN) $(INCS) -MT $@ -MF $(@:.o=.d) -S $< -o $(@:.o=.s)
 	awk -f nearest.awk $(@:.o=.s) | $(CC) -mcpu=cell -x assembler -c - -o $@
 	@rm $(@:.o=.s)
 
-$(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c Makefile
+$(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c Makefile $(OUT)/ptr32.so
 	@mkdir -p $(@D)
 	$(CC) $(CFLAGS) -frounding-math $(WARN) $(INCS) -c $< -o $@
 
@@ -60,6 +63,6 @@ $(OUT)/ico2/common/src/main.o: CFLAGS += -Dmain=icoMain
 $(OUT)/ps3/src/stubs.o: INCS =
 
 clean: # only what this file made: build/ holds other work too
-	rm -rf $(addprefix $(OUT)/,ico2 ps3 sce build ico.elf)
+	rm -rf $(addprefix $(OUT)/,ico2 ps3 sce build ico.elf ptr32.so)
 
 -include $(OBJS:.o=.d)

@@ -37,7 +37,7 @@ The PAL game has a 60 Hz mode, chosen at boot or from the save data. That mode i
 | Inline assembly (VU0, 128-bit) | 20 files, mostly `Matrix.c` and small math helpers | C first, AltiVec where measured to matter |
 | Sony's VU0 math library | ~2,200 mentions in 107 files; the library itself is in `sce/libvu0` | one C version of the library |
 | Bitfields | ~450 in 60 files | check each: the PS3 compiler lays them out from the other end |
-| Pointers | 4 bytes on PS2, 8 with this toolchain | fix structures that overlay disc data or assume 4 bytes |
+| Pointers | 4 bytes on PS2, 8 with this toolchain | done: a compiler plugin (`ps3/ptr32.cc`) makes them 4 bytes |
 | Threads, disc, pad, memory card, sound calls | few files each | thin layer with the same function names |
 | VU1 programs | 5, about 2,500 lines | SPU or RSX (step 5) |
 | GS drawing | `GifPacket.c`, `GsBase.c` and the DMA code | RSX (step 5) |
@@ -55,7 +55,7 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
 
 1. **Compile.** Build `ico2/` for the PPU with stubs for the Sony libraries. Replace the inline assembly with C.
    *Done when:* everything compiles and links, with a list of every stub.
-2. **Run the game logic without graphics or sound.** Add threads (done), vblank timing, disc reads from the user's own image and
+2. **Run the game logic without graphics or sound.** Add threads (done), vblank timing, disc reads (done) from the user's own image and
    scripted pad input. Run in the 60 Hz mode at 30 FPS. Convert data as each file type is reached.
    *Done when:* a new game starts, reaches the first playable room and follows scripted input on the PS3.
 3. **Check it.** Play the same input in PCSX2 (accurate settings, PAL disc in its 60 Hz mode) and compare game state at chosen frames: position,

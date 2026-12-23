@@ -46,7 +46,15 @@ void dma_init(void)
 
 void matrix_init(void)
 {
+#ifdef TARGET_PS3
+    matrixptr = scratchpad;
+#else
+#ifdef TARGET_PS3
+    matrixptr = scratchpad;
+#else
     matrixptr = (char *)0x70000000;
+#endif
+#endif
     _UnitMatrix(matrixptr);
 }
 

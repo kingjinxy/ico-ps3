@@ -394,7 +394,11 @@ static int setParticleEffect(PEGeo *self, PEPackage *pkg, struct IosMemPart *par
 #endif
 
 /* the EE scratchpad holds the particle being updated */
+#ifdef TARGET_PS3
+#define PEWORK (*(PEPartRec *)scratchpad)
+#else
 #define PEWORK (*(PEPartRec *)0x70000000) /* derived name */
+#endif
 
 /* the per-particle integrator: 0 for a slot that is already dead, 1
    otherwise */

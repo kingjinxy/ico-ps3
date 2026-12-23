@@ -8,9 +8,6 @@
 #include "main.h"
 #include "message.h"
 #include <assert.h>
-#ifdef TARGET_PS3
-#include "kernel.h"
-#endif
 
 typedef struct IosMsg { /* field names derived */
     char pad0[68];
@@ -202,12 +199,8 @@ void iosMsgQueueDestroyAll(void)
 static int signal_handler(int cause)
 {
     if (cause == 2) {
-#ifdef TARGET_PS3
-        odd_even = kernelTicks & 1;
-#else
         volatile unsigned long long *reg = (volatile unsigned long long *)GS_CSR;
         odd_even = (int)(((*reg >> 13) & 1) ^ 1);
-#endif
         iWakeupThread(th_sig->id);
     }
     return 0;

@@ -23,9 +23,3 @@ double fptodp(float v)
 {
     return v;
 }
-
-/* The PS2 rounds toward zero. This is for the main thread; every other thread must set it too. */
-__attribute__((constructor)) static void roundTowardZero(void)
-{
-    __asm__ __volatile__("mtfsfi 7,1");
-}

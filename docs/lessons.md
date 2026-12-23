@@ -374,6 +374,32 @@ version, `GetThreadId`. `ps3/src/stubs.c` is the list: 156 calls stop the progra
 
 ### Left for the next step
 
-- 44 places write 4 bytes through a cast into a field, some of them pointers (`enemy.c`, the model): wrong half on the PPU. About 3,400 casts
-  between pointers and `int`; safe below 2 GB, but PS3 thread stacks lie above it.
+- 44 places write 4 bytes through a cast into a field, some of them pointers, and about 3,400 casts go between pointers and `int`. Solved by
+  4-byte pointers, below.
 - Every new thread must set the rounding mode.
+
+## 4-byte pointers and the disc (2026-12-23)
+
+- **GCC can use 4-byte pointers on the PS3**, though it has no option for it. The PowerPC part keeps the pointer size in a variable; a plugin of
+  about 50 lines (`ps3/ptr32.cc`) sets it to 32 and corrects one instruction, loading the address of a variable. Registers, calls and `long` stay
+  64-bit, so the code links with the PS3 libraries. As far as I know Sony's own PS3 compiler works the same way.
+- **What it solves:** structures have their PS2 size and offsets, raw offsets like `(char *)o + 0x15C` work, pointers sent through `int`s survive
+  (also from thread stacks at 0xD0000000), and the memory pools keep their PS2 sizes. Of about 3,400 cast warnings 2 are left, both harmless.
+- **What to watch:** structures with pointers in them that are shared with the PS3 library (none so far); assembly that stores 8 bytes into a
+  pointer (the thread switch did); constructor functions, whose table the library reads as 8-byte entries.
+- **Disc:** the game's own code finds, streams and unpacks the archive. `ps3/src/disc.c` only answers the `sceCd*` calls. Checked: all 249
+  files of the first pack have the same CRC-32 as when unpacked with Python's zlib from the disc image's file.
+- **Overlapping fields:** a `long long` with flags in bit 0 and a command in its second word is one thing on the PS2 and collides on the PPU.
+  GCC's `scalar_storage_order` (`LITTLE` in `ps3.h`) gives one structure the PS2's order without touching the code that uses it.
+- **Known differences:** a read is finished when the call returns, so loading is faster and other threads do not run meanwhile; no open tray or
+  read errors. The timers read 0 (used only for the developers' measurements).
+- **Calls that stay silent for now** are marked `LATER` in `stubs.c` and named in the log: 36. Another 70 still stop the program.
+
+### Applies to SH2
+
+- The plugin helps native C code that must share structures with recompiled code or PS2 data.
+
+### Left for the next step
+
+- Byte order: 22 file types in the packs, by size `p2o`, `tm2`, `mob`, `bga`, `jim`, `p2c` first. The game stops at the first texture (`tm2`).
+- Other unions and bit fields that overlap by the PS2's byte order, such as the memory card request in `mcard.c`.

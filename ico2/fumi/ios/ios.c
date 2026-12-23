@@ -93,7 +93,12 @@ void iosInitialize(void)
 #if defined(VERSION_JPN) || defined(VERSION_KOR) || defined(VERSION_CN)
     ios_partition_root = iosMallocInitPartition(0x780000, 0x1FEFFF0);
 #else
+#ifdef TARGET_PS3
+    static char heap[0x1FEFFF0 - 0x760000] __attribute__((aligned(0x10000)));
+    ios_partition_root = iosMallocInitPartition((int)heap, (int)heap + sizeof heap);
+#else
     ios_partition_root = iosMallocInitPartition(0x760000, 0x1FEFFF0);
+#endif
 #endif
     ios_partition_common = iosMallocSetPartition(ios_partition_root, 4227072, 16);
 #endif

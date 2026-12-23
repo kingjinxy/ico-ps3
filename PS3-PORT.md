@@ -38,9 +38,9 @@ The math calls are the exception, spread over about 100 files.
 | IPU movies | Skipped | SPU decoder, or convert the movies beforehand |
 | IOP pad and memory card | PS3 pad (with pressure and rumble) and save functions | |
 | IOP and SPU2 sound | Silent | Software mixer on an SPU behind the same function names |
-| Disc | `DATA.DF` as a file on the hard disk, decompressed on the PPU | Decompression on an SPU |
+| Disc | `ps3/src/disc.c`: `/dev_hdd0/ico/DFDATAS/DATA.DF`, the user's own, decompressed on the PPU | Decompression on an SPU |
 | Kernel threads | `ps3/src/kernel.c`, all on one PPU thread | Sound, disc and drawing on the second hardware thread |
-| Screen refresh | 59.94 Hz. At 30 FPS the PS2 game runs in 240p, about 59.82 Hz, so the PS3 is 0.2% faster | |
+| Screen refresh | 59.94 Hz. At 30 FPS the PS2 game runs in 240p, about 59.82 Hz, so the PS3 is 0.2% faster (accepted, 2026-12-23) | |
 
 ## Decisions that shape the port
 
@@ -48,14 +48,16 @@ The math calls are the exception, spread over about 100 files.
    rules. The same input gives the same run, and stacks stay at low addresses, where pointers kept in an `int` survive.
    Known difference: the screen interrupt never lands in the middle of a calculation, so a loop that waits without a system
    call needs an edit. For now a screen passes only when all threads wait; the real clock will be checked at system calls, so
-   late frames count. If the comparison with the PS2 needs more, the compiler can add a check to every function. The PPU's second hardware thread is free for sound, disc and drawing; the user wants
-   to look into using it later.
+   late frames count. If the comparison with the PS2 needs more, the compiler can add a check to every function. The PPU's second
+   hardware thread is free for sound, disc and drawing; the user wants to look into using it later.
 2. **Replace at the game's own functions, not at the hardware.** Threads, disc, pad and sound each have a small set of
    functions to replace. Drawing has two good places: `reg_DispObj` and the packet builders for 3D, `gif_*` for 2D and
    effects.
 3. **Drawing is native from the start** (decided 2026-12-23): RSX drawing at the functions in decision 2, checked against
    PCSX2. The Silent Hill 2 port's hardware-level code (chains, VU1, GS) is not used. See PLAN.md, step 5.
 4. **Convert byte order after decompression**, once per file type. Data built into the program needs no conversion.
+5. **Pointers take 4 bytes**, as on the PS2, through a compiler plugin (`ps3/ptr32.cc`). The game reaches fields by raw offsets, sends pointers
+   through `int`s and loads structures with room for pointers from the disc; with 8 bytes each of those needs an edit.
 
 ## VU0 and VU1 notes
 
@@ -79,4 +81,3 @@ The math calls are the exception, spread over about 100 files.
 - Whether RSX clipping makes the clipping in `normal_c` and `normal_l` unnecessary.
 - Whether the weighted-vertex data of `cluster` fits an RSX vertex program.
 - Which GS effects have no direct RSX equivalent.
-- Whether the game's memory pools need to grow for 8-byte pointers.

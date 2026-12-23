@@ -4,3 +4,11 @@
 #include <eekernel.h>
 int abs(int x);
 void LoadExecPS2();
+
+/* a 4-byte number read from the disc */
+#define LE32(x) ((x) = __builtin_bswap32(x))
+/* a structure or union whose parts overlap by the PS2's byte order: the compiler swaps at every access */
+#define LITTLE __attribute__((scalar_storage_order("little-endian")))
+
+/* the PS2 has 16 KB of fast memory at a fixed address; the PPU's cache does that job */
+extern char scratchpad[16384];
