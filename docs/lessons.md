@@ -247,7 +247,8 @@ game file with the same name, so the PS2 source stays as it is.
   the same, including the sign of zeros and division by zero, except for results above the largest IEEE float (below). The PS3 build in
   RPCS3 agrees with a PC build that rounds to nearest, since RPCS3 ignores the rounding mode.
 - **On the console (2026-12-23):** 74 of 76 functions gave the PC's results. `_TransCurrentMatrix` and `_InverseCurrentMatrix` did not: GCC 13 had
-  turned them into AltiVec at `-O2`, which always rounds to nearest. Fixed with `-fno-tree-vectorize` in `ps3/Makefile`; not rerun on the console yet.
+  turned them into AltiVec at `-O2`, which always rounds to nearest. Fixed with `-fno-tree-vectorize` in `ps3/Makefile`: on the
+  next run all 76 matched, with tiny numbers among the inputs.
 - **The recompiled code is not a real PS2.** Its adds and subtracts can be one unit off when the signs differ, multiplies in about 0.1% of cases
   (see the rounding section above), and the C is off in the same way.
 - **State that outlives a call:** the current matrix (vf4 to vf7), its stack in VU0 memory, and the random number.
@@ -283,9 +284,24 @@ shares with `Matrix.c`.
 - **Above the largest IEEE float:** clamped to that float. The PS2's larger values cannot be stored: the PS3 reads those bits as Inf or NaN,
   and comparisons in the rest of the game would go wrong. With random inputs only `_RotTransPersCurrentMatrix`, `_SetCameraMatrix` and
   `sceVu0DivVector` got there, nearly always by dividing by zero.
-- **Very small numbers:** the PS2 reads and writes them as 0. The C matches when the CPU does that too (tested on the PC). The PPU's mode bit for it
-  (FPSCR NI) **does nothing for normal floats on the console**: tiny inputs and results are kept, and multiplying them is 1.5 to 1.8 times slower. So the
-  C still differs here; matching would need a check in the code.
+- **Very small numbers:** the PS2 reads and writes them as 0. The PPU's mode bit for it
+  (FPSCR NI) **does nothing for normal floats on the console**. So the C checks its inputs with integer instructions and takes a slow, exact path
+  when a nonzero one is below 2^-50 (2^-28 for distances); above that no result can get tiny. Matches the PAL code on the PC and the console.
+
+Cycles per call on the console, without the check, with it, and with a tiny number in the input:
+
+| Function | Without | With | Tiny input |
+|---|---|---|---|
+| `_MulMatrix` | 631 | 825 | 15,856 |
+| `_ApplyMatrix` | 104 | 168 | 4,121 |
+| `_InversMatrix` | 131 | 240 | 4,623 |
+| `_RotTransPersCurrentMatrix` (always flushes its results) | 247 | 746 | 4,538 |
+| `_AddVector` | 45 | 80 | 685 |
+| `_NormalizeVector` | 262 | 334 | 698 |
+| `_GetLength` | 142 | 228 | 761 |
+
+The slow path costs more than the recompiled code. How often the game takes it is unknown until it runs: count it then. Whole-matrix rotations
+(for the sign of zeros) take 484 cycles. `_MulMatrix` was 340 in the earlier test program; the two are not directly comparable.
 
 ### Applies to SH2
 
@@ -293,6 +309,8 @@ shares with `Matrix.c`.
   PS2 code. Rename the functions in the function list (`sceVu0X` to `vulib_X`) and it translates the real instructions.
 - **Build native C with `-fno-tree-vectorize`** (or `-mno-altivec`) if it must round toward zero. RPCS3 cannot show this mistake; look for
   `vaddfp` and `vmaddfp` in the objects, or run on the console.
+- **A cold path can slow the usual one.** Returning a struct of floats from a rarely called function made GCC pass the usual result through
+  memory (`stfs`, then `lwz`), a store-to-load stall: `_ApplyMatrix` 381 cycles instead of 168. Hand it pointers to copies instead.
 - **A test reference needs the PS2's rules for tiny numbers too.** The recompiler leaves tiny inputs to the host, so set DAZ on x86. Its
   `vmax` and `vmini` use the host's float compare; the VU compares bits (PCSX2 does too), which differs for -0 and tiny numbers.
 - `vu0.h` and `libvu0.c` hold no game code and could serve SH2's native replacements as they are, once SH2 rounds toward zero or accepts

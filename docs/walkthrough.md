@@ -227,3 +227,17 @@ Left:
 
 Left:
 - Rerun on the console. Very small numbers: check in the code, with its cost measured.
+
+## DATE: 2026-12-23 09:45:41 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: very small numbers count as zero, as on the PS2
+
+- `vu0.h`, `Matrix.c`, `libvu0.c`: inputs are checked once per function; a slow, exact path runs only when one is tiny.
+- PC: 77 functions, 20,000 inputs, five seeds, no help from the CPU's flush modes: 0 differ, apart from results too large for an IEEE float
+  (one case in one seed, `_SetCameraMatrix`). With the check disabled 50 functions fail, so the test sees it.
+- Console, two runs: all 76 checksums match, which also confirms the AltiVec fix. Times in `docs/lessons.md`. After the first run a
+  store-to-load stall was removed.
+- RPCS3 and the PC (both rounding to nearest) differ in `sceVu0RotMatrixY` by one sign bit in the checksum. The console matches; not looked into.
+- Still 189 of 224 game files compile. Nothing under `ico2/` or `sce/` changed.
+
+Left:
+- Count how often the slow path runs once the game does. `_RotTransPersCurrentMatrix` could be faster. Then `sugiCommon.h` and the other 35 files.
