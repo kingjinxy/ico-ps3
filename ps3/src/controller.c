@@ -4,7 +4,7 @@
  *
  * Different from the PS2: every PS3 controller counts as a DualShock 2, also one without pressure or vibration.
  *
- * For tests without hands: if SCRIPT exists, it plays as the first controller. Each line is "READS BUTTONS [LX LY]": for how
+ * For tests without hands: if SCRIPT exists, it plays as the first controller. Each line is "READS BUTTONS [LX LY [RX RY]]": for how
  * many reads (one a frame) to hold what. BUTTONS is in hex, first the PS2's byte with the arrows, then the one with the
  * shapes (0040 is cross, 0800 start); the sticks go from 0 to 255, 128 is the middle. After the last line nothing is held.
  */
@@ -27,7 +27,7 @@ static struct {
     unsigned char last[32]; /* the PS3 only hands out data when it changed */
 } pads[PORTS];
 static char script[16384], *line;
-static int left, held, stickX, stickY;
+static int left, held, stick[4]; /* LX LY RX RY */
 
 int scePadInit(int mode)
 {
@@ -85,22 +85,22 @@ static int number(int base)
 /* the script's next read, in the PS3's form */
 static void scriptRead(unsigned short *button)
 {
+    int i;
+
     while (left == 0 && *line) {
         left = number(10);
         held = number(16);
-        stickX = stickY = 128;
-        if (*line > ' ') {
-            stickX = number(10);
-            stickY = number(10);
+        for (i = 0; i < 4; i++) {
+            stick[i] = *line > ' ' ? number(10) : 128;
         }
     }
     if (left == 0) {
-        held = 0, stickX = stickY = 128;
+        held = 0, stick[0] = stick[1] = stick[2] = stick[3] = 128;
     } else {
         left--;
     }
     button[2] = held >> 8, button[3] = held & 0xFF;
-    button[4] = button[5] = 128, button[6] = stickX, button[7] = stickY;
+    button[4] = stick[2], button[5] = stick[3], button[6] = stick[0], button[7] = stick[1];
 }
 
 /* for tests/console.c */

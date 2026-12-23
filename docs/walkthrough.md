@@ -384,3 +384,37 @@ Left:
 
 Left:
 - The opening unskipped. Step 3, the comparison with the PS2 game in PCSX2.
+
+## DATE: 2026-12-23 13:56:30 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: step 3 begun, a recorder for the PS2 game
+
+- `tools/ps2_record/record.py NAME [--stage N]`: opens the PAL game in PCSX2 in 60 Hz mode and writes what is pressed and the game's state for each
+  frame to `recordings/NAME/` (not in git). `--replay` plays a script without a window. Recording a replay and replaying that gave the same
+  788 frames, random seed included.
+- `tools/ps2_record/compare.py` compares two logs. `ps3/tests/console.sh` with `STAGE=N STATE=1` writes the same log on the PS3.
+- `controller.c`: scripts can also move the right stick.
+- Stage 4, PCSX2 against RPCS3: random seed the same for the first 208 frames, Yorda within 0.001 all along. The boy is the same until he walks,
+  then up to 64 units off. RPCS3 rounds differently, so this has to be repeated on the console.
+- The version that loads faster also reads the controller sooner: the script's first line has to be adjusted so that the input starts in the
+  same frame (compare.py shows it).
+
+Left:
+- The same comparison on the console. Recordings by hand: a fight, a cutscene, a heavy room.
+
+## DATE: 2026-12-23 14:04:58 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: stage 4 on the console against the PS2 game
+
+Same scripted walk, PCSX2 against the PS3, compared from the frame the room appears:
+
+- Random seed and both motions the same for 208 frames; Yorda within 0.006 over all 391. The boy within 0.01 for the first 54 frames and 0.1 up to the
+  wall. (RPCS3 is more than 1 off by frame 196, from its rounding.)
+- **A real difference, not explained yet:** he runs into the wall at x = 1169 in the same frame (30 after the input starts). The PS2 game changes to motion 8
+  one frame later, the PS3 keeps motion 14 for 17 more frames. From there on the positions are up to 67 apart.
+- Not a matter of chance: starting the walk 1, 2 or 3 frames later, the PS2 game always changes one frame after the contact, although those runs differ
+  more at the start than the PS3 does. RPCS3 changes as late as the PS3.
+- `_wallHitReaction` gives the right position and previous position (checked by printing them in RPCS3). So the error is probably in what
+  decides on the motion, which goes through the game's messages (`act-env.c`, `commonact.c`).
+- Also unexplained: the slow drift while he stands still, about 0.0003 a frame.
+
+Left:
+- Find the wall difference: log the boy's record and his messages around the contact on the console, where the positions match.

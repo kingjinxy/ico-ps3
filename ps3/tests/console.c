@@ -4,6 +4,7 @@
  *
  * A line: screens passed, milliseconds, stage, screen layout, the boy's place; then since the last line: pad reads (one a
  * frame), milliseconds in all, in the slowest frame, swapping bytes and reading the disc.
+ * With STATE a line for each frame instead, as in recordings/NAME/state.txt of tools/ps2_record.
  */
 #include <stdio.h>
 #include <string.h>
@@ -18,13 +19,21 @@
 #ifndef TIMED
 #define TIMED 0
 #endif
+#ifndef STAGE
+#define STAGE 0 /* where to start, 0 for the title */
+#endif
+#ifndef STATE
+#define STATE 0
+#endif
 #ifndef STEP
 #define STEP 2 /* screens a frame: 1 is 60 FPS */
 #endif
 enum { LIMIT = TIMED ? 100 : 60, EVERY = 240 / STEP };
 
 extern int kernelTimed, kernelTicks, stage_no, current_layout_id, systemStatus[];
-extern unsigned int boyGObj; /* the game's pointers have 4 bytes */
+extern int lock_execIcoMisc;
+extern unsigned int randNext;
+extern unsigned int boyGObj, girlGObj; /* the game's pointers have 4 bytes */
 extern void GetRootPosition(float *pos, void *obj);
 
 static s32 fd = -1;
@@ -100,6 +109,37 @@ int __wrap_sceCdRead(int lsn, int sectors, void *buf, void *mode)
 }
 
 int __real_scePadRead(int port, int slot, void *data);
+int __real_debug_TryToGetStartStage(void);
+int __wrap_debug_TryToGetStartStage(void) { return STAGE ? STAGE : __real_debug_TryToGetStartStage(); }
+
+/* place and motion of an object */
+static int place(char *s, unsigned int obj)
+{
+    float p[4];
+    unsigned int dobj = obj ? *(unsigned int *)(unsigned long)(obj + 0x15C) : 0;
+
+    if (!dobj) {
+        return sprintf(s, " | - - - -");
+    }
+    GetRootPosition(p, (void *)(unsigned long)obj);
+    return sprintf(s, " | %.3f %.3f %.3f %d", p[0], p[1], p[2], *(int *)(unsigned long)(dobj + 0x4A0));
+}
+
+/* the frame that just ended, with what it read from the controller */
+static void state(void *data)
+{
+    static unsigned char d[8] = {0, 0, 255, 255, 128, 128, 128, 128};
+    char s[300];
+    int n = sprintf(s, "%d %d %d %d %08x", lock_execIcoMisc - 1, kernelTicks, stage_no, current_layout_id, randNext);
+
+    n += place(s + n, boyGObj);
+    n += place(s + n, girlGObj);
+    put(s, n + sprintf(s + n, " | %04x %d %d %d %d\n", (d[2] << 8 | d[3]) ^ 0xFFFF, d[6], d[7], d[4], d[5]));
+    __real_scePadRead(0, 0, data);
+    memcpy(d, data, 8);
+}
+
+int __real_scePadRead(int port, int slot, void *data);
 int __wrap_scePadRead(int port, int slot, void *data)
 {
     extern int scriptOver(void);
@@ -113,7 +153,7 @@ int __wrap_scePadRead(int port, int slot, void *data)
         }
         frame = t;
         reads++;
-        if (stage != stage_no || layout != current_layout_id || reads == EVERY) {
+        if (!STATE && (stage != stage_no || layout != current_layout_id || reads == EVERY)) {
             float p[4] = {0, 0, 0, 0};
             if (boyGObj && *(unsigned int *)(unsigned long)(boyGObj + 0x15C)) {
                 GetRootPosition(p, (void *)(unsigned long)boyGObj);
@@ -127,6 +167,10 @@ int __wrap_scePadRead(int port, int slot, void *data)
         }
         if (scriptOver()) {
             end("DONE\n");
+        }
+        if (STATE) {
+            state(data);
+            return 32;
         }
     }
     if (STEP == 1 && port == 0) { /* the script counts in frames of two screens */
