@@ -21,4 +21,3 @@ Left:
 - Inline assembly: the shared header `sugiCommon.h`, then `Matrix.c`.
 - Other integer views of pointers (`dobj` in `box.c`, `act-game.c` and others): they compile and would fail when run.
 - Stubs for the Sony libraries and `debug_exception.c`, then linking.
-- `docs/lessons.md` is not committed.
