@@ -1,138 +1,30 @@
 /*
  * The PS3 version of ico2/seki/src/Matrix.c (PAL): its VU0 code as plain C.
  *
- * Every sum keeps the PS2's order of operations, and the thread must round toward zero, so results match bit for bit.
+ * Every sum keeps the PS2's order of operations, and the thread must round toward zero, so results match the recompiled PAL
+ * code bit for bit (which can itself be one unit off a real PS2 in a sum, see docs/lessons.md).
  * On the PS2 these functions share the VU0 registers. What outlives a call is kept here: the current matrix (vf4-vf7),
  * the stack (VU0 memory and vi15) and the random number (R). Leftovers in the other registers are not kept.
  *
- * Known differences: very small results are not flushed to zero; overflow stops at the largest IEEE float, where the
- * PS2 goes one exponent higher; a zero can have the other sign in the _Rot, _Scale and light matrices; _InversMatrix
- * and the sceVu0 functions leave the current matrix alone (on the PS2 they overwrite it).
+ * Known differences: a result above the largest IEEE float becomes that float, where the PS2 goes one exponent higher;
+ * very small results become zero only if the PPU is set to do so (not yet tested on the console); _InversMatrix and the
+ * sceVu0 functions leave the current matrix alone. On the PS2 they overwrite it, but the game never uses it afterwards:
+ * only a type 12 or 13 node with children in bga_CalcObject could, and no animation on the PAL disc has one.
  * Not here, because nothing in the PAL executable calls them: _GetRandomVector, _GetRandomVector0,
  * _RotTransCurrentMatrix, _RemakeNormal (which also scales by a register it never sets).
- *
- * Values go through local floats, all inputs read before the first store: dst may be a source, and reading back
- * bytes just stored stalls the PPU.
  */
 #include "typedef.h"
 #include "tableSin.h"
 #include "debug_exception.h"
 #include <assert.h>
 #include "Matrix.h"
-
-#define VU0_MAX 3.40282347e+38f /* what a division by zero gives */
-
-typedef struct { float x, y, z, w; } Vec;
-typedef struct { Vec r[4]; } Mtx;
+#include "vu0.h"
 
 static Mtx cur;            /* vf4-vf7 */
 static Vec stack[256];     /* VU0 data memory, 4 KB */
 static unsigned char sp;   /* vi15; the memory wraps at 256 */
 static unsigned int rnd = 0x3F800000;
 static int vu0PushDepth;
-
-static const Vec unitW = {0.0f, 0.0f, 0.0f, 1.0f};
-
-static inline Vec load(const void *p)
-{
-    const float *f = p;
-    Vec v;
-    v.x = f[0], v.y = f[1], v.z = f[2], v.w = f[3];
-    return v;
-}
-
-static inline void store(void *p, Vec v)
-{
-    float *f = p;
-    f[0] = v.x, f[1] = v.y, f[2] = v.z, f[3] = v.w;
-}
-
-static inline Mtx loadM(const void *p)
-{
-    const float *f = p;
-    Mtx m;
-    m.r[0] = load(f), m.r[1] = load(f + 4), m.r[2] = load(f + 8), m.r[3] = load(f + 12);
-    return m;
-}
-
-static inline void storeM(void *p, Mtx m)
-{
-    float *f = p;
-    store(f, m.r[0]), store(f + 4, m.r[1]), store(f + 8, m.r[2]), store(f + 12, m.r[3]);
-}
-
-static inline Vec vec(float x, float y, float z, float w)
-{
-    Vec v;
-    v.x = x, v.y = y, v.z = z, v.w = w;
-    return v;
-}
-
-static inline Vec apply(Mtx m, Vec v)
-{
-    return vec(m.r[0].x * v.x + m.r[1].x * v.y + m.r[2].x * v.z + m.r[3].x * v.w,
-               m.r[0].y * v.x + m.r[1].y * v.y + m.r[2].y * v.z + m.r[3].y * v.w,
-               m.r[0].z * v.x + m.r[1].z * v.y + m.r[2].z * v.z + m.r[3].z * v.w,
-               m.r[0].w * v.x + m.r[1].w * v.y + m.r[2].w * v.z + m.r[3].w * v.w);
-}
-
-static inline Mtx mul(Mtx a, Mtx b)
-{
-    Mtx m;
-    m.r[0] = apply(a, b.r[0]), m.r[1] = apply(a, b.r[1]), m.r[2] = apply(a, b.r[2]), m.r[3] = apply(a, b.r[3]);
-    return m;
-}
-
-static inline Mtx transpose(Mtx m)
-{
-    Mtx t;
-    t.r[0] = vec(m.r[0].x, m.r[1].x, m.r[2].x, m.r[3].x);
-    t.r[1] = vec(m.r[0].y, m.r[1].y, m.r[2].y, m.r[3].y);
-    t.r[2] = vec(m.r[0].z, m.r[1].z, m.r[2].z, m.r[3].z);
-    t.r[3] = vec(m.r[0].w, m.r[1].w, m.r[2].w, m.r[3].w);
-    return t;
-}
-
-static inline Mtx unitMatrix(void)
-{
-    Mtx m;
-    m.r[0] = vec(1.0f, 0.0f, 0.0f, 0.0f), m.r[1] = vec(0.0f, 1.0f, 0.0f, 0.0f);
-    m.r[2] = vec(0.0f, 0.0f, 1.0f, 0.0f), m.r[3] = unitW;
-    return m;
-}
-
-/* a * s + b * t */
-static inline Vec blend(Vec a, float s, Vec b, float t)
-{
-    return vec(a.x * s + b.x * t, a.y * s + b.y * t, a.z * s + b.z * t, a.w * s + b.w * t);
-}
-
-static inline Vec scale3(Vec v, float s)
-{
-    return vec(v.x * s, v.y * s, v.z * s, v.w);
-}
-
-static inline Vec sub(Vec a, Vec b)
-{
-    return vec(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
-}
-
-static inline Vec cross(Vec a, Vec b)
-{
-    return vec(a.y * b.z - b.y * a.z, a.z * b.x - b.z * a.x, a.x * b.y - b.x * a.y, 0.0f);
-}
-
-static inline float vuSqrt(float x)
-{
-    return __builtin_sqrtf(__builtin_fabsf(x));
-}
-
-/* 1 / sqrt(x); like the VU, the largest float for zero (a very small x counts as zero) */
-static inline float vuInvSqrt(float x)
-{
-    x = __builtin_fabsf(x);
-    return x < 1.17549435e-38f ? VU0_MAX : 1.0f / __builtin_sqrtf(x);
-}
 
 void _InitCurrentMatrix(void)
 {
@@ -180,37 +72,26 @@ void _ClearTransCurrentMatrix(void)
 void _RotCurrentMatrixX(short angle)
 {
     float c = GetTableCos(angle), s = GetTableSin(angle);
-    Vec y = cur.r[1], z = cur.r[2];
-    cur.r[1] = blend(y, c, z, s);
-    cur.r[2] = blend(y, -s, z, c);
+    cur = mul(cur, rotX(c, s));
 }
 
 void _RotCurrentMatrixY(short angle)
 {
     float c = GetTableCos(angle), s = GetTableSin(angle);
-    Vec x = cur.r[0], z = cur.r[2];
-    cur.r[0] = blend(x, c, z, -s);
-    cur.r[2] = blend(x, s, z, c);
+    cur = mul(cur, rotY(c, s));
 }
 
 void _RotCurrentMatrixZ(short angle)
 {
     float c = GetTableCos(angle), s = GetTableSin(angle);
-    Vec x = cur.r[0], y = cur.r[1];
-    cur.r[0] = blend(x, c, y, s);
-    cur.r[1] = blend(x, -s, y, c);
-}
-
-static inline Vec scale4(Vec v, float s)
-{
-    return vec(v.x * s, v.y * s, v.z * s, v.w * s);
+    cur = mul(cur, rotZ(c, s));
 }
 
 void _ScaleCurrentMatrix(float sx, float sy, float sz)
 {
-    cur.r[0] = scale4(cur.r[0], sx);
-    cur.r[1] = scale4(cur.r[1], sy);
-    cur.r[2] = scale4(cur.r[2], sz);
+    Mtx m = unitMatrix();
+    m.r[0].x = 0.0f + sx, m.r[1].y = 0.0f + sy, m.r[2].z = 0.0f + sz;
+    cur = mul(cur, m);
 }
 
 void _GetCurrentMatrix(void *dst)
@@ -246,18 +127,17 @@ void _ApplyCurrentMatrix(void *dst, void *src)
 void _RotTransPersCurrentMatrix(void *dst, void *src)
 {
     Vec v = apply(cur, load(src));
-    float q = __builtin_fabsf(v.w) < 1.17549435e-38f ? __builtin_copysignf(VU0_MAX, v.w) : 1.0f / v.w;
-    store(dst, scale3(v, q));
+    store(dst, scale3q(v, vuInv(v.w)));
 }
 
 void _TransposeCurrentMatrix(void)
 {
-    cur = transpose(cur);
+    cur = transposeAdd(cur);
 }
 
 void _TransposeRotationCurrentMatrix(void)
 {
-    Mtx t = transpose(cur);
+    Mtx t = transposeAdd(cur);
     t.r[0].w = cur.r[0].w, t.r[1].w = cur.r[1].w, t.r[2].w = cur.r[2].w;
     t.r[3] = cur.r[3];
     cur = t;
@@ -304,13 +184,13 @@ void _PopVu0Registers(void)
 void _NormalizeVector(void *dst, void *src)
 {
     Vec v = load(src);
-    store(dst, scale3(v, vuInvSqrt(v.x * v.x + v.y * v.y + v.z * v.z)));
+    store(dst, scale3q(v, vuInvSqrt(v.x * v.x + v.y * v.y + v.z * v.z)));
 }
 
 float _InnerProduct(void *a, void *b)
 {
     Vec v = load(a), u = load(b);
-    return v.x * u.x + v.y * u.y + v.z * u.z;
+    return 0.0f + v.x * u.x + v.y * u.y + v.z * u.z;
 }
 
 void _OuterProduct(void *dst, void *a, void *b)
@@ -399,11 +279,6 @@ void _InterVectorXYZ(void *dst, void *a, void *b, float t)
     store(dst, r);
 }
 
-static inline float length(Vec v)
-{
-    return vuSqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-}
-
 float _GetNorm(void *v)
 {
     return length(load(v));
@@ -468,13 +343,7 @@ void _TransposeMatrix(void *dst, void *src)
 
 void _InversMatrix(void *dst, void *src)
 {
-    Mtx m = loadM(src);
-    Vec t = m.r[3], r;
-    m.r[3] = vec(0.0f, 0.0f, 0.0f, t.w);
-    m = transpose(m);
-    r = apply(m, vec(t.x, t.y, t.z, 0.0f));
-    m.r[3] = vec(0.0f - r.x, 0.0f - r.y, 0.0f - r.z, t.w);
-    storeM(dst, m);
+    storeM(dst, inverse(loadM(src)));
 }
 
 void _SetCameraMatrix(void *dst, void *pos, void *dir, void *up)
@@ -499,7 +368,7 @@ float _Sqrt(float x)
 static inline Vec negNormal(Vec v)
 {
     v = scale3(v, -1.0f);
-    return scale3(v, vuInvSqrt(v.x * v.x + v.y * v.y + v.z * v.z));
+    return scale3q(v, vuInvSqrt(v.x * v.x + v.y * v.y + v.z * v.z));
 }
 
 void _MakeNormalLightMatrix(void *dst, void *s0, void *s1, void *s2)
@@ -507,7 +376,7 @@ void _MakeNormalLightMatrix(void *dst, void *s0, void *s1, void *s2)
     Mtx m;
     m.r[0] = negNormal(load(s0)), m.r[1] = negNormal(load(s1)), m.r[2] = negNormal(load(s2));
     m.r[3] = unitW;
-    storeM(dst, transpose(m));
+    storeM(dst, transposeAdd(m));
 }
 
 void _MakeLightColorMatrix(void *dst, void *s0, void *s1, void *s2, void *s3)

@@ -244,9 +244,10 @@ code. C needs about 2 to 7 PPU cycles per PS2 instruction for ordinary code and 
 game file with the same name, so the PS2 source stays as it is.
 
 - **Checked against the recompiled PAL code:** 52 functions, 20,000 random inputs each, rounding toward zero. Results are bit for bit
-  the same, apart from the sign of some zeros and `_RotTransPersCurrentMatrix` with w = 0 (30 cases): there the PS2 result is above the
-  largest IEEE float. The PS3 build in RPCS3 agrees with a PC build that rounds to nearest, since RPCS3 ignores the rounding mode.
-  Not run on the console.
+  the same, including the sign of zeros and division by zero, except for results above the largest IEEE float (below). The PS3 build in
+  RPCS3 agrees with a PC build that rounds to nearest, since RPCS3 ignores the rounding mode. Not run on the console.
+- **The recompiled code is not a real PS2.** Its adds and subtracts can be one unit off when the signs differ, multiplies in about 0.1% of cases
+  (see the rounding section above), and the C is off in the same way.
 - **State that outlives a call:** the current matrix (vf4 to vf7), its stack in VU0 memory, and the random number.
 
 ### Applies to SH2
@@ -259,7 +260,35 @@ game file with the same name, so the PS2 source stays as it is.
 
 ### Specific to ICO
 
-- **To check in step 3:** Sony's `sceVu0` functions and `_InversMatrix` overwrite the current matrix on the PS2, the C versions do not.
-  A search of the recompiled code found one place where it could show: `bga_CalcObject`, a type 13 (particle) node with
-  children. Whether the stage data has such nodes is unknown.
+- **The current matrix is safe.** Sony's `sceVu0` functions and `_InversMatrix` overwrite it on the PS2, the C versions do not. A search of
+  the recompiled code found one place where it could show: `bga_CalcObject`, a node of type 12 (point of interest) or 13 (particle) with
+  children. None of the 2,225 animations in the PAL disc's `DATA.DF` has one (468 and 1,449 such nodes, all without children).
 - `_RemakeNormal` scales by a register it never sets (`$f3` or `$f4`; the compiler put the constant in `$f0`). Nothing calls it.
+
+## Sony's math library in C (2026-12-23)
+
+`ps3/src/libvu0.c` has the 25 `sceVu0` functions the PAL game calls, of 41. `ps3/include/vu0.h` holds the vector and matrix helpers it
+shares with `Matrix.c`.
+
+- **Checked the same way:** 20,000 random inputs per function against the PAL code, bit for bit the same except above the largest IEEE
+  float. The PS3 build in RPCS3 agrees with the PC. Not run on the console.
+
+### Edge cases (both files)
+
+- **Sign of zeros:** same as the PS2 code. The rotations and scales multiply by whole matrices, because the products with 0 decide the sign.
+- **Division by zero:** the factor is the VU's largest number (`7FFFFFFF`, about 2^129), kept in a double, so products are right again as
+  soon as they fit a float. The hardware tests in ps2autotests show this value for the EE's FPU; for VU0 it is assumed.
+- **Above the largest IEEE float:** clamped to that float. The PS2's larger values cannot be stored: the PS3 reads those bits as Inf or NaN,
+  and comparisons in the rest of the game would go wrong. With random inputs only `_RotTransPersCurrentMatrix`, `_SetCameraMatrix` and
+  `sceVu0DivVector` got there, nearly always by dividing by zero.
+- **Very small numbers:** the PS2 reads and writes them as 0. The C matches when the CPU does that too (tested on the PC). The PPU has a
+  mode bit for it (FPSCR NI, `mtfsfi 7,5` together with rounding toward zero); whether the Cell obeys it is **not known**. RPCS3 ignores it.
+
+### Applies to SH2
+
+- **The recompiler swaps this library for its own C++ versions**, by name, so comparing with its normal output does not test against the
+  PS2 code. Rename the functions in the function list (`sceVu0X` to `vulib_X`) and it translates the real instructions.
+- **A test reference needs the PS2's rules for tiny numbers too.** The recompiler leaves tiny inputs to the host, so set DAZ on x86. Its
+  `vmax` and `vmini` use the host's float compare; the VU compares bits (PCSX2 does too), which differs for -0 and tiny numbers.
+- `vu0.h` and `libvu0.c` hold no game code and could serve SH2's native replacements as they are, once SH2 rounds toward zero or accepts
+  last-bit differences.

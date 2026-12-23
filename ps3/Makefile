@@ -23,7 +23,7 @@ WARN ?= -w
 
 # Each programmer's own include folder first, as the PS2 build does.
 prog = $(word 2,$(subst /, ,$<))
-INCS = $(patsubst %,-I$(ROOT)/ico2/%/include,$(prog) sugipon omori common ito fumi seki script) \
+INCS = -Iinclude $(patsubst %,-I$(ROOT)/ico2/%/include,$(prog) sugipon omori common ito fumi seki script) \
 	$(patsubst %/,-I%,$(wildcard $(ROOT)/sce/*/))
 
 all: $(OBJS)

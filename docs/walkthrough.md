@@ -190,3 +190,28 @@ Left:
 
 Left:
 - 35 files. Sony's math library (`sce/libvu0`) in C. Run `mtx.self` on the console with the next PS3 test; it should print `pc_ps3.txt`.
+
+## DATE: 2026-12-23 08:49:02 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: Sony's math library in C
+
+- `ps3/src/libvu0.c` (25 functions) and `ps3/include/vu0.h`; `Matrix.c` now uses the shared helpers and still passes its test.
+- Tested against the PAL code (recompiled with the functions renamed, so that their real code is translated) and in RPCS3. Results in
+  `docs/lessons.md`. Nothing under `ico2/` or `sce/` changed.
+- Still 189 of 224 game files compile: the library is on top of those.
+
+Left:
+- 35 files. `sceVpu0Reset` and `memclr` from the same library go with the other stubs. `mtx.self` on the console: it should print `pc_ps3.txt`.
+
+## DATE: 2026-12-23 08:58:39 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: edge cases of the math code fixed
+
+- `Matrix.c`, `libvu0.c`, `vu0.h`: sign of zeros and division by zero now match the PS2 code; `sceVu0ClampVector` compares bits like the VU.
+- 77 functions, 20,000 inputs each, now with -0 and tiny numbers: 0 differ from the recompiled PAL code, apart from results above the largest
+  IEEE float, which are clamped. The PS3 build in RPCS3 agrees with the PC on all 76 it covers. 1,000,000 random numbers right.
+- Current matrix: checked all 2,225 animations on the disc; none can show the difference. Details in `docs/lessons.md`.
+- Test reference corrected: tiny inputs count as 0, and max/min compare bits.
+- Still 189 of 224 game files compile. Nothing under `ico2/` or `sce/` changed.
+
+Left:
+- Console: `ni.self` (does the PPU turn tiny numbers into 0 when told to?) and `mtx.self` (should print `pc_ps3.txt`). If the first says no,
+  tiny numbers need handling in the C.
