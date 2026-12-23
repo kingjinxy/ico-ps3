@@ -21,3 +21,41 @@ Left:
 - Inline assembly: the shared header `sugiCommon.h`, then `Matrix.c`.
 - Other integer views of pointers (`dobj` in `box.c`, `act-game.c` and others): they compile and would fail when run.
 - Stubs for the Sony libraries and `debug_exception.c`, then linking.
+
+## DATE: 2026-12-22 20:58:47 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: Recompiler tuning, first experiments
+
+Done:
+- Handover from the SH2 port saved as `docs/sh2-handover.md`.
+- Five changes to the recompiler's output tried on 360 ICO (PAL) functions; numbers in `docs/lessons.md`. The SH2
+  repository and its recompiler were only read.
+
+Results: together 26% fewer PPU instructions on the normal path and about 10% fewer likely stalls. Behavior is identical
+in 2,160 PC test runs. Nothing timed on the PS3.
+
+Left:
+- Time the changes on the PS3 (ask first, the console is off).
+- Decide where the recompiler changes go, then make them there.
+- Decide on float rounding for ICO; these tests use SH2's round-to-nearest.
+
+## DATE: 2026-12-22 21:25:40 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: Recompiler branch for ICO, rounding toward zero, RPCS3
+
+Decided by the user: a new recompiler branch, RPCS3 today and the PS3 tomorrow, ICO rounds toward zero.
+
+Done (PS2Recomp fork, branch `ico-port`, folder `~/Documents/ps2recomp-ico`):
+- `control_flow_emitter.cpp`, `function_emitter.cpp`, `codegen_helpers.h`: `pc` and the delay-slot fields only where
+  something can read them, shorter calls, `ctx` as `__restrict`.
+- `ps2_runtime_macros.h`: the rare path sets those fields, simpler RAM check, zero results skip the slow path, overflow
+  check for truncated results, divide and square root to nearest.
+- `ps2_guest.h`, `ps2_runtime.cpp`: `dispatchDirectCall`, `dispatchIndirectCall`. `ps2_memory.cpp`: 16 spare bytes after
+  RAM. `EeScheduler.cpp`: the game thread rounds toward zero. CMake: `-frounding-math`. Tests updated.
+- ICO recompiled with it; a test program for 360 functions built for the PC and the PPU.
+
+Results: `docs/lessons.md`. 26% fewer instructions on the normal path. Fork tests: 512 of 530 pass, and the 18 failures are
+the ones the unmodified commit has. Truncation is checked on the PC only, because RPCS3 ignores the rounding mode.
+
+Left:
+- PS3: run `ps3/build/recomp/tune/t2_base/old.self` and `t2_new/new.self`. They print to the RPCS3 log only, so they must
+  write to a file or the network first.
+- Time the exact add too (the user agreed), then decide on it.
