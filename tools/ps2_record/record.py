@@ -9,10 +9,14 @@
 Writes recordings/NAME/ (not in git):
   pad.txt    what was pressed, in the form of ps3/src/controller.c: "READS BUTTONS LX LY RX RY"
   state.txt  one line for each game frame, see HEAD
+  N.png      with --shot N[,N...]: the finished picture when about frame N starts (its name has the exact one);
+             N.tv.png: the same as shown on the TV. Each save state has frame N and the TV's N-1, so ask for two in a row
 Reads the game's memory through PINE, once a frame, while the game waits for the screen. Your PCSX2 settings and memory cards are not
 changed: each run has its own copy and an empty card. Your keys work, and also the first controller. Do not load save states.
 """
-import argparse, os, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time
+import argparse, glob, os, re, shutil, signal, socket, struct, subprocess, sys, tempfile, time
+
+import picture
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 USER = os.path.expanduser("~/.config/PCSX2")
@@ -127,6 +131,12 @@ class Pine:
         return struct.unpack(f"<{len(addresses)}I", r[5:]) if r[4] == 0 else None
 
 
+    def save(self, slot):
+        """a save state, written while the game goes on"""
+        self.s.sendall(struct.pack("<IBB", 6, 9, slot))
+        self.s.recv(5)
+
+
 def number(w):
     return struct.unpack("<f", struct.pack("<I", w))[0]
 
@@ -161,7 +171,7 @@ def frame(p, count):
     return text, (held, lx, ly, rx, ry), w[8], w[7]
 
 
-def record(alive, out):
+def record(alive, out, shots):
     """follows the game until it ends"""
     p, last, run, frames, missed = None, None, None, 0, 0
     with open(out + "/state.txt", "w") as state, open(out + "/pad.txt", "w") as pad:
@@ -190,6 +200,9 @@ def record(alive, out):
                     print(f"frame {w[0]}: {gap} missed", flush=True)
                     missed += abs(gap)
                 last, frames = w[0], frames + 1
+                if shots and w[0] >= shots[0]:
+                    p.save(10 - len(shots))
+                    del shots[0]
                 print(f[0], file=state, flush=frames % 30 == 0)
                 if not run and f[3]:  # the game does not read the controller yet
                     pass
@@ -211,12 +224,16 @@ def main():
     a.add_argument("--stage", type=int, default=0)
     a.add_argument("--replay", metavar="PAD.TXT")
     a.add_argument("--seconds", type=float, default=1e9)
+    a.add_argument("--shot", default="", metavar="N[,N...]")
     a.add_argument("--headless", action="store_true", help=argparse.SUPPRESS)
     a.add_argument("--pcsx2", default=os.path.expanduser("~/Downloads/pcsx2-v2.8.2-linux-appimage-x64-Qt.AppImage"))
     a = a.parse_args()
     headless = a.headless or a.replay is not None
     if not re.fullmatch(r"[\w.-]+", a.name) or not 0 <= a.stage <= 105:
         sys.exit("NAME: letters, digits, . _ - only; stage: 1 to 105")
+    shots = sorted(int(x) for x in a.shot.split(",") if x)
+    if shots and (len(shots) > 9 or not headless):
+        sys.exit("--shot: at most 9, and only with --replay")
     out = f"{ROOT}/recordings/{a.name}"
     if os.path.exists(out):
         sys.exit(f"{out} exists already")
@@ -242,13 +259,17 @@ def main():
         end = time.time() + a.seconds
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
         try:
-            record(lambda: proc.poll() is None and time.time() < end, out)
+            record(lambda: proc.poll() is None and time.time() < end, out, shots)
         except KeyboardInterrupt:
             pass
     finally:
         subprocess.run(["systemctl", "--user", "stop", f"{unit}.scope"], stderr=subprocess.DEVNULL)
         if xvfb:
             xvfb.terminate()
+        for f in glob.glob(home + "/PCSX2/sstates/*.p2s"):
+            image, n = picture.from_state(f)
+            image.save(f"{out}/{n}.png")
+            picture.from_state(f, picture.SHOWN)[0].save(f"{out}/{n - 1}.tv.png")
         shutil.rmtree(home, ignore_errors=True)
 
 

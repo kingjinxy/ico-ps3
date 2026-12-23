@@ -39,7 +39,7 @@ all: $(OUT)/ico.elf
 
 # librt first: otherwise its startup code takes a C library lock before the lock exists, and the program exits
 $(OUT)/ico.elf: $(OBJS) $(OUT)/ico.ld
-	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $(OBJS) $(CHECKLINK) -o $@ -T $(OUT)/ico.ld -L$(PS3DEV)/ppu/lib -lm -lsysutil -lio -Wl,-u,__librt_write_r -lrt
+	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $(OBJS) $(CHECKLINK) -o $@ -T $(OUT)/ico.ld -L$(PS3DEV)/ppu/lib -lm -lrsx -lgcm_sys -lsysutil -lio -Wl,-u,__librt_write_r -lrt
 
 # The memory map: all of the game's data, heap and stacks lie from 128 to 256 MB, as the game cuts addresses to 28 bits in
 # places (no difference on the PS2). It also writes into constant tables, which nothing stops on the PS2: they are writable
@@ -66,6 +66,18 @@ $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c Makefile $(OUT)/ptr32.so
 $(OUT)/sce/libm/math/sf_atan.o: CFLAGS += -frounding-math
 $(OUT)/sce/libm/%.o: CFLAGS += -ffixed-fr10 -ffixed-fr11 -ffixed-fr12 -ffixed-fr13
 $(OUT)/sce/libm/%.o: EXACT = -v exact=1
+
+# the PS3 library's own headers and pointers
+$(OUT)/ps3/src/screen.o: $(ROOT)/ps3/src/screen.c $(OUT)/shaders.h Makefile
+	@mkdir -p $(@D)
+	$(CC) -std=gnu99 -O2 -mcpu=cell -Wall -fno-tree-vectorize -I$(PS3DEV)/ppu/include -I$(OUT) -c $< -o $@
+
+# src/NAME.vp and .fp, vertex and pixel programs in assembly, as arrays NAME_vp and NAME_fp
+$(OUT)/shaders.h: $(wildcard src/*.vp src/*.fp)
+	@mkdir -p $(@D)
+	for f in $^; do n=$$(basename $$f); $(PS3DEV)/bin/cgcomp -a -$$(echo $$n | sed 's/.*\.\(.\)p/\1/') $$f $@.o || exit 1; \
+	echo "static unsigned char $$(echo $$n | tr . _)[] __attribute__((aligned(16))) = {"; od -An -v -tu1 $@.o | sed 's/[0-9][0-9]*/&,/g'; echo "};"; \
+	done > $@.new && mv $@.new $@
 
 # main in src/kernel.c starts it as a thread
 $(OUT)/ico2/common/src/main.o: CFLAGS += -Dmain=icoMain

@@ -4,6 +4,8 @@
  *
  * A line: screens passed, milliseconds, stage, screen layout, the boy's place; then since the last line: pad reads (one a
  * frame), milliseconds in all, in the slowest frame, swapping bytes and reading the disc.
+ * With SHOT the picture of that game frame goes to PICTURE, and as shown on the TV to PICTURE.tv, for
+ * tools/ps2_record/picture.py.
  * With STATE a line for each frame instead, as in recordings/NAME/state.txt of tools/ps2_record.
  */
 #include <stdio.h>
@@ -16,6 +18,11 @@
 #include <sys/thread.h>
 
 #define LOG "/dev_hdd0/tmp/ico_log.txt"
+#define PICTURE "/dev_hdd0/tmp/ico_picture.raw"
+#define GIVEN "/dev_hdd0/ico/given.raw" /* if it exists, it replaces the picture */
+#ifndef SHOT
+#define SHOT -1
+#endif
 #ifndef TIMED
 #define TIMED 0
 #endif
@@ -111,6 +118,49 @@ int __wrap_sceCdRead(int lsn, int sectors, void *buf, void *mode)
 int __real_scePadRead(int port, int slot, void *data);
 int __real_debug_TryToGetStartStage(void);
 int __wrap_debug_TryToGetStartStage(void) { return STAGE ? STAGE : __real_debug_TryToGetStartStage(); }
+
+static char copy[512 * 448 * 4]; /* files cannot go straight to or from the RSX's memory */
+
+static void save(const char *name, int asShown)
+{
+    extern void *screenPicture(int asShown, unsigned int *bytes);
+    unsigned int bytes;
+    void *p = screenPicture(asShown, &bytes);
+    s32 f;
+    u64 n;
+
+    sysLv2FsOpen(name, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &f, 0666, 0, 0);
+    memcpy(copy, p, bytes);
+    sysLv2FsWrite(f, copy, bytes, &n);
+    sysLv2FsClose(f);
+}
+
+/* the finished picture of a frame, before it is shrunk for the TV and after */
+void __real_screenShrink(int red, int green, int blue);
+void __wrap_screenShrink(int red, int green, int blue)
+{
+    if (lock_execIcoMisc == SHOT) {
+        extern void *screenPicture(int asShown, unsigned int *bytes);
+        unsigned int bytes;
+        void *p = screenPicture(0, &bytes);
+        s32 f;
+        u64 n;
+
+        if (sysLv2FsOpen(GIVEN, SYS_O_RDONLY, &f, 0, 0, 0) == 0) { /* test the shrinking on another picture */
+            sysLv2FsRead(f, copy, bytes, &n);
+            memcpy(p, copy, bytes);
+            sysLv2FsClose(f);
+            put("given picture\n", 14);
+        }
+        save(PICTURE, 0);
+    }
+    __real_screenShrink(red, green, blue);
+    if (lock_execIcoMisc == SHOT) {
+        save(PICTURE ".tv", 1);
+        char s[80];
+        put(s, sprintf(s, "picture, tint %d %d %d\n", red, green, blue));
+    }
+}
 
 /* place and motion of an object */
 static int place(char *s, unsigned int obj)

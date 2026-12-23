@@ -572,11 +572,15 @@ void gsb_Reduction(void)
 
     sceGsSyncPath(0, 0);
 #endif
+#ifdef TARGET_PS3
+    screenShrink(reductionRed, reductionGreen, reductionBlue);
+#else
     FlushCache(0);
     *D2_QWC = 22;
     *D2_MADR = (int)pk & 0x0FFFFFFF;
     *D2_CHCR = 0x101;
     sceGsSyncPath(0, 0);
+#endif
 #if defined(VERSION_AUG6) || defined(VERSION_JUN26)
     reductionRed = fbKeep ? 128 : GlobalStageSetting.reductionCol[0];
     reductionGreen = fbKeep ? 128 : GlobalStageSetting.reductionCol[1];

@@ -1,0 +1,264 @@
+/*
+ * The picture, drawn by the RSX (the PS3's graphics chip).
+ *
+ * As on the PS2, the game draws a picture of 512x448, which is then shrunk to the 512x224 that the TV gets (shrink.fp, exact to the last bit
+ * against PCSX2) and shown when the game swaps its buffers. The PS2 sends 224 lines of 240 (240p); here each line is repeated.
+ *
+ * This file is built with the PS3 library's own headers and 8-byte pointers, not the game's (see the Makefile): pass numbers and addresses only.
+ */
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+#include <rsx/rsx.h>
+#include <sys/memory.h>
+#include <sys/process.h>
+#include <sysutil/sysutil.h>
+#include <sysutil/video.h>
+#include "shaders.h"
+
+enum { WIDTH = 512, HEIGHT = 448, SHOWN = 224, IO_SIZE = 1 << 20 };
+#define CHECK(x) do { int e = (x); if (e) stop(#x, e); } while (0)
+
+unsigned int screenClear; /* xRGB */
+
+static gcmContextData *rsx;
+static u32 *picture, *shown, pictureAt, shownAt, wideAt, depthAt, tvAt[2], shrinkAt;
+static int tvWidth, tvHeight, tvNext;
+static float (*corners)[4][7][4]; /* two of: 4 corners with place and 6 texture coordinates */
+
+extern void debug_assertMessage(const char *file, int line, const char *mes);
+static void stop(const char *what, int error)
+{
+    char s[200];
+
+    snprintf(s, sizeof s, "%s: %08x", what, error);
+    debug_assertMessage("screen.c", 0, s);
+    sysProcessExit(1);
+}
+
+static void onSystem(u64 status, u64 param, void *user)
+{
+    if (status == SYSUTIL_EXIT_GAME) {
+        sysProcessExit(0);
+    }
+}
+
+static void *local(u32 size, u32 *offset)
+{
+    void *p = rsxMemalign(64, size);
+    CHECK(!p || rsxAddressToOffset(p, offset));
+    return p;
+}
+
+static void start(void)
+{
+    /* the largest the TV takes, but not above 720p */
+    static const u16 sizes[] = {VIDEO_RESOLUTION_720, VIDEO_RESOLUTION_480, VIDEO_RESOLUTION_576};
+    videoResolution size;
+    videoConfiguration config;
+    sys_mem_addr_t io;
+    void *code;
+    u32 bytes;
+    char s[40];
+    int i;
+
+    /* the system's own memory: the console does not let the RSX use the program's data */
+    CHECK(sysMemoryAllocate(IO_SIZE, SYS_MEMORY_PAGE_SIZE_1M, &io));
+    CHECK(rsxInit(&rsx, 0x80000, IO_SIZE, (void *)(u64)io));
+    for (i = 0; i < 2 && !videoGetResolutionAvailability(VIDEO_PRIMARY, sizes[i], VIDEO_ASPECT_AUTO, 0); i++) {
+    }
+    CHECK(videoGetResolution(sizes[i], &size));
+    memset(&config, 0, sizeof config);
+    config.resolution = sizes[i];
+    config.format = VIDEO_BUFFER_FORMAT_XRGB;
+    config.pitch = size.width * 4;
+    config.aspect = VIDEO_ASPECT_AUTO;
+    CHECK(videoConfigure(VIDEO_PRIMARY, &config, NULL, 0));
+    tvWidth = size.width;
+    tvHeight = size.height;
+    for (i = 0; i < 2; i++) {
+        memset(local(config.pitch * tvHeight, &tvAt[i]), 0, config.pitch * tvHeight);
+        CHECK(gcmSetDisplayBuffer(i, tvAt[i], config.pitch, tvWidth, tvHeight));
+    }
+    gcmSetFlipMode(GCM_FLIP_VSYNC);
+    picture = local(WIDTH * HEIGHT * 4, &pictureAt);
+    corners = local(2 * sizeof *corners, &bytes);
+    shown = local(WIDTH * SHOWN * 4, &shownAt);
+    local(tvWidth * SHOWN * 4, &wideAt);
+    local(WIDTH * HEIGHT * 4, &depthAt);
+    ((rsxFragmentProgram *)shrink_fp)->fp_control |= 0x40; /* the result is in R0; cgcomp's assembler leaves this out */
+    rsxFragmentProgramGetUCode((rsxFragmentProgram *)shrink_fp, &code, &bytes);
+    memcpy(local((bytes + 255) & ~255, &shrinkAt), code, bytes);
+    write(1, s, sprintf(s, "screen: %dx%d\n", tvWidth, tvHeight));
+    sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, onSystem, NULL);
+}
+
+static void stretch(u32 from, int fromW, int fromPitch, u32 to, int toPitch, int x, int y, int w, int lines)
+{
+    gcmTransferScale a;
+    gcmTransferSurface b;
+
+    memset(&a, 0, sizeof a);
+    a.conversion = GCM_TRANSFER_CONVERSION_TRUNCATE;
+    a.format = GCM_TRANSFER_SCALE_FORMAT_X8R8G8B8;
+    a.operation = GCM_TRANSFER_OPERATION_SRCCOPY;
+    a.clipX = a.outX = x;
+    a.clipY = a.outY = y;
+    a.clipW = a.outW = w;
+    a.clipH = a.outH = SHOWN * lines;
+    a.ratioX = (fromW << 20) / w;
+    a.ratioY = (1 << 20) / lines;
+    a.inW = fromW;
+    a.inH = SHOWN;
+    a.pitch = fromPitch;
+    a.origin = GCM_TRANSFER_ORIGIN_CORNER;
+    a.interp = lines == 1 ? GCM_TRANSFER_INTERPOLATOR_LINEAR : GCM_TRANSFER_INTERPOLATOR_NEAREST;
+    a.offset = from;
+    memset(&b, 0, sizeof b);
+    b.format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8;
+    b.pitch = toPitch;
+    b.offset = to;
+    rsxSetTransferScaleMode(rsx, GCM_TRANSFER_LOCAL_TO_LOCAL, GCM_TRANSFER_SURFACE);
+    rsxSetTransferScaleSurface(rsx, &a, &b);
+}
+
+/* 4:3 in the middle of the TV: first wider, then each line 2 (480) or 3 times (720p) */
+static void show(void)
+{
+    int w = tvWidth == 1280 ? 960 : tvWidth, lines = tvHeight / 240;
+
+    gcmSetWaitFlip(rsx); /* until the buffer is off the TV */
+    stretch(shownAt, WIDTH, WIDTH * 4, wideAt, tvWidth * 4, 0, 0, w, 1);
+    rsxSetWaitForIdle(rsx);
+    stretch(wideAt, w, tvWidth * 4, tvAt[tvNext], tvWidth * 4, (tvWidth - w) / 2, (tvHeight - SHOWN * lines) / 2, w, lines);
+    gcmSetFlip(rsx, tvNext);
+    tvNext ^= 1;
+}
+
+static void target(u32 color, int height)
+{
+    gcmSurface s;
+    float scale[4] = {WIDTH / 2, height / -2.0f, 0.5f, 0}, middle[4] = {WIDTH / 2, height / 2.0f, 0.5f, 0};
+
+    memset(&s, 0, sizeof s);
+    s.type = GCM_SURFACE_TYPE_LINEAR;
+    s.colorFormat = GCM_SURFACE_A8R8G8B8;
+    s.colorTarget = GCM_SURFACE_TARGET_0;
+    s.colorLocation[0] = GCM_LOCATION_RSX;
+    s.colorOffset[0] = color;
+    s.colorPitch[0] = WIDTH * 4;
+    s.colorPitch[1] = s.colorPitch[2] = s.colorPitch[3] = 64;
+    s.depthFormat = GCM_SURFACE_ZETA_Z24S8;
+    s.depthLocation = GCM_LOCATION_RSX;
+    s.depthOffset = depthAt;
+    s.depthPitch = WIDTH * 4;
+    s.width = WIDTH;
+    s.height = height;
+    rsxSetSurface(rsx, &s);
+    rsxSetScissor(rsx, 0, 0, WIDTH, height);
+    rsxSetViewport(rsx, 0, 0, WIDTH, height, 0.0f, 1.0f, scale, middle);
+    rsxSetColorMask(rsx, GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B | GCM_COLOR_MASK_A);
+}
+
+/* gsb_Reduction: 512x448 to 512x224 with the stage's tint (128 changes nothing), 2 black pixels all around */
+void screenShrink(int red, int green, int blue)
+{
+    rsxVertexProgram *vp = (rsxVertexProgram *)quad_vp;
+    float numbers[4] = {255, 0.5f, 0.25f, 1 / 255.0f}, tint[4] = {red / 128.0f, green / 128.0f, blue / 128.0f, 1 / 512.0f};
+    gcmTexture t;
+    void *code;
+    u32 bytes;
+    static int turn;
+    int i, j;
+
+    if (!rsx) {
+        return;
+    }
+    rsxSetWaitForIdle(rsx);
+    target(shownAt, SHOWN);
+    rsxSetClearColor(rsx, 0);
+    rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
+    rsxSetScissor(rsx, 2, 2, WIDTH - 4, SHOWN - 4);
+    rsxSetDepthTestEnable(rsx, GCM_FALSE);
+    rsxSetDepthWriteEnable(rsx, GCM_FALSE);
+    rsxSetBlendEnable(rsx, GCM_FALSE);
+    rsxSetAlphaTestEnable(rsx, GCM_FALSE);
+    rsxSetCullFaceEnable(rsx, GCM_FALSE);
+
+    memset(&t, 0, sizeof t);
+    t.format = 0x80 | GCM_TEXTURE_FORMAT_A8R8G8B8 | GCM_TEXTURE_FORMAT_LIN; /* 0x80: PSL1GHT leaves it out */
+    t.mipmap = 1;
+    t.dimension = GCM_TEXTURE_DIMS_2D;
+    t.remap = 0xaae4; /* each colour from itself */
+    t.width = WIDTH;
+    t.height = HEIGHT;
+    t.depth = 1;
+    t.location = GCM_LOCATION_RSX;
+    t.pitch = WIDTH * 4;
+    t.offset = pictureAt;
+    rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
+    rsxLoadTexture(rsx, 0, &t);
+    rsxTextureControl(rsx, 0, GCM_TRUE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+    rsxTextureFilter(rsx, 0, 0, GCM_TEXTURE_NEAREST, GCM_TEXTURE_NEAREST, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+    rsxTextureWrapMode(rsx, 0, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
+
+    rsxVertexProgramGetUCode(vp, &code, &bytes);
+    rsxLoadVertexProgram(rsx, vp, code);
+    rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)shrink_fp, shrinkAt, GCM_LOCATION_RSX);
+
+    turn ^= 1; /* the RSX may still read the last one */
+    for (i = 0; i < 4; i++) {
+        int x = i == 1 || i == 2, y = i >= 2;
+        float at[4] = {2 * x - 1, 1 - 2 * y, 0, 1};
+
+        for (j = 0; j < 4; j++) { /* the pixel, its right neighbour, and both a line below */
+            float uv[4] = {x + (j & 1) / (float)WIDTH, y + ((j >> 1) - 0.5f) / HEIGHT, 0, 1};
+            memcpy(corners[turn][i][1 + j], uv, sizeof uv);
+        }
+        memcpy(corners[turn][i][0], at, sizeof at);
+        memcpy(corners[turn][i][5], numbers, sizeof numbers);
+        memcpy(corners[turn][i][6], tint, sizeof tint);
+    }
+    for (j = 0; j < 7; j++) {
+        rsxAddressToOffset(corners[turn][0][j], &bytes);
+        rsxBindVertexArrayAttrib(rsx, j ? GCM_VERTEX_ATTRIB_TEX0 + j - 1 : GCM_VERTEX_ATTRIB_POS, 0, bytes, sizeof corners[0][0], 4,
+                                 GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+    }
+    rsxInvalidateVertexCache(rsx);
+    rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, 0, 4);
+    rsxSetWaitForIdle(rsx);
+    rsxFlushBuffer(rsx);
+}
+
+static void begin(void)
+{
+    target(pictureAt, HEIGHT);
+    rsxSetDepthWriteEnable(rsx, GCM_TRUE);
+    rsxSetClearColor(rsx, screenClear);
+    rsxSetClearDepthStencil(rsx, 0);
+    rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A | GCM_CLEAR_Z | GCM_CLEAR_S);
+}
+
+/* the game's swap, once a frame */
+int sceGsSwapDBuff(void *db, int id)
+{
+    sysUtilCheckCallback();
+    if (rsx) {
+        show();
+    } else {
+        start();
+    }
+    begin();
+    rsxFlushBuffer(rsx);
+    return 0;
+}
+
+/* for tests: the picture as drawn (512x448) or shown (512x224) as it is now, xRGB */
+void *screenPicture(int asShown, unsigned int *bytes)
+{
+    *bytes = WIDTH * (asShown ? SHOWN : HEIGHT) * 4;
+    if (rsx) {
+        rsxFinish(rsx, 1);
+    }
+    return asShown ? shown : picture;
+}

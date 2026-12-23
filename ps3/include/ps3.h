@@ -10,5 +10,8 @@ void LoadExecPS2();
 /* a structure or union whose parts overlap by the PS2's byte order: the compiler swaps at every access */
 #define LITTLE __attribute__((scalar_storage_order("little-endian")))
 
+/* src/screen.c */
+void screenShrink(int red, int green, int blue);
+
 /* the PS2 has 16 KB of fast memory at a fixed address; the PPU's cache does that job */
 extern char scratchpad[16384];

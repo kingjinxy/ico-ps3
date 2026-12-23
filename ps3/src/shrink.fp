@@ -1,0 +1,33 @@
+!!ARBfp1.0
+TEMP R0, R1, R2, R3, R4, R5;
+MOV R4, fragment.texcoord[4];
+MOV R5, fragment.texcoord[5];
+TEX R0, fragment.texcoord[0], texture[0], 2D;
+TEX R1, fragment.texcoord[1], texture[0], 2D;
+TEX R2, fragment.texcoord[2], texture[0], 2D;
+TEX R3, fragment.texcoord[3], texture[0], 2D;
+MAD R0, R0, R4.x, R4.y;
+MAD R1, R1, R4.x, R4.y;
+MAD R2, R2, R4.x, R4.y;
+MAD R3, R3, R4.x, R4.y;
+FLR R0, R0;
+FLR R1, R1;
+FLR R2, R2;
+FLR R3, R3;
+ADD R1, R1, -R0;
+ADD R3, R3, -R2;
+MAD R0, R1, R4.z, R0;
+MAD R2, R3, R4.z, R2;
+ADD R0, R0, R5.w;
+ADD R2, R2, R5.w;
+FLR R0, R0;
+FLR R2, R2;
+ADD R0, R0, R2;
+MAD R0, R0, R4.y, R5.w;
+FLR R0, R0;
+MAD R0.xyz, R0, R5, R5.w;
+FLR R0, R0;
+MIN R0, R0, R4.x;
+MUL R0, R0, R4.w;
+MOV result.color, R0;
+END

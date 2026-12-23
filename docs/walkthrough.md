@@ -439,3 +439,35 @@ Known differences left:
 
 Left:
 - Log the camera at the start of the walk. Other rooms, a fight, a cutscene.
+
+## DATE: 2026-12-23 14:44:49 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: graphics, stage 1: a screen, and pictures of the same frame from both games
+
+- `PLAN.md`, step 5: six stages for the graphics. Shaders in assembly.
+- `ps3/src/screen.c`: the RSX draws into a 512x448 picture; at the game's buffer swap it is scaled to 4:3 on the TV (720p, else 480, else 576). So far
+  it only clears. Built with the PS3 library's own headers and 8-byte pointers, apart from the game's.
+- `record.py --shot N` saves the PS2 game's picture, taken from the video memory in a PCSX2 save state. `SHOT=N` with `ps3/tests/console.sh` does the same
+  on the PS3. `picture.py` turns both into PNG and compares them.
+- Checked in RPCS3: with the frame's number as the background colour, the picture saved at frame 200 is that of frame 199, drawn just before; the
+  PCSX2 save is made at the same point. The picture also shows on the TV output. Same walk as before: seed and motions still equal to the PS2's.
+- RPCS3 has to draw for this, on a virtual display (`--headless` draws nothing). It ran into the 2 GB cap three times: here it draws on the CPU and compiles a
+  large general shader first. With "Legacy Recompiler (single-threaded)" as shader mode it needs 1.1 GB.
+
+Left:
+- Run it on the console. Then stage 2: textures, text and 2D.
+
+## DATE: 2026-12-23 14:59:23 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: stage 1 on the console, and the PS2's last step to the TV, exact to the pixel
+
+- The first console run stopped in `rsxInit`: the console does not let the RSX use memory of the program's data. It now comes from the system
+  (`sysMemoryAllocate`). RPCS3 had accepted the other.
+- The PS2 draws 512x448 and then shrinks to 512x224 (`gsb_Reduction`): 3/4 of a pixel and 1/4 of its right neighbour, the mean of two lines, times the stage's tint,
+  each step rounded down, and 2 black pixels on each side. Found by comparing PCSX2 pictures of two frames in a row: 100% of the pixels.
+- The port does the same in a pixel program (`ps3/src/shrink.fp`, called from `gsb_Reduction` behind `TARGET_PS3`). This is the default look (user's decision);
+  each line is shown twice at 480, three times at 720p.
+- **Checked on the console:** the PS2's drawn picture put in place of ours gives the PS2's shown picture, 0 of 114,688 pixels different (stage 4, neutral
+  tint; another tint has not been tried). Output 720p. Seed and motions of the scripted walk still equal the PS2's. PAL check passes.
+- The put-in picture does not work in RPCS3, which keeps its own copy of what the RSX drew. A colour drawn by the RSX comes through there.
+
+Left:
+- Stage 2: textures, text and 2D. The option to show all 448 lines. A stage with a tint.

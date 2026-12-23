@@ -485,5 +485,16 @@ they parted.
 
 ### Applies to SH2
 
-- Anything that builds tables or angles with the PS2's math library needs the PS2's subtraction, or 90 degree turns shrink objects a little each time.
+- Anything that builds tables or angles with the PS2's math library needs the PS2's subtraction to match exactly. Rounding to nearest, as SH2 does, gets
+  90 degrees right but still 7,638 of ICO's 16,385 entries wrong, by at most two steps (PC).
 - When two runs part, dump the whole record on both sides one frame before, and look for values that differ by a factor of 2 or 4: those are flag bits.
+
+## Graphics: the first picture (2026-12-23)
+
+- **Memory for the RSX must come from the system.** `rsxInit` fails on the console with memory from the program's data; RPCS3 does not check.
+- **PSL1GHT's shader assembler drops `SUB`** without a word. Write `ADD R1, R1, -R0`. Look at the instructions it made (RPCS3 can log shaders).
+- **PS2 filtering can be matched exactly** in a pixel program: read single pixels and do the PS2's whole-number steps with `FLR`, adding a little (1/512) before each
+  so that float errors do not cross a whole number. Checked on the console: 0 pixels different.
+- **Work out such formulas from pictures.** The drawn and the shown picture of one frame, from PCSX2 save states in software mode, settle rounding questions in minutes.
+- **RPCS3 needs less memory** here with the shader mode "Legacy Recompiler (single-threaded)": 1.1 GB instead of over 2.
+- **RPCS3 does not see what the CPU writes into a picture the RSX drew.** Test such things on the console.

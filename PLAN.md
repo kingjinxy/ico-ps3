@@ -71,6 +71,17 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
    source, not through Silent Hill 2's VIF/VU1/GS-to-RSX code. That leaves no PS2 graphics emulation to pay for each frame.
    Nothing shows until enough of it is written, so check the picture against PCSX2. Do one VU1 program both on the SPU and as
    an RSX vertex program, and compare the two.
+   Stages (2026-12-23), at the PS2's picture size first so that pictures can be compared, 720p after stage 5:
+   1. Screen output, clearing, and saving the picture of the same game frame on the PS3 and in PCSX2. Done 2026-12-23, on the console. The PS2's original
+      look (224 lines) is the default, so that pictures can be compared to the pixel; all 448 lines may become an option.
+   2. Textures, text and 2D. *Done when* the title screen looks right.
+   3. Rooms and fixed objects with light and fog. *Done when* the first room can be recognized.
+   4. Ico and other animated characters.
+   5. Shadows, reflections, blur, fades and the rest. *Done when* the first room matches PCSX2, with the known differences listed.
+   6. Measure, then one VU1 program on both the SPU and the RSX.
+
+   The game's 13 draw lists stay, filled with PS3 draw commands. Every drawn object gets a number that stays the same (`docs/60fps.md`). Shaders in
+   assembly; look at Cg again at stage 5. Step 3's comparison goes on in more rooms meanwhile.
    *Done when:* the first room looks right on the PS3, and question 3 has an answer for at least one VU1 program.
 6. **Sound, movies, saves.** Only for a full port.
 
