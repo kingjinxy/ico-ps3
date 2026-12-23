@@ -237,3 +237,29 @@ code. C needs about 2 to 7 PPU cycles per PS2 instruction for ordinary code and 
 - Replace matrix and vector helpers first: `_MulMatrix` alone goes from 10,421 to 340 cycles, 31 times faster, with the same result to
   within float rounding.
 - Further general tuning of the recompiler cannot close a 9-times gap.
+
+## Matrix.c in C (2026-12-23)
+
+`ps3/src/Matrix.c` replaces ICO's `Matrix.c`, whose functions are nearly all VU0 assembly. A file in `ps3/src/` takes the place of the
+game file with the same name, so the PS2 source stays as it is.
+
+- **Checked against the recompiled PAL code:** 52 functions, 20,000 random inputs each, rounding toward zero. Results are bit for bit
+  the same, apart from the sign of some zeros and `_RotTransPersCurrentMatrix` with w = 0 (30 cases): there the PS2 result is above the
+  largest IEEE float. The PS3 build in RPCS3 agrees with a PC build that rounds to nearest, since RPCS3 ignores the rounding mode.
+  Not run on the console.
+- **State that outlives a call:** the current matrix (vf4 to vf7), its stack in VU0 memory, and the random number.
+
+### Applies to SH2
+
+- **Compare a native replacement with the recompiled function on random inputs.** It found mistakes on both sides within a minute.
+  Let the output overlap the inputs, and include zero-length vectors.
+- **Two more recompiler bugs, not fixed.** `vsqi` and `vsqd` swap the value and address registers. `vrinit`, `vrxor` and `vrnext`
+  use an invented random number formula, and `vrnext` never writes its result. SH2's generated code uses none of them; ICO's matrix
+  stack, `_PushVu0Registers` and random numbers do.
+
+### Specific to ICO
+
+- **To check in step 3:** Sony's `sceVu0` functions and `_InversMatrix` overwrite the current matrix on the PS2, the C versions do not.
+  A search of the recompiled code found one place where it could show: `bga_CalcObject`, a type 13 (particle) node with
+  children. Whether the stage data has such nodes is unknown.
+- `_RemakeNormal` scales by a register it never sets (`$f3` or `$f4`; the compiler put the constant in `$f0`). Nothing calls it.

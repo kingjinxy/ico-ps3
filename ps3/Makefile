@@ -8,8 +8,10 @@ ROOT := ..
 OUT := build
 
 # debug_exception.c is the PS2 crash screen (MIPS registers); its functions get stubs.
-SRCS := $(filter-out ico2/common/src/debug_exception.c,\
+# A file in ps3/src/ replaces the game file of the same name.
+SRCS := $(filter-out ico2/common/src/debug_exception.c $(patsubst src/%,\%/%,$(wildcard src/*.c)),\
 	$(patsubst $(ROOT)/%,%,$(shell find $(ROOT)/ico2 -name '*.c' | sort)))
+SRCS += $(patsubst %,ps3/%,$(wildcard src/*.c))
 OBJS := $(SRCS:%.c=$(OUT)/%.o)
 
 # Match the EE compiler's assumptions: signed char, no fused multiply-add,

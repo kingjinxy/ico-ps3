@@ -177,3 +177,16 @@ Left:
 - From the source: frame step 2 in the 60 Hz mode is the original 30 FPS. 694 lines in 71 files scale with the frame step; some PAL code
   assumes step 2. Nothing was run.
 - Rebuilt the PS3 objects: 188 of 224 files compile, unchanged.
+
+## DATE: 2026-12-23 08:43:24 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: Matrix.c in C
+
+- `ps3/src/Matrix.c` written; `ps3/Makefile` lets files in `ps3/src/` replace game files. 189 of 224 files compile (188 before).
+  Nothing under `ico2/` or `sce/` changed.
+- Four functions left out because nothing in the PAL executable calls them.
+- Test in `ps3/build/recomp/tune/mtx/` (not in git): `run.sh` compares with the recompiled code, `sum.sh` the PS3 build in RPCS3 with the PC.
+  Results in `docs/lessons.md`.
+- Found two more recompiler bugs (`vsqi`/`vsqd` and the random number instructions). Not fixed.
+
+Left:
+- 35 files. Sony's math library (`sce/libvu0`) in C. Run `mtx.self` on the console with the next PS3 test; it should print `pc_ps3.txt`.
