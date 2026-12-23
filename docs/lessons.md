@@ -437,7 +437,7 @@ Three parts, each for what the others cannot do:
 ### Left for the next step
 
 - On the console: everything since the threads, and what the swapping costs.
-- The real clock, at 59.94 Hz. File types and code that the first room does not reach.
+- File types and code that the first room does not reach.
 
 ## The first run on the console (2026-12-23)
 
@@ -457,3 +457,12 @@ The same script as in RPCS3 runs on the PS3 to its end: no crash, the boy walks 
 - **Not explained:** the boy's place differs a little from RPCS3's (1.7 units after the first walk, at most about 10 later), first seen on the title screen.
   Two RPCS3 runs agree with each other. To find out in step 3, as it decides which of the two can be compared with the PS2.
 - **60 Hz only:** the question at boot is gone. `tools/ps3_data.py` makes a `DATA.DF` without the trailer's two PAL copies (867 to 607 MB).
+
+## The clock (2026-12-23)
+
+- **Screens by the PPU's time base**, checked at the game's system calls: 59.94 Hz on the console, and late frames count as on the PS2.
+- **Several overdue screens:** the threads that a screen wakes must finish before the next one is counted, or wake-ups get lost.
+- **Keep a mode without the clock.** Two runs on the console are then the same, which made the next point possible.
+- **RPCS3 ignores the rounding mode of the PPU's normal floating point.** That alone moved the boy by up to 10 units: with rounding to nearest
+  the console gives exactly RPCS3's positions. Compare positions with the PS2 on the console, not in RPCS3.
+- **Check that a test changes what it should.** The first rounding test did nothing, because compiled code sets the mode again after each division.

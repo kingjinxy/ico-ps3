@@ -27,10 +27,10 @@ is a separate matter, see "Screen output" in `PS3-PORT.md`.
 
 1. **First: 30 FPS, 33.3 ms a frame.** This is the game's own 60 Hz mode (`systemStatus[0]` = 0, frame step `systemStatus[1]` = 2),
    so its behavior can be checked against the PS2.
-2. **Later, if there is time to spare: 60 FPS, 16.7 ms a frame.** Frame step 1. The game's debug menu offers it, and 694 lines in
-   71 files already scale with the frame step. The retail game never uses it, and some PAL code assumes step 2 (for example
-   `StageAnimation.c`, line 1626), so each such place has to be found and fixed. It changes behavior by design: keep it a
-   separate option, and keep 30 FPS as the reference.
+2. **Later, if the PS3 can handle it: 60 FPS, 16.7 ms a frame.** Frame step 1, the game really running at 60 (the user's preference,
+   2026-12-23). The game's debug menu offers it, and 348 places in 66 files of the PAL code scale with it. The retail game never uses it, and some PAL
+   code assumes step 2 (for example `StageAnimation.c`, line 1626), so each such place has to be found and fixed. It changes behavior by design: keep it a
+   separate option, and keep 30 FPS as the reference. If it does not fit: draw a picture in between. See `docs/60fps.md`.
 
 ## What has to change
 
@@ -59,7 +59,7 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
    *Done when:* everything compiles and links, with a list of every stub.
 2. **Run the game logic without graphics or sound.** Add threads (done), vblank timing, disc reads (done) from the user's own image and
    scripted pad input (done). Run in the 60 Hz mode at 30 FPS. Convert data as each file type is reached (done up to the first room). Works on the
-   PS3 since 2026-12-23. Left: the real clock at 59.94 Hz.
+   PS3 since 2026-12-23. The clock runs at 59.94 Hz on the PS3.
    *Done when:* a new game starts, reaches the first playable room and follows scripted input on the PS3.
 3. **Check it.** Play the same input in PCSX2 (accurate settings, PAL disc in its 60 Hz mode) and compare game state at chosen frames: position,
    animation, random seed, flags.

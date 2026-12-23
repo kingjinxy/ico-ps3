@@ -15,9 +15,15 @@
 #include <sys/thread.h>
 
 #define LOG "/dev_hdd0/tmp/ico_log.txt"
-enum { LIMIT = 60, EVERY = 120 };
+#ifndef TIMED
+#define TIMED 0
+#endif
+#ifndef STEP
+#define STEP 2 /* screens a frame: 1 is 60 FPS */
+#endif
+enum { LIMIT = TIMED ? 100 : 60, EVERY = 240 / STEP };
 
-extern int kernelTicks, stage_no, current_layout_id;
+extern int kernelTimed, kernelTicks, stage_no, current_layout_id, systemStatus[];
 extern unsigned int boyGObj; /* the game's pointers have 4 bytes */
 extern void GetRootPosition(float *pos, void *obj);
 
@@ -70,6 +76,8 @@ int __wrap_main(void)
     sysLv2FsOpen(LOG, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &fd, 0666, 0, 0);
     put("started\n", 8);
     sysThreadCreate(&id, watch, 0, 100, 0x4000, 0, "limit");
+    kernelTimed = TIMED;
+    systemStatus[1] = STEP;
     start = last = frame = now();
     return __real_main();
 }
@@ -120,6 +128,15 @@ int __wrap_scePadRead(int port, int slot, void *data)
         if (scriptOver()) {
             end("DONE\n");
         }
+    }
+    if (STEP == 1 && port == 0) { /* the script counts in frames of two screens */
+        static int n, len;
+        static char same[32];
+        if (n++ % 2 == 0) {
+            len = __real_scePadRead(port, slot, same);
+        }
+        memcpy(data, same, 32);
+        return len;
     }
     return __real_scePadRead(port, slot, data);
 }

@@ -47,8 +47,8 @@ The math calls are the exception, spread over about 100 files.
 1. **The game's threads share one PS3 thread** (decided 2026-12-23). `ps3/src/kernel.c` switches between them by the PS2's
    rules. The same input gives the same run, and stacks stay at low addresses, where pointers kept in an `int` survive.
    Known difference: the screen interrupt never lands in the middle of a calculation, so a loop that waits without a system
-   call needs an edit. For now a screen passes only when all threads wait; the real clock will be checked at system calls, so
-   late frames count. If the comparison with the PS2 needs more, the compiler can add a check to every function. The PPU's second
+   call needs an edit. A screen starts every 1/59.94 s by the PPU's time base. That is checked at system calls and before a frame
+   counts as finished, so late frames count. Clearing `kernelTimed` turns the clock off for tests: every run is then the same. If the comparison with the PS2 needs more, the compiler can add a check to every function. The PPU's second
    hardware thread is free for sound, disc and drawing; the user wants to look into using it later.
 2. **Replace at the game's own functions, not at the hardware.** Threads, disc, pad and sound each have a small set of
    functions to replace. Drawing has two good places: `reg_DispObj` and the packet builders for 3D, `gif_*` for 2D and

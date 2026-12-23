@@ -348,3 +348,39 @@ Left:
 
 Left:
 - The small difference in the boy's place between RPCS3 and the console. The real clock. The opening unskipped.
+
+## DATE: 2026-12-23 12:46:05 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: the clock at 59.94 Hz
+
+- `kernel.c`: screens start by the PPU's time base. Checked at the kernel calls and, in `main.c`, before a frame counts as finished; when all
+  threads wait, the program sleeps until the next screen. PAL build matches.
+- Found by a test: with several screens overdue, the threads that a screen wakes took the next one themselves and lost wake-ups. They
+  (priority 0x10 and above) no longer look at the clock.
+- `kernelTimed = 0` turns the clock off; `ps3/tests/console.sh` does so unless `TIMED=1`. Without the clock the run in RPCS3 is the same as before.
+- RPCS3 with the clock: 59.94 Hz from the start to the first room, two screens a frame.
+
+Left:
+- Whether rounding (RPCS3 cannot round toward zero) explains the small difference in the boy's place.
+
+## DATE: 2026-12-23 13:29:21 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: the clock on the console, and 60 FPS
+
+- Console with the clock: 59.94 Hz; in the first room every frame takes two screens. Frames that load take longer and count as late.
+- Console without the clock: two runs give the same positions throughout.
+- The rounding test was wrong: `nearest.awk` sets the mode back to "toward zero" after each division, so changing it at the start did nothing. A
+  build with all 879 places patched is ready; in RPCS3 it runs as before.
+- `docs/60fps.md`: whether 60 FPS is possible. `STEP=1` in `ps3/tests/console.sh` builds the game at frame step 1; it reaches the first room in RPCS3.
+
+Left:
+- The rounding test and the frame step 1 build on the console.
+
+## DATE: 2026-12-23 13:38:26 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: rounding explains the boy's place; 60 FPS measured on the console
+
+- The console, set to round to nearest everywhere, gives exactly RPCS3's positions (49 of 49 lines). So rounding is the whole difference, and
+  the console's own result, rounded toward zero as on the PS2, is the one to trust.
+- Frame step 1 on the console: first room 5.4 ms a frame on average, 7.3 ms at most; at frame step 2 it is 5.5 and 7.1.
+- Direction by the user: real 60 FPS if the PS3 can handle it, otherwise a picture in between (`docs/60fps.md`).
+
+Left:
+- The opening unskipped. Step 3, the comparison with the PS2 game in PCSX2.

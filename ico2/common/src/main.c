@@ -408,6 +408,9 @@ void Main(void)
         gsb_TakeSnap();
 #endif
 #endif
+#ifdef TARGET_PS3
+        kernelPoll(); /* a screen that started before the frame was done */
+#endif
         frameReady = 1;
         if (systemFault != 0) {
             break;

@@ -2,8 +2,8 @@
  * The PS2 kernel's threads, semaphores and interrupts on one PS3 thread, by its rules: the ready thread with the highest
  * priority (lowest number) runs, in turn among equals, and a call that makes a higher one ready switches to it at once.
  *
- * Different from the PS2: the screen interrupt arrives when the game calls one of these functions or has nothing left to do,
- * not in the middle of a calculation. Between two of them the game sees no time pass, so the same input gives the same run.
+ * A screen starts every 1/59.94 s. Different from the PS2: its interrupt arrives when the game calls one of these functions
+ * or has nothing left to do, not in the middle of a calculation; if several are due by then, they come one after another.
  */
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +12,7 @@
 
 extern void *memalign(unsigned long align, unsigned long size); /* the PS3 library's; its headers clash with the PS2's */
 extern void free(void *p);
+extern int usleep(unsigned int us);
 
 extern void debug_assertMessage(const char *file, int line, const char *mes);
 #define CHECK(x) ((x) ? (void)0 : debug_assertMessage(__FILE__, __LINE__, #x))
@@ -126,6 +127,34 @@ static void ready(Thread *t)
     t->waitId = 0;
 }
 
+/* ---- the clock ---- */
+
+int kernelTimed = 1;
+static long screenAt; /* when the next screen starts */
+enum { SCREEN = 1331330 }; /* 1001/60000 s of the time base's 79.8 MHz */
+enum { WOKEN = 0x10 }; /* priorities up to this: the game's signal, scheduler and sound threads, which a screen wakes */
+
+static long now(void)
+{
+    long t = 0;
+#ifdef __powerpc64__
+    do {
+        __asm__ __volatile__("mftb %0" : "=r"(t));
+    } while ((int)t == 0); /* the upper half can be old just as the lower one starts again */
+#endif
+    return t;
+}
+
+/* until the next screen starts */
+static void waitScreen(void)
+{
+    long left;
+    while (kernelTimed && (left = screenAt - now()) > 0) {
+        usleep(left * 10 / 798 + 1);
+    }
+    kernelTick();
+}
+
 /* gives the processor to the thread that should have it */
 static void reschedule(void)
 {
@@ -134,7 +163,7 @@ static void reschedule(void)
         return;
     }
     while (!(next = best())) {
-        kernelTick(); /* everybody waits: go on to the next screen */
+        waitScreen(); /* everybody waits */
     }
     if (next == old) {
         threads[old].status = RUN;
@@ -159,6 +188,7 @@ void kernelTick(void)
 {
     CHECK(!inInterrupt);
     kernelTicks++;
+    screenAt += SCREEN;
     if (intc[2].on && intc[2].handler) {
         inInterrupt = 1;
         intc[2].handler(2);
@@ -169,8 +199,18 @@ void kernelTick(void)
 /* for loops that wait without calling the kernel, and for waiting until the next screen */
 void kernelIdle(void)
 {
-    kernelTick();
+    waitScreen();
     reschedule();
+}
+
+/* The screens that started since the last call; every call that a PS2 interrupt could come before makes this one. Not for the
+ * threads a screen wakes: on the PS2 they are done long before the next one, so here they finish before it is counted. */
+void kernelPoll(void)
+{
+    while (kernelTimed && threads[current].priority > WOKEN && !inInterrupt && !interruptsOff && now() >= screenAt) {
+        kernelTick();
+        reschedule();
+    }
 }
 
 /* waits for the next screen; the field it returns alternates */
@@ -207,7 +247,7 @@ int DisableIntc(int cause)
     return was;
 }
 
-/* nothing interrupts between two calls, so these only keep the state they return */
+/* nothing interrupts between two calls; these hold back kernelPoll */
 int DIntr(void)
 {
     int was = !interruptsOff;
@@ -219,6 +259,7 @@ int EIntr(void)
 {
     int was = !interruptsOff;
     interruptsOff = 0;
+    kernelPoll();
     return was;
 }
 
@@ -243,6 +284,7 @@ int StartThread(int id, void *arg)
 {
     Thread *t = get(id);
     long size;
+    kernelPoll();
     if (!t || t->status != DORMANT) {
         return -1;
     }
@@ -301,6 +343,7 @@ int DeleteThread(int id)
 
 int GetThreadId(void)
 {
+    kernelPoll();
     return current;
 }
 
@@ -308,6 +351,7 @@ int ChangeThreadPriority(int id, int priority)
 {
     Thread *t = get(id ? id : current);
     int old;
+    kernelPoll();
     if (!t || t->status == DORMANT || priority < 0 || priority > 127) {
         return -1;
     }
@@ -321,6 +365,7 @@ int ChangeThreadPriority(int id, int priority)
 int RotateThreadReadyQueue(int priority)
 {
     int i, first = 0;
+    kernelPoll();
     for (i = 1; i < THREADS; i++) {
         Thread *t = &threads[i];
         if (t->used && t->priority == priority && (t->status == RUN || t->status == READY) &&
@@ -341,6 +386,7 @@ int RotateThreadReadyQueue(int priority)
 int ReferThreadStatus(int id, struct ThreadParam *info)
 {
     Thread *t = get(id ? id : current);
+    kernelPoll();
     if (!t) {
         return -1;
     }
@@ -378,6 +424,7 @@ static void wake(Thread *t)
 
 int SleepThread(void)
 {
+    kernelPoll();
     if (threads[current].wakeups > 0) {
         threads[current].wakeups--;
     } else {
@@ -389,6 +436,7 @@ int SleepThread(void)
 int WakeupThread(int id)
 {
     Thread *t = get(id);
+    kernelPoll();
     if (!t || t->status == DORMANT || t->status == RUN) {
         return -1;
     }
@@ -412,6 +460,7 @@ int CancelWakeupThread(int id)
 {
     Thread *t = get(id ? id : current);
     int n;
+    kernelPoll();
     if (!t || t->status == DORMANT) {
         return -1;
     }
@@ -423,6 +472,7 @@ int CancelWakeupThread(int id)
 int SuspendThread(int id)
 {
     Thread *t = get(id);
+    kernelPoll();
     if (!t || t->status == DORMANT || (t->status & SUSPEND)) {
         return -1;
     }
@@ -434,6 +484,7 @@ int SuspendThread(int id)
 int ResumeThread(int id)
 {
     Thread *t = get(id);
+    kernelPoll();
     if (!t || !(t->status & SUSPEND)) {
         return -1;
     }
@@ -500,6 +551,7 @@ int SignalSema(int id)
 {
     Sema *s = getSema(id);
     int i, n;
+    kernelPoll();
     if (!s) {
         return -1;
     }
@@ -515,6 +567,7 @@ int SignalSema(int id)
 int WaitSema(int id)
 {
     Sema *s = getSema(id);
+    kernelPoll();
     if (!s) {
         return -1;
     }
@@ -535,6 +588,7 @@ int ReferSemaStatus(int id, struct SemaParam *info)
 {
     Sema *s = getSema(id);
     int n;
+    kernelPoll();
     if (!s) {
         return -1;
     }
@@ -574,6 +628,7 @@ int main(void)
     inInterrupt = 0;
     current = best();
     threads[current].status = RUN;
+    screenAt = now() + SCREEN;
     kernelSwitch(&sp, threads[current].sp);
     return 1;
 }

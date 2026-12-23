@@ -4,6 +4,8 @@
 
 extern int kernelTicks;  /* screens so far */
 void kernelTick(void);   /* the next screen starts */
-void kernelIdle(void);   /* the same, then lets the threads it woke run */
+void kernelIdle(void);   /* waits for the next screen, then lets the threads it woke run */
+void kernelPoll(void);   /* the same for the screens that are already due, without waiting */
+extern int kernelTimed;  /* tests clear it: a screen then takes as long as the work in it, and every run is the same */
 
 #endif /* PS3_KERNEL_H */
