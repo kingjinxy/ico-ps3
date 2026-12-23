@@ -13,7 +13,8 @@ is a fork of the matching decompilation `nathanialf/ico`.
   difference. If it can't, stop and tell the user the consequences.
 - **Hardware accuracy**: target real PS3 hardware; never rely on RPCS3 leniency. PS2 behavior follows the real hardware,
   not whatever a stub does.
-- **Timing**: keep the PS2 game's frame timing. The PAL rate has not been measured yet.
+- **Timing**: target the PAL disc's 60 Hz mode: 30 FPS (33.3 ms) first, as the PS2 game runs it; 60 FPS (16.7 ms) later, as
+  an option, if there is time to spare. See `PLAN.md`.
 - **PAL only**: don't spend effort on the other versions. Label any address, symbol or finding that comes from SH2.
 - **PS2 build stays matching**: after any change under `ico2/` or `sce/`, the PAL byte-match check must pass. Keep PS3
   changes behind `TARGET_PS3` where practical.

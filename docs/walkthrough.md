@@ -167,3 +167,13 @@ Left:
 
 Left:
 - The PS3 test program (ICOBENCH) still has the old code; not rerun on the console.
+
+## DATE: 2026-12-23 08:32:17 | SESSION: 282971db-cfc9-45f4-bd10-467a6f34c794
+### Walkthrough: frame rate targets and graphics start revised (user's decision)
+
+- Target is the 60 Hz mode: 30 FPS (33.3 ms), then 60 FPS (16.7 ms) if there is time to spare. Was 40 ms, from the 50 Hz profile.
+- Starting graphics from Silent Hill 2's code is no longer the plan. Decided: native RSX drawing from the game's own
+  drawing functions, checked against PCSX2.
+- From the source: frame step 2 in the 60 Hz mode is the original 30 FPS. 694 lines in 71 files scale with the frame step; some PAL code
+  assumes step 2. Nothing was run.
+- Rebuilt the PS3 objects: 188 of 224 files compile, unchanged.

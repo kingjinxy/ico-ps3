@@ -31,10 +31,10 @@ The math calls are the exception, spread over about 100 files.
 | VU0 math | One plain C version of the library and inline code | AltiVec (rounds to nearest, so results differ slightly) |
 | VU0 batch work (shadows, cloth, background animation) | Same C on the PPU | SPU jobs |
 | Scratchpad | An ordinary static buffer | SPU local store for work moved there |
-| VU1 programs | ICO's own programs, run by the VU1 emulator or translator from the Silent Hill 2 port | Native: mostly RSX vertex programs |
-| DMA and VIF1 | Walk the game's chains in software | Removed, once drawing is taken over higher up |
-| GIF and GS | Existing GS-to-RSX code from the Silent Hill 2 port | RSX calls from the game's own drawing functions |
-| GS memory | Whatever that code does | Textures converted at load; effects use RSX render targets |
+| VU1 programs | Native: mostly RSX vertex programs | SPU where it measures faster |
+| DMA and VIF1 | Not needed: drawing is taken over higher up | |
+| GIF and GS | RSX calls from the game's own drawing functions | |
+| GS memory | Textures converted at load; effects use RSX render targets | |
 | IPU movies | Skipped | SPU decoder, or convert the movies beforehand |
 | IOP pad and memory card | PS3 pad (with pressure and rumble) and save functions | |
 | IOP and SPU2 sound | Silent | Software mixer on an SPU behind the same function names |
@@ -49,8 +49,8 @@ The math calls are the exception, spread over about 100 files.
 2. **Replace at the game's own functions, not at the hardware.** Threads, disc, pad and sound each have a small set of
    functions to replace. Drawing has two good places: `reg_DispObj` and the packet builders for 3D, `gif_*` for 2D and
    effects.
-3. **Drawing goes in two passes.** First the hardware-level path (chains, VU1, GS) to get a correct picture to compare
-   with. Then replace it piece by piece, keeping the old path to check each piece.
+3. **Drawing is native from the start** (decided 2026-12-23): RSX drawing at the functions in decision 2, checked against
+   PCSX2. The Silent Hill 2 port's hardware-level code (chains, VU1, GS) is not used. See PLAN.md, step 5.
 4. **Convert byte order after decompression**, once per file type. Data built into the program needs no conversion.
 
 ## VU0 and VU1 notes
@@ -58,8 +58,6 @@ The math calls are the exception, spread over about 100 files.
 - `Matrix.c` keeps a "current matrix" in VU0 registers `vf4`-`vf7` across function calls, with a matrix stack in VU0
   memory. The C version needs that state as variables.
 - `Matrix.c` uses VU0's random number generator. The C version must give the same sequence, or the PCSX2 comparison fails.
-- The emulated VU1 path is a reference, not the goal: it gives a correct picture before any graphics code is written, and
-  each native program can be checked against it on the same input. Expect it to be slow.
 
 ## Order of work
 
@@ -68,13 +66,13 @@ The math calls are the exception, spread over about 100 files.
 | 1. Compile | VU0 math in C, stubs for everything Sony |
 | 2. Run without picture or sound | Threads, vblank, disc, pad, byte order |
 | 3. Check against PCSX2 | FPU rounding, thread order |
-| 5. Graphics | Chains, VU1, GS; then native `mesh`, `cluster`, effects |
+| 5. Graphics | Native `mesh`, `cluster`, effects |
 | 6. Sound, movies, saves | SPU2 replacement, IPU replacement, save data |
 
 ## Still to find out
 
-- The frame rate on PAL and how game speed depends on it.
+- Which code assumes frame step 2 and would run at the wrong speed at 60 FPS.
 - Whether RSX clipping makes the clipping in `normal_c` and `normal_l` unnecessary.
 - Whether the weighted-vertex data of `cluster` fits an RSX vertex program.
-- How much of the Silent Hill 2 graphics code works unchanged: ICO may use GS features that SH2 does not.
+- Which GS effects have no direct RSX equivalent.
 - Whether the game's memory pools need to grow for 8-byte pointers.

@@ -227,7 +227,9 @@ Real PS3, two runs of 145 s, within a few percent of each other for most functio
 **Main loop estimate, one PPU thread:** the PS2 was busy for 2.9 million cycles a frame on average, 3.7 at most. 13% of that is VU0
 code. C needs about 2 to 7 PPU cycles per PS2 instruction for ordinary code and about 11 for VU0 code.
 - **From C: 3 to 9 ms.**
-- **Recompiled: about 30 to 80 ms on average, runtime not included.** The PAL frame is 40 ms.
+- **Recompiled: about 30 to 80 ms on average, runtime not included.** The profile ran at 50 Hz (40 ms a frame). The port's
+  targets are 33.3 ms (60 Hz mode, 30 FPS), then 16.7 ms (60 FPS). Recompiled code would miss 16.7 ms outright and mostly miss 33.3 ms;
+  C fits both, with graphics and sound still to add.
 - Assumes one PS2 instruction per emulated cycle, warm caches, and that ten functions stand for the whole.
 
 ### Applies to SH2

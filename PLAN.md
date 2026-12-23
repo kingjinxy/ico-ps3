@@ -19,6 +19,17 @@ decompilation. It is not a promise of a finished ICO port.
 - The game is about 298,000 lines of C in 225 files, large data and script tables included. No function is left as an
   assembly stub.
 
+## Frame rate
+
+The PAL game has a 60 Hz mode, chosen at boot or from the save data. That mode is the target; 50 Hz is not.
+
+1. **First: 30 FPS, 33.3 ms a frame.** This is the game's own 60 Hz mode (`systemStatus[0]` = 0, frame step `systemStatus[1]` = 2),
+   so its behavior can be checked against the PS2.
+2. **Later, if there is time to spare: 60 FPS, 16.7 ms a frame.** Frame step 1. The game's debug menu offers it, and 694 lines in
+   71 files already scale with the frame step. The retail game never uses it, and some PAL code assumes step 2 (for example
+   `StageAnimation.c`, line 1626), so each such place has to be found and fixed. It changes behavior by design: keep it a
+   separate option, and keep 30 FPS as the reference.
+
 ## What has to change
 
 | PS2 part | Size in the game code (`ico2/`) | PS3 replacement |
@@ -45,17 +56,18 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
 1. **Compile.** Build `ico2/` for the PPU with stubs for the Sony libraries. Replace the inline assembly with C.
    *Done when:* everything compiles and links, with a list of every stub.
 2. **Run the game logic without graphics or sound.** Add threads, vblank timing, disc reads from the user's own image and
-   scripted pad input. Convert data as each file type is reached.
+   scripted pad input. Run in the 60 Hz mode at 30 FPS. Convert data as each file type is reached.
    *Done when:* a new game starts, reaches the first playable room and follows scripted input on the PS3.
-3. **Check it.** Play the same input in PCSX2 (accurate settings, PAL) and compare game state at chosen frames: position,
+3. **Check it.** Play the same input in PCSX2 (accurate settings, PAL disc in its 60 Hz mode) and compare game state at chosen frames: position,
    animation, random seed, flags.
    *Done when:* the state matches, or each difference is explained and written down.
 4. **Measure.** On the PS3, time the game logic per frame.
-   *Done when:* the time per frame is written down, with the slowest parts.
+   *Done when:* the time per frame is written down, with the slowest parts, against 33.3 ms and 16.7 ms.
 5. **Graphics.** A firm goal, and probably where the most carries over to Silent Hill 2. The game still builds PS2
-   graphics data at this point. First feed it to the existing VIF/VU1/GS-to-RSX code from the Silent Hill 2 port to get a
-   correct picture. Then replace one VU1 program natively, on the SPU and as an RSX vertex program, and compare the two.
-   After that, use the source to find drawing that can skip the PS2 formats altogether.
+   graphics data at this point. Decided 2026-12-23: draw natively on the RSX from the game's own drawing functions, using the
+   source, not through Silent Hill 2's VIF/VU1/GS-to-RSX code. That leaves no PS2 graphics emulation to pay for each frame.
+   Nothing shows until enough of it is written, so check the picture against PCSX2. Do one VU1 program both on the SPU and as
+   an RSX vertex program, and compare the two.
    *Done when:* the first room looks right on the PS3, and question 3 has an answer for at least one VU1 program.
 6. **Sound, movies, saves.** Only for a full port.
 
