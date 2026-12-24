@@ -129,7 +129,9 @@ static void ready(Thread *t)
 
 /* ---- the clock ---- */
 
-int kernelTimed = 1;
+int kernelTimed = 1; /* 0: no clock, for tests. 2: at real speed, but screens only start where the game waits for one, as with 0, so that a
+                      * recording can be played again exactly; a frame that takes too long then slows the game down */
+long kernelWaited; /* time spent waiting for screens */
 static long screenAt; /* when the next screen starts */
 enum { SCREEN = 1331330 }; /* 1001/60000 s of the time base's 79.8 MHz */
 enum { WOKEN = 0x10 }; /* priorities up to this: the game's signal, scheduler and sound threads, which a screen wakes */
@@ -148,9 +150,13 @@ static long now(void)
 /* until the next screen starts */
 static void waitScreen(void)
 {
-    long left;
+    long left, from = now();
     while (kernelTimed && (left = screenAt - now()) > 0) {
         usleep(left * 10 / 798 + 1);
+    }
+    kernelWaited += now() - from;
+    if (kernelTimed == 2 && now() - screenAt > SCREEN) {
+        screenAt = now(); /* late: nothing to catch up with */
     }
     kernelTick();
 }
@@ -207,7 +213,7 @@ void kernelIdle(void)
  * threads a screen wakes: on the PS2 they are done long before the next one, so here they finish before it is counted. */
 void kernelPoll(void)
 {
-    while (kernelTimed && threads[current].priority > WOKEN && !inInterrupt && !interruptsOff && now() >= screenAt) {
+    while (kernelTimed == 1 && threads[current].priority > WOKEN && !inInterrupt && !interruptsOff && now() >= screenAt) {
         kernelTick();
         reschedule();
     }

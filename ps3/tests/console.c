@@ -6,19 +6,29 @@
  * frame), milliseconds in all, in the slowest frame, swapping bytes and reading the disc.
  * With SHOT the pictures of those game frames go to PICTURE, with the frame's number, and as shown on the TV to the same name with .tv,
  * for tools/ps2_record/picture.py.
+ * With RECORD somebody plays, at real speed and without a limit; the log is then for replay.py, which makes the pad script that repeats it.
+ * L3 and R3 together save the picture and write MARK; held for three seconds they end it. The numbers after the last bar: the frame's
+ * milliseconds, those without waiting for the screen, the RSX's (two frames before). It beeps once at the start and twice at the end.
+ * With FROM nothing is drawn before that game frame, which gets a long replay there much sooner; the game itself does not notice.
  * With STATE a line for each frame instead, as in recordings/NAME/state.txt of tools/ps2_record.
  */
 #include <stdio.h>
+#include <rsx/rsx.h>
 #include <string.h>
 #include <stdlib.h>
 #include <ppu-types.h>
+#include <ppu-lv2.h>
 #include <sys/file.h>
+#include <sysutil/sysutil.h>
 #include <sys/process.h>
 #include <sys/systime.h>
 #include <sys/thread.h>
 
-#define LOG "/dev_hdd0/tmp/ico_log.txt"
 #define PICTURE "/dev_hdd0/tmp/ico_picture.%d.raw"
+#ifndef RECORD
+#define RECORD 0
+#endif
+#define LOG (RECORD ? "/dev_hdd0/tmp/ico_record.txt" : "/dev_hdd0/tmp/ico_log.txt")
 #define GIVEN "/dev_hdd0/ico/given.raw" /* if it exists, it replaces the picture */
 #ifndef SHOT
 #define SHOT -1
@@ -29,21 +39,31 @@
 #ifndef STAGE
 #define STAGE 0 /* where to start, 0 for the title */
 #endif
+#ifndef BEEP
+#define BEEP RECORD
+#endif
+#ifndef FROM
+#define FROM 0
+#endif
 #ifndef STATE
 #define STATE 0
 #endif
 #ifndef STEP
 #define STEP 2 /* screens a frame: 1 is 60 FPS */
 #endif
-enum { LIMIT = TIMED ? 100 : 60, EVERY = 240 / STEP };
+#ifndef SECONDS
+#define SECONDS (TIMED ? 100 : 60)
+#endif
+enum { LIMIT = SECONDS, EVERY = 240 / STEP };
 
-extern int kernelTimed, kernelTicks, stage_no, current_layout_id, systemStatus[];
+extern int padRecord, kernelTimed, kernelTicks, stage_no, current_layout_id, systemStatus[];
 extern int lock_execIcoMisc;
 extern unsigned int randNext;
 extern unsigned int boyGObj, girlGObj; /* the game's pointers have 4 bytes */
 extern void GetRootPosition(float *pos, void *obj);
 
 static s32 fd = -1;
+static int wanted; /* a picture of this frame */
 static unsigned long start, last, frame, slowest, swapping, reading;
 
 static inline unsigned long now(void)
@@ -55,23 +75,60 @@ static inline unsigned long now(void)
 
 static double ms(unsigned long t) { return t / 79800.0; }
 
-static void put(const char *s, unsigned long n)
+/* the log goes to the disk from a thread of its own, so that the game does not wait for it */
+static char waiting[1 << 20];
+static volatile unsigned long filled, saved;
+
+static void flush(void)
 {
     u64 done;
-    sysLv2FsWrite(fd, s, n, &done);
+    while (saved != filled) {
+        unsigned long at = saved % sizeof waiting, n = filled - saved;
+        n = n < sizeof waiting - at ? n : sizeof waiting - at;
+        sysLv2FsWrite(fd, waiting + at, n, &done);
+        saved += n;
+    }
+    sysLv2FsFsync(fd);
+}
+
+static void put(const char *s, unsigned long n)
+{
+    unsigned long i;
+    for (i = 0; i < n; i++) {
+        waiting[(filled + i) % sizeof waiting] = s[i];
+    }
+    __sync_synchronize();
+    filled += n;
+}
+
+static void beep(int times)
+{
+    if (BEEP) {
+        char s[40];
+        lv2syscall3(392, 0x1004, times == 1 ? 4 : 7, times == 1 ? 6 : 0x36); /* sys_sm_ring_buzzer */
+        put(s, sprintf(s, "beep: %x\n", (u32)p1));
+    }
 }
 
 static void end(const char *s)
 {
+    beep(2);
     put(s, strlen(s));
+    sysUsleep(600000); /* the thread writes the rest */
     sysLv2FsClose(fd);
     sysProcessExit(0);
 }
 
 static void watch(void *arg)
 {
-    sysUsleep(LIMIT * 1000000);
-    end("\nSTOPPED: time is up\n");
+    int i;
+    for (i = 0; RECORD || i < LIMIT * 4; i++) {
+        sysUsleep(250000);
+        flush();
+    }
+    put("\nSTOPPED: time is up\n", 21);
+    flush();
+    sysProcessExit(0);
 }
 
 /* what the program prints goes to the log as well */
@@ -84,6 +141,17 @@ long __wrap_write(int to, const void *buf, unsigned long n)
     return __real_write(to, buf, n);
 }
 
+/* the PS button's quit: end as above */
+static void onSystem(u64 status, u64 parameter, void *data)
+{
+    if (status == SYSUTIL_EXIT_GAME) {
+        end("\nDONE\n");
+    }
+}
+
+s32 __real_sysUtilRegisterCallback(s32 slot, sysutilCallback cb, void *data);
+s32 __wrap_sysUtilRegisterCallback(s32 slot, sysutilCallback cb, void *data) { return __real_sysUtilRegisterCallback(slot, onSystem, data); }
+
 int __real_main(void);
 int __wrap_main(void)
 {
@@ -92,7 +160,8 @@ int __wrap_main(void)
     sysLv2FsOpen(LOG, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &fd, 0666, 0, 0);
     put("started\n", 8);
     sysThreadCreate(&id, watch, 0, 100, 0x4000, 0, "limit");
-    kernelTimed = TIMED;
+    kernelTimed = RECORD ? 2 : TIMED;
+    padRecord = RECORD;
     systemStatus[1] = STEP;
     start = last = frame = now();
     return __real_main();
@@ -142,8 +211,12 @@ void __real_screenShrink(int red, int green, int blue);
 void __wrap_screenShrink(int red, int green, int blue)
 {
     static const int shots[] = {SHOT};
-    int i, shot = 0;
+    int i, shot = wanted;
 
+    if (lock_execIcoMisc < FROM) {
+        return;
+    }
+    wanted = 0;
     for (i = 0; i < sizeof shots / sizeof *shots; i++) {
         shot |= lock_execIcoMisc == shots[i];
     }
@@ -183,6 +256,43 @@ static int place(char *s, unsigned int obj)
     return sprintf(s, " | %.3f %.3f %.3f %d", p[0], p[1], p[2], *(int *)(unsigned long)(dobj + 0x4A0));
 }
 
+/* the RSX's time for each frame's list */
+static int lists;
+int __real_sceDmaSend(void *channel, void *list);
+int __wrap_sceDmaSend(void *channel, void *list)
+{
+    extern gcmContextData *rsx;
+    extern void screenRoom(void);
+    int i, r = 0, mine = RECORD && rsx && (u32)(u64)list >= 16;
+
+    if (lock_execIcoMisc < FROM) {
+        return 0;
+    }
+    for (i = 0; i < 2; i++) {
+        if (i) {
+            r = __real_sceDmaSend(channel, list);
+        }
+        if (mine) {
+            screenRoom();
+            *rsx->current++ = 0x00041800; /* PSL1GHT's rsxSetTimeStamp() is wrong */
+            *rsx->current++ = 0x01000000 | (lists % 4 * 2 + i) * 16;
+        }
+    }
+    lists += mine;
+    return r;
+}
+
+int __real_sceGsSwapDBuff(void *db, int id);
+int __wrap_sceGsSwapDBuff(void *db, int id)
+{
+    extern gcmContextData *rsx;
+    if (rsx && lock_execIcoMisc < FROM) {
+        sysUtilCheckCallback();
+        return 0;
+    }
+    return __real_sceGsSwapDBuff(db, id);
+}
+
 /* the frame that just ended, with what it read from the controller */
 static void state(void *data)
 {
@@ -192,7 +302,28 @@ static void state(void *data)
 
     n += place(s + n, boyGObj);
     n += place(s + n, girlGObj);
-    put(s, n + sprintf(s + n, " | %04x %d %d %d %d\n", (d[2] << 8 | d[3]) ^ 0xFFFF, d[6], d[7], d[4], d[5]));
+    n += sprintf(s + n, " | %04x %d %d %d %d", (d[2] << 8 | d[3]) ^ 0xFFFF, d[6], d[7], d[4], d[5]);
+    if (RECORD) {
+        extern long kernelWaited;
+        static unsigned long before;
+        static long waited;
+        static int held;
+        unsigned long t = now();
+        int both = !(d[2] & 6); /* L3 and R3 */
+
+        n += sprintf(s + n, " | %.1f %.1f %.1f", ms(t - (before ? before : t)), ms(t - (before ? before : t)) - ms(kernelWaited - waited),
+                     lists > 2 ? (gcmGetTimeStamp((lists - 2) % 4 * 2 + 1) - gcmGetTimeStamp((lists - 2) % 4 * 2)) / 1e6 : 0);
+        before = t, waited = kernelWaited;
+        held = both ? held + 1 : 0;
+        if (held == 1) {
+            wanted = 1;
+            n += sprintf(s + n, "\nMARK %d", lock_execIcoMisc);
+        } else if (held == 90) {
+            put(s, n);
+            end("\nDONE\n");
+        }
+    }
+    put(s, n + sprintf(s + n, "\n"));
     __real_scePadRead(0, 0, data);
     memcpy(d, data, 8);
 }
@@ -206,12 +337,16 @@ int __wrap_scePadRead(int port, int slot, void *data)
     char s[200];
 
     if (port == 0) {
+        if (!reads && stage < 0) {
+            beep(1);
+            stage = 0;
+        }
         if (t - frame > slowest) {
             slowest = t - frame;
         }
         frame = t;
         reads++;
-        if (!STATE && (stage != stage_no || layout != current_layout_id || reads == EVERY)) {
+        if (!STATE && !RECORD && (stage != stage_no || layout != current_layout_id || reads == EVERY)) {
             float p[4] = {0, 0, 0, 0};
             if (boyGObj && *(unsigned int *)(unsigned long)(boyGObj + 0x15C)) {
                 GetRootPosition(p, (void *)(unsigned long)boyGObj);
@@ -226,7 +361,7 @@ int __wrap_scePadRead(int port, int slot, void *data)
         if (scriptOver()) {
             end("DONE\n");
         }
-        if (STATE) {
+        if (STATE || RECORD) {
             state(data);
             return 32;
         }

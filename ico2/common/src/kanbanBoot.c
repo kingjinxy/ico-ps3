@@ -366,6 +366,9 @@ static int kanbanBootMcCheck(void)
             mcCheckStep = 300;
             break;
         }
+#ifdef TARGET_PS3 /* loading ends before the card check here, not after it as on the PS2, where it does this */
+        fbKeep = 0;
+#endif
         mcKanbanId = -1;
         lang = sceScfGetLanguage();
         lp = &texLayout[0].defaultItem;

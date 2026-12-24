@@ -21,22 +21,30 @@ extern unsigned int ioPadSetActDirect(unsigned int port, void *motors);
 extern int open(const char *path, int flags, ...);
 extern long read(int fd, void *buf, unsigned long n);
 extern int close(int fd);
+extern long lseek(int fd, long pos, int from);
+extern void *memalign(unsigned long align, unsigned long size);
 
 static struct {
     int analog, press;
     unsigned char last[32]; /* the PS3 only hands out data when it changed */
 } pads[PORTS];
-static char script[16384], *line;
+static char *line;
 static int left, held, stick[4]; /* LX LY RX RY */
+int padRecord; /* set by tests/console.c: the real controller, but read as a script would be, so that a script can repeat it */
 
 int scePadInit(int mode)
 {
-    int fd = open(SCRIPT, 0);
+    int fd = padRecord ? -1 : open(SCRIPT, 0);
 
-    if (fd >= 0) {
-        read(fd, script, sizeof script - 1);
+    if (padRecord) {
+        line = "";
+        stick[0] = stick[1] = stick[2] = stick[3] = 128;
+    } else if (fd >= 0) {
+        long size = lseek(fd, 0, 2);
+        line = memalign(16, size + 1);
+        lseek(fd, 0, 0);
+        line[read(fd, line, size)] = 0;
         close(fd);
-        line = script;
     }
     return ioPadInit(7) == 0;
 }
@@ -55,8 +63,8 @@ int scePadGetState(int port, int slot)
         unsigned int max, connected, info, status[7], setting[7], capability[7], type[7];
     } info;
 
-    if (line && port == 0) {
-        return STABLE;
+    if (line) {
+        return port == 0 ? STABLE : DISCONNECTED;
     }
     if (ioPadGetInfo2(&info) != 0 || !(info.status[port] & 1)) {
         pads[port].analog = pads[port].press = 0;
@@ -87,6 +95,18 @@ static void scriptRead(unsigned short *button)
 {
     int i;
 
+    if (padRecord) {
+        struct {
+            int len;
+            unsigned short button[64];
+        } now;
+        memset(&now, 0, sizeof now);
+        if (ioPadGetData(0, &now) == 0 && now.len > 0) { /* else as before */
+            held = (now.button[2] & 0xFF) << 8 | (now.button[3] & 0xFF);
+            stick[2] = now.button[4], stick[3] = now.button[5], stick[0] = now.button[6], stick[1] = now.button[7];
+        }
+        left = 1;
+    }
     while (left == 0 && *line) {
         left = number(10);
         held = number(16);
@@ -104,7 +124,7 @@ static void scriptRead(unsigned short *button)
 }
 
 /* for tests/console.c */
-int scriptOver(void) { return line && !*line && left == 0; }
+int scriptOver(void) { return !padRecord && line && !*line && left == 0; }
 
 int scePadRead(int port, int slot, void *data)
 {
@@ -188,7 +208,7 @@ int scePadSetActDirect(int port, int slot, unsigned char *motor)
 {
     unsigned char act[8] = {0};
     act[0] = motor[0], act[1] = motor[1];
-    if (!(line && port == 0)) {
+    if (!line || (padRecord && port == 0)) {
         ioPadSetActDirect(port, act);
     }
     return 1;

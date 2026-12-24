@@ -584,3 +584,8 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **The test of the picture's alpha (DATE)** does not exist on the RSX. Large sprites test it in `exact.fp`; models use the stencil, marked from the alpha before the first of them.
 - **Skipped draws hide other differences.** Once the port drew everything, the language menu turned black for 165 frames: the game holds and dims the picture while it looks for a memory
   card, and the port still says there is none.
+- **Record on the console, replay without drawing.** With screens counted only where the game waits for one, a session of 6 minutes repeated to the last random number. Leaving out
+  the drawing until shortly before the interesting frame makes a replay about 2.7 times as fast and does not change the game.
+- **A frozen RSX: look for a list read wrongly first.** Wait for the RSX after each draw of the bad frame, and print each draw before it is sent. Ours had a target 0 pixels wide. The
+  console cannot end a program whose RSX hangs; it must be restarted, so check such values before sending them.
+- **Bit fields for hardware words** (Sony's `sceGifTag`, `sceGs...`) have their first field at the other end on the PPU: search for every structure that is laid over a packet.

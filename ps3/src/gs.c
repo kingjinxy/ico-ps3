@@ -34,7 +34,7 @@ typedef struct { float x, y, z, u, v; u8 color[4]; float normal[4]; } __attribut
 typedef struct { ModelVertex v; float bones[4]; } __attribute__((aligned(8))) BodyVertex; /* 56 bytes; which bone * 4, its weight, twice */
 typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; } Model; /* count -1: to be made anew */
 typedef struct { u32 page, wide, height, at; int live; } Target; /* FRAME's FBP; live: not overwritten by a texture since */
-typedef struct { u32 image, palette, sum, look, texa; void *pixels; gcmTexture t; } Texture;
+typedef struct { u32 image, palette, sum, look, texa, list; void *pixels; gcmTexture t; } Texture; /* list: the last one that used it */
 
 extern gcmContextData *rsx; /* screen.c */
 extern void screenRoom(void);
@@ -166,6 +166,10 @@ static Target *drawInto(u64 frame)
     u32 page = BITS(frame, 0, 9), wide = BITS(frame, 16, 6) * 64;
     Target *t = targetAt(page * 32, wide);
 
+    if (!wide) { /* the RSX would stop for good */
+        NOT_YET("a picture without width: probably a list read wrongly");
+        return NULL;
+    }
     if (!t) {
         for (t = targets; t->at; t++) {
             if (t == &targets[TARGETS - 1]) {
@@ -240,23 +244,32 @@ static gcmTexture *texture(u64 tex0)
     for (i = 0; i < textureCount; i++) {
         t = &textures[i];
         if (t->image == up->image && t->palette == palette && t->look == look && t->sum == sum && (!psm || t->texa == (u32)(regs[TEXA] ^ regs[TEXA] >> 32))) {
+            t->list = screenSent;
             return &t->t;
         }
         if (!t->image && t->t.width == w && t->t.height == h && t->t.mipmap == levels) {
             old = i;
         }
     }
-    if (old < 0 && textureCount == TEXTURES) {
-        NOT_YET("more than 1024 textures");
-        return NULL;
-    }
     t = &textures[old < 0 ? textureCount : old];
     if (old < 0) {
-        t->pixels = rsxMemalign(128, size * 4);
-        if (!t->pixels) {
-            NOT_YET("RSX memory full");
-            return NULL;
+        void *pixels = textureCount < TEXTURES ? rsxMemalign(128, size * 4) : NULL;
+        while (!pixels) { /* full: without the one not used for longest; the RSX is done with all but this list's */
+            for (i = 0, t = textures; i < textureCount; i++) {
+                if (textures[i].list < t->list) {
+                    t = &textures[i];
+                }
+            }
+            if (!textureCount || t->list == screenSent) {
+                NOT_YET("more textures in one picture than the RSX's memory holds");
+                return NULL;
+            }
+            rsxFree(t->pixels);
+            *t = textures[--textureCount];
+            t = &textures[textureCount];
+            pixels = rsxMemalign(128, size * 4);
         }
+        t->pixels = pixels;
         textureCount++;
         rsxAddressToOffset(t->pixels, (u32 *)&i);
         t->t = plainTexture(w, h, i);
@@ -264,6 +277,7 @@ static gcmTexture *texture(u64 tex0)
         t->t.pitch = 0;
         t->t.mipmap = levels;
     }
+    t->list = screenSent;
     t->image = up->image, t->palette = palette, t->sum = sum, t->look = look, t->texa = regs[TEXA] ^ regs[TEXA] >> 32;
     memset(t->pixels, 0, size * 4);
     for (i = size = 0; i < levels; i++) {

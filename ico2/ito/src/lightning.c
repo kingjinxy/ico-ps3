@@ -99,7 +99,11 @@ static __inline__ void close_strip(void) /* derived name */
         if (n & 1) {
             *PacketBufferStruct.ptr.d++ = 0;
         }
+#ifdef TARGET_PS3 /* its compiler puts a structure's first bits at the other end */
+        *(unsigned int *)stripTag = 0x8000 | n / 3;
+#else
         ((sceGifTag *)stripTag)->NLOOP = n / 3;
+#endif
     }
 }
 

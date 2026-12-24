@@ -738,3 +738,63 @@ Left:
 - **Mistakes on the way:** a comparison passed on old pictures because the build had failed; the script now deletes them first and stops.
 - **Not checked:** other rooms and other characters' shadows; the first room's 1-pixel shift is as before. No `ico2/` file changed, so no PAL check.
 - **Left:** motion blur, glow and softening (each about 1.35 ms) for the SPU test; the rest of stage 5. Nothing committed.
+
+## DATE: 2026-12-24 11:46:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: recording a session on the console
+
+- `RECORD=1 ps3/tests/console.sh` builds a game somebody plays on the PS3 at real speed. `/dev_hdd0/tmp/ico_record.txt` gets a line for each
+  frame: tick, stage, layout, random number, places, controller, and the frame's milliseconds (all, without waiting, RSX). L3+R3 saves
+  the picture and writes MARK; held for three seconds it ends the program. The log is on the disk within 0.3 s, so a crash keeps it.
+- To be repeatable, screens start only where the game waits for one (`kernelTimed == 2`), as in the untimed tests. **Known difference** in
+  these builds only: a frame that takes too long slows the game down. Buttons' pressure is recorded as all or nothing.
+- `ps3/tests/replay.py LOG` makes the pad script, `replay.py LOG REPLAY` compares the two logs (a `STATE=1` build plays it). Pad scripts can
+  now have any length.
+- Built, not run yet. Left: a short recording and its replay on the console, then the long one.
+
+## DATE: 2026-12-24 12:04:58 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the first recording by the user; black language menu fixed; the RSX hangs in the third intro scene
+
+- **Recorded on the console:** 11,370 frames from the title to the intro's third scene (`recordings/ps3-session1/`, not in git). Replay not run yet.
+- **Speed:** stage 42 missed 33 ms in 767 of 1,522 frames; stages 41 and 43 in 8 of 1,320 and 9 of 509.
+- **Hang:** after the last frame of the log (stage 43) the RSX made no progress for 2 seconds, just after the copy for an exact blend. The program ended itself but did
+  not get back to the XMB; the console was shut down over the network. Cause open; the replay will show whether it is always the same frame.
+- **Black language menu, fixed** (`kanbanBoot.c`): the card check sets `fbKeep` (keep the old picture), and on the PS2 the end of loading clears it again. The port loads faster
+  (frame 45, PS2 152), so the check ended last and the kept picture was drawn over the menu. The earlier note that the menu was black only during the check was wrong.
+  Checked: PCSX2 without a card shows the menu; the port in RPCS3 now too, the same by eye (PCSX2's picture has its known bands). PAL check passes.
+
+## DATE: 2026-12-24 12:33:26 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the intro's freeze found by replaying the recording: the lightning's packet header
+
+- **The replay is exact:** all 11,370 frames of the user's recording equal (places, motions, random numbers), and it froze at the same frame, 11,377, without the
+  RSX time stamps of the recording version.
+- **`FROM=N`** (`console.sh`): draws nothing before frame N. The freeze came after about 2 minutes instead of 5 and a half, with the game's state the same.
+  First room, frame 308 in RPCS3: 1,261 pixels differ from a full run, by 1.
+- **Found by** waiting for the RSX after every draw of that frame, then by stopping at the first impossible register and printing the list before it.
+- **Cause:** `lightning.c` writes the number of points through Sony's structure of bit fields for a GIF tag. The PS3's compiler puts the first field at the other end, so the
+  count was 0 with the 14 beside it. The points were then read as registers, a picture 0 pixels wide was set, and the RSX stopped for good.
+- **Fixed:** the tag is written as a number (`TARGET_PS3`). `gs.c` now stops with a message at a picture without width, instead of hanging the console. PAL check passes.
+- **Recording version** beeps once at the start and twice at the end (the console accepts `sys_sm_ring_buzzer` from a normal program), also when quit with the PS button.
+- **Left:** run the replay with the fix; `Packet.h`, `DisplayP2O.h` and others have bit fields too, not all checked for use as whole numbers.
+
+## DATE: 2026-12-24 13:01:49 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: freeze fixed on the console; second recording, the whole intro up to the first playable room; missing backgrounds
+
+- **Lightning fix on the console:** the replay went 600 frames past the old freeze and ended by itself; all 11,370 recorded frames equal. Lightning, statues and door look right by
+  eye, not compared with the PS2. One launch before that ended in a black screen before the program's first line (as on the morning of the same day); it ran after a restart. Cause unknown.
+- **Second recording:** `recordings/ps3-session2/` (not in git), 13,723 frames: title, stages 41, 42, 43, 45, 40, then stage 3, where the user plays. No freeze.
+- **Late frames (over 34.5 ms):** stage 1 23%, 41 1%, 42 31%, 43 20%, 45 3%, 40 19%, 3 1%. From frame 4,740 on without part of the picture, so really more.
+- **Missing backgrounds** in all three marked pictures: the table of 1,024 converted textures was full at frame 4,740 and new ones were left out. `gs.c` now throws out the texture
+  not used for longest (and frees its memory). In RPCS3 with 1,400 forced replacements in the first room: at most 1 of 255 different.
+- **Left:** replay the second recording on the console with this; then speed of stages 42, 43 and 40.
+
+## DATE: 2026-12-24 15:10:05 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the second recording replayed on the console, backgrounds back
+
+- **Replay:** all 13,724 frames equal, about 5 and a half minutes (drawn from frame 4,600 on), ended by itself, nothing new on the "not yet" list. No freeze.
+- **Pictures** at the three marks and frames 7,000 and 11,700: complete backgrounds, by eye. Not compared with the PS2.
+- **Left:** speed of stages 42, 43 and 40, measured again now that everything is drawn; comparing the intro with the PS2.
