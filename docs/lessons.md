@@ -519,3 +519,29 @@ they parted.
   The compiler makes such writes from an ordinary structure copy. Make vertices a multiple of 8 bytes, build them in normal memory and copy.
 - **Round texture colours to whole numbers before calculating with them** (times 255, plus 0.5, `FLR`). Without it the console had 0.6% of a screen's pixels 1 or 2
   too dark where RPCS3 had none. Exact in RPCS3 says little about exact on the console.
+
+## Graphics: rooms from the PS2's own lists (2026-12-23)
+
+How it works: `gs.c` reads the same lists as for 2D. The data the game sends to VU1 (matrix, lights, vertices) goes to an RSX vertex program (`mesh.vp`); VU1
+itself is not simulated. Each packet of vertices is turned into RSX vertices once and kept until the game changes it.
+
+- **Clearing two variables with one `memset` only works in the PS2's memory layout.** `itou_boss_gflag_init` clears one variable and the one after it. In the port, camera
+  variables came after it: the zoom became 0 and the title's castle disappeared. Look for sizes that are the sum of two variables. A value that changes without anyone
+  writing it: watch the address, not the variable.
+- **Depth:** the PS2's 32-bit depth is about 1 / distance with the largest number nearest, so distant things need many small steps. The RSX's float depth buffer keeps them; its
+  24-bit whole-number format would not.
+- **Fog through a palette:** the game reads bits 16 to 23 of the depth as a picture with 256 colours. On the RSX: a pixel program reads the depth buffer as an ARGB
+  texture (exponent in alpha, mantissa in red and green), works out the PS2's number and looks the colour up.
+- **Colours made by the CPU are in another byte order than colours from the disc.** The same conversion for both gives wrong colours and full fog.
+- **Colours are blended without perspective on the PS2**, with perspective on the RSX. Send them times w and divide by w in the pixel program.
+- **Mipmaps:** the PS2 picks the size from the distance alone, log2(w) + K, not from the slope as the RSX does. `TXL` takes that number.
+- **A function called with an argument missing** (`mc_TransMicroCode`) works on the PS2 because the register still holds the right value. On the PS3 it does not.
+- **PSL1GHT's `cgcomp -a` makes wrong programs without a word** from `SUB`, numbers in the text, `ATTRIB` names and two different constants in one instruction.
+  List what it made and read it.
+- **Textures must start on a multiple of 128 bytes** in the RSX's memory.
+
+Known differences:
+- Triangles that reach behind the camera: some of the PS2's programs leave them out whole, the RSX cuts them.
+- When the game leaves out a texture's largest size to save memory, it can ask for smaller sizes without giving their address. The PS2 then shows parts of another texture in
+  the distance; the port stays with the size that is there. Seen in the first room.
+- Mipmaps are smoothed by the RSX itself, with finer steps than the PS2's 4 bits.

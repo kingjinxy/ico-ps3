@@ -977,6 +977,10 @@ static void pac_countOneVertexPacketSize(PObjMaterial *mat, PObjTexInfo *tex)
     }
 }
 
+#ifdef TARGET_PS3
+extern void gsForgetModel(unsigned int data); /* ps3/src/gs.c */
+#endif
+
 static int pac_makeStrip(char **out, PObjPart *obj, PObjGroup *tbl, int matno, int texno,
                          PObjModel *mdl)
 {
@@ -1076,6 +1080,9 @@ static int pac_makeStrip(char **out, PObjPart *obj, PObjGroup *tbl, int matno, i
         iosFree((void *)(pkt & 0x0FFFFFFF));
 #endif
     }
+#ifdef TARGET_PS3
+    gsForgetModel(dst);
+#endif
     *out = (char *)dst;
     return size;
 }

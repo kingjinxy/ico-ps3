@@ -16,7 +16,7 @@ extern void ParticleMicroProgram();
    slots 0 and 6 are unused. */
 #ifdef TARGET_PS3
 
-int MicroCodeAddress[7]; /* stub: the VU1 programs are not built for the PS3 yet */
+int MicroCodeAddress[7] = {0, 1, 2, 3, 4, 5, 0}; /* only their numbers, for ps3/src/gs.c */
 
 #else
 

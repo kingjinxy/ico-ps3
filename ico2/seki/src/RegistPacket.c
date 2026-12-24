@@ -55,6 +55,10 @@ typedef struct RegStripVtx { /* field names derived */
 typedef int Qw128 __attribute__((mode(TI))); /* derived name */
 #endif
 
+#ifdef TARGET_PS3
+extern void gsForgetModel(unsigned int data); /* ps3/src/gs.c */
+#endif
+
 static void reg_setShape(Sub15C *o, int idx, int flag, PacHeader *pkt, PObjMaterial *mat)
 {
     float vec[4];
@@ -242,6 +246,11 @@ static void reg_setShape(Sub15C *o, int idx, int flag, PacHeader *pkt, PObjMater
             }
         }
     }
+#ifdef TARGET_PS3
+    for (pk = pkt; pk != 0; pk = pk->next) {
+        gsForgetModel((unsigned int)pk->data);
+    }
+#endif
 }
 
 typedef union { /* field names derived */
@@ -355,6 +364,11 @@ extern void
 mc_TransMicroCode(); /* K&R: called 1-ary here and 2-ary in reg_DispAccessoryWithShadow */
 #endif
 
+#ifdef TARGET_PS3
+/* on the PS2 the mask is still in the second argument's register when it is left out below */
+#define mc_TransMicroCode(id) mc_TransMicroCode(id, mask)
+#endif
+
 static void reg_transMicroCode(Sub15C *o, int mask)
 {
 #ifdef VERSION_JUN26
@@ -371,6 +385,9 @@ static void reg_transMicroCode(Sub15C *o, int mask)
     }
     mc_TransMicroCode(2);
 }
+#ifdef TARGET_PS3
+#undef mc_TransMicroCode
+#endif
 
 /* MicroCode.h is not included: its mc_TransMicroCode does not agree with this file */
 extern void mc_SetMicroCode();

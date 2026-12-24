@@ -1072,7 +1072,12 @@ inline int InitBossCtrlGeo(void *gobj)
 
 void itou_boss_gflag_init(void)
 {
+#ifdef TARGET_PS3 /* there, other variables follow gflag */
+    memset(gflag, 0, sizeof(gflag));
+    memset(capsule, 0, sizeof(capsule));
+#else
     memset(gflag, 0, sizeof(gflag) + sizeof(capsule));
+#endif
 }
 
 #ifdef VERSION_AUG6

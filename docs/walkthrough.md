@@ -560,3 +560,29 @@ Left:
 
 - **Decided by the user:** basic graphics first. The sprite rule and a GS accuracy test series are in `PLAN.md` as later work.
 - **Left:** stage 3, rooms and fixed objects, when the user says so.
+
+## DATE: 2026-12-23 21:01:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: graphics, stage 3: rooms and fixed objects, in RPCS3
+
+- **Done:** models from the game's own lists (`gs.c`, `mesh.vp`, `mesh.fp`), light, fog (`fog.fp`), mipmaps, float depth. Details in `docs/lessons.md`.
+- **First room, frame 300, against PCSX2:** easily recognized. Mean difference 2.7 of 255; 12% of the pixels differ by more than 4, 0.3% by more than 16. The port is a little
+  brighter (mean 16.6 13.4 11.8, PS2 14.7 12.2 10.3) and most of the picture sits up to 1 pixel to the left. Likely from the blur and darkening passes of stage 5, not proven.
+- **Title:** castle, clouds and fog as on the PS2, by eye.
+- **2D checked again:** "Presents" 0 pixels different; language menu the known 18 pixels and the noise.
+- **Two faults found on the way:** the game's `memset` over two variables (`itou_boss.c`), which set the camera's zoom to 0; and in the port, old textures were never
+  thrown out (`gsForget` compared with an address 32 bytes too low).
+- PAL check passes. About 1.3 GB in RPCS3 in the first room, up to 1.9 GB when it goes through the menus.
+- **Left:** run on the console (speed, float depth as a texture, mipmaps). Stage 4: characters. Stage 5: drawing to other targets, glow, blur, shadows, the test of the picture's
+  alpha, blending by pixel (PABE, seen in the title). `cluster`, `particle` and reflections are not checked against the PS2.
+
+## DATE: 2026-12-23 21:56:18 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: graphics, stage 3, on the console
+
+- **Two runs, against the same frames in RPCS3:** first room 97.4% of the pixels equal, 32 differ by more than 1. "Presents" equal, language menu 1 pixel off by 1.
+  Title 84% equal, 1.5% differ by more than 1, 16 pixels by more than 8: on finely textured rock, by eye; nothing is missing or out of place. Probably the RSX smooths
+  textures with other steps than the PC's graphics card; not proven.
+- **Fog from the float depth buffer, mipmaps with `TXL`:** work on the console as in RPCS3.
+- **Speed:** 17 ms for a game frame in the first room, 21 ms in the title, waits for the RSX included. The target now is 33.3 ms. Characters and effects are still to come.
+- **Left:** stage 4, characters.

@@ -1,7 +1,7 @@
 !!ARBfp1.0
 # One pixel as the PS2's graphics chip makes it: texture (4-bit weights), times colour, times blend factor, each rounded down.
 # Texture colours are first rounded to whole numbers, 0 to 255: on the console, without this, some pixels came out 1 or 2 too dark.
-# texcoord 0: place in the texture in texels, times q; 1: colour. The same for all pixels, set by gs.c:
+# texcoord 0: place in the texture in texels, times q; w; 1: colour, times w (the PS2 blends colours without perspective). The same for all pixels, set by gs.c:
 # 2: 1/width, 1/height, bilinear 0 or 1, a little; 3: least and greatest place; 4: 255, 0.5, 1/255, 1/128;
 # 5: repeat u, repeat v, texture has alpha, its alpha if not; 6: blend factor = alpha * x + y (128 is 1); 16, 1/16
 TEMP R0, R1, R2, R3, R4, R5, R6, R7, R8, R9, R10;
@@ -55,7 +55,10 @@ MAD R9, R9, R2.y, R8.w;
 FLR R9, R9;
 ADD R3, R3, R9;
 MAD R3.w, R3.w, R5.z, R5.w;
+MOV R4, fragment.texcoord[0];
+RCP R4.x, R4.w;
 MOV R1, fragment.texcoord[1];
+MUL R1, R1, R4.x;
 MAD R1, R1, R7.x, R6.w;
 FLR R1, R1;
 MUL R3, R3, R1;
