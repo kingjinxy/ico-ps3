@@ -82,6 +82,10 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
 
    The game's 13 draw lists stay, filled with PS3 draw commands. Every drawn object gets a number that stays the same (`docs/60fps.md`). Shaders in
    assembly; look at Cg again at stage 5. Step 3's comparison goes on in more rooms meanwhile.
+   **After the basic graphics work (user, 2026-12-23), not before:** put the real PS2's texture position rule for sprites into the port
+   (`docs/lessons.md`, "Texture positions fall a hair short"; about 4% of the language menu's pixels), and a series of GS accuracy tests: small
+   drawings of our own, replayed with gs4ps2 on the real PS2 and in PCSX2 and compared pixel by pixel. Triangles, perspective textures, mirrored
+   pictures, depth and blending first.
    *Done when:* the first room looks right on the PS3, and question 3 has an answer for at least one VU1 program.
 6. **Sound, movies, saves.** Only for a full port.
 

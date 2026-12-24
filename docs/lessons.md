@@ -507,6 +507,11 @@ they parted.
   stream, as the PS2 does, not packet by packet.
 - **Read every packet form.** One skipped form (REGLIST) made the rest of the frame vanish without an error.
 - **PS2 bilinear filter:** 4-bit weights; across first, then down, each step rounded down. Texture times colour / 128, rounded down.
+  Confirmed on a real PS2.
+- **Texture positions fall a hair short on a real PS2** when a sprite's size (in 1/16 pixel) is not a power of two: every pixel past the start edge that should land
+  exactly on a 1/16-texel step uses the step below. PCSX2's software renderer does this only by chance. With the rule, 0 pixels of six sprites differ from the real PS2;
+  without it up to 1,616 each. The port does not have it yet. Not tested: triangles, ST coordinates, flipped sprites.
+- **An emulator is a reference only until the console can be asked.** The port matched PCSX2 in every pixel and both were wrong in about 4% of them.
   Pixels have their middle on whole numbers, so the RSX needs half a pixel more. Points go to the nearest pixel, half up.
 - **The random seed explains noise.** With the seed from the recording, every point of the PS2's picture could be predicted, which settled how it rounds.
 - **PAL game, 50 or 60 Hz:** make sure a recording is in the right mode. At 50 Hz the picture has 512 lines and everything sits lower.

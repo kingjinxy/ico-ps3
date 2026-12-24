@@ -482,6 +482,8 @@ Left:
   - "Sony Computer Entertainment Europe Presents": 0 of 229,376 pixels different. As shown on the TV, with the stage's tint (149 142 139): 0 different.
   - Language menu, text and logo: equal, but for 18 pixels in one column of the heading. There the exact place is on a whole texel, which the port draws;
     PCSX2 is 1/16 of a texel lower.
+    Known difference, left as it is (user's decision). Cause, from PCSX2 2.8.2's code: its software renderer cuts off the fraction of each step and is
+    1/65,536 of a texel short at the heading's middle. What a real PS2 does there is not known.
   - Noise behind the chosen item: the PS2's points could be worked out from its random seed. Points go to the nearest pixel, half up; blending rounds
     down. The port puts them in the same places. Where points overlap the port can be 1 brighter.
 - The title shows its texts ("New Game", copyright) in the right place, by eye. The castle and logo are 3D and glow effects: stages 3 and 5.
@@ -509,3 +511,52 @@ Four console runs:
 
 Left:
 - Stage 3, when the user says so.
+
+## DATE: 2026-12-23 16:51:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: Towards a real PS2 as the drawing reference
+
+- **Parallel-GS, code read only, not built:** for sprites whose size isn't a power of two it shifts texture positions 1/64 pixel
+  forward ("highly speculative" in its own comment). By calculation, column 256 of the language menu heading would match the port, but
+  columns 189-255 would be 1/16 texel further along than both the port and PCSX2. It can't settle exact rounding, so it was skipped.
+- **gs4ps2 (F0bes, v0.0.3) built outside the repository**, in `~/Documents/gs4ps2`. Three local changes: DHCP on (started from
+  LaunchELF it can't read its `config.txt`), GIF timeout off, log port 18195.
+- **`~/Documents/gs4ps2/gsreplay.py`** sends a PCSX2 GS dump to it and saves the picture after each frame, with the count of pixels that
+  differ from PCSX2's picture at the start of the dump. Tested with a dump from the SH2 repository against a stand-in server that
+  checks the commands but draws nothing.
+- **Left:** a GS dump of ICO's language menu, then the first run on the real PS2. The program itself hasn't run anywhere yet.
+
+## DATE: 2026-12-23 19:36:44 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: The language menu drawn by a real PS2
+
+- **First replay on the user's PS2 (SCPH-30000 series):** the GS dump of the language menu, four frames, through gs4ps2.
+- **Column 256 of the heading is 177 on the real PS2, as in PCSX2's software renderer; the port has 189.** So the 18 pixels are the port's
+  error, not PCSX2's.
+- **PCSX2 is not exact either:** the same dump through the same gs4ps2 in PCSX2 differs from the real PS2 in about 9,650 of 229,376
+  pixels of the drawn picture, by up to 28 levels. The port's match with PCSX2 is therefore not a match with the PS2.
+- **Why gs4ps2 was unreachable at first:** its source brings network drivers from 2022, and the installed ps2sdk's network library is from
+  2026. Rebuilt with the installed drivers it worked. PCSX2 worked with either.
+- **Also changed in the local copy:** fixed address, messages after each stage, RESET goes to the PS2 browser (the jump tested in PCSX2,
+  the button itself not yet confirmed).
+- **Left:** find the PS2's rule for texture positions from these pictures; then decide what the port should do.
+
+## DATE: 2026-12-23 19:59:41 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: The PS2's rule for texture positions
+
+- **How:** a small simulation of the seven visible sprites, first checked against PCSX2 (0 different but for the known 18 pixels and the noise item), then solved for
+  each row's and column's texture position from the real PS2's picture.
+- **The rule:** see `docs/lessons.md`, "Texture positions fall a hair short". It also explains column 256.
+- **Result:** heading, four language names and logo: 0 pixels different from the real PS2 (1,600, 1,616, 1,595, 1,255, 1,586 and 914 without it).
+  The shrink to 224 lines, which was not used to find it: 2 different instead of 6,042. Those 2 are not explained.
+- **Known difference of the port, until changed:** it places textures as PCSX2 does and so differs from the real PS2 in about 4% of this screen's pixels.
+- **RESET** in the local gs4ps2 goes to the PS2 browser: confirmed on the console.
+- **Left:** put the rule into the port's drawing; test triangles, ST coordinates and flipped sprites on the PS2.
+
+## DATE: 2026-12-23 20:11:54 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: Accuracy work put off
+
+- **Decided by the user:** basic graphics first. The sprite rule and a GS accuracy test series are in `PLAN.md` as later work.
+- **Left:** stage 3, rooms and fixed objects, when the user says so.
