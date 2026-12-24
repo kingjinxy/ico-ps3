@@ -1,0 +1,86 @@
+!!ARBvp1.0
+# One vertex of an animated character, as the PS2's vector unit program cluster makes it (ico2/vusrc): moved by two bones with a weight each.
+# In: place, normal, texture place, colour; texcoord 7: first bone's place in c[], weight, second bone's, weight
+# Also cloth, program mesh: one bone that changes nothing, at 267. Numbers as in mesh.vp, but 23: light as it is, light without its last colour to the 4th power, light squared; 24: alpha; 0, or 128 for the texture alone; 1; 1, or 0 then
+# 27-30: the four columns of a bone. gs.c makes the RSX add A0 to every number from 27 up: cgcomp -a cannot write that.
+PARAM c[31] = { program.local[0..30] };
+ADDRESS A0;
+TEMP R0, R1, R2, R3, R4, R5, R6, R7;
+MOV R6, vertex.position;
+MOV R5, vertex.normal;
+MOV R7, vertex.texcoord[7];
+ARL A0.x, R7.x;
+MUL R0.xyz, c[27], R6.x;
+MAD R0.xyz, c[28], R6.y, R0;
+MAD R0.xyz, c[29], R6.z, R0;
+ADD R0.xyz, R0, c[30];
+MUL R1.xyz, c[27], R5.x;
+MAD R1.xyz, c[28], R5.y, R1;
+MAD R1.xyz, c[29], R5.z, R1;
+MUL R2.xyz, R0, R7.y;
+MUL R3.xyz, R1, R7.y;
+ARL A0.x, R7.z;
+MUL R0.xyz, c[27], R6.x;
+MAD R0.xyz, c[28], R6.y, R0;
+MAD R0.xyz, c[29], R6.z, R0;
+ADD R0.xyz, R0, c[30];
+MUL R1.xyz, c[27], R5.x;
+MAD R1.xyz, c[28], R5.y, R1;
+MAD R1.xyz, c[29], R5.z, R1;
+MAD R4.xyz, R0, R7.w, R2;
+MAD R5.xyz, R1, R7.w, R3;
+# on the screen, in steps of 1/16 pixel
+MUL R0, c[0], R4.x;
+MAD R0, c[1], R4.y, R0;
+MAD R0, c[2], R4.z, R0;
+ADD R0, R0, c[3];
+RCP R1.x, R0.w;
+MUL R1.xy, R0, R1.x;
+MUL R1.xy, R1, c[25].x;
+FLR R1.xy, R1;
+MUL R1.xy, R1, c[25].y;
+ADD R1.xy, R1, c[20];
+MUL R1.xy, R1, c[21];
+MUL R1.xy, R1, R0.w;
+MUL R1.z, R0.z, c[21].z;
+MOV R1.w, R0.w;
+MOV result.position, R1;
+# light
+MUL R1, c[4], R5.x;
+MAD R1, c[5], R5.y, R1;
+MAD R1, c[6], R5.z, R1;
+MAD R1, c[7], R5.w, R1;
+MAX R1, R1, c[26].w;
+MUL R2, c[8], R1.x;
+MAD R2, c[9], R1.y, R2;
+MAD R2, c[10], R1.z, R2;
+MAD R3, c[11], R1.w, R2;
+MAX R3, R3, c[26].w;
+MAX R2, R2, c[26].w;
+MUL R2, R2, R2;
+MUL R2, R2, R2;
+MUL R1, R3, R3;
+MUL R3, R3, c[23].x;
+MAD R3, R2, c[23].y, R3;
+MAD R3, R1, c[23].z, R3;
+MAD R2, vertex.texcoord[1], c[25].z, c[25].w;
+FLR R2, R2;
+MUL R3.xyz, R2, R3;
+MUL R3.w, R2.w, c[24].x;
+MIN R3, R3, c[25].z;
+FLR R3, R3;
+MAD R3, R3, c[24].w, c[24].y;
+MUL R3, R3, c[21].w;
+MUL result.texcoord[1], R3, R0.w;
+# texture place
+ADD R2.xy, vertex.texcoord[0], c[22];
+MUL R2.xy, R2, c[22].zwzw;
+MOV R2.z, c[24].z;
+MOV R2.w, R0.w;
+MOV result.texcoord[0], R2;
+MOV result.texcoord[2], vertex.texcoord[2];
+MOV result.texcoord[3], vertex.texcoord[3];
+MOV result.texcoord[4], vertex.texcoord[4];
+MOV result.texcoord[5], vertex.texcoord[5];
+MOV result.texcoord[6], vertex.texcoord[6];
+END

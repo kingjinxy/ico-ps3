@@ -545,3 +545,19 @@ Known differences:
 - When the game leaves out a texture's largest size to save memory, it can ask for smaller sizes without giving their address. The PS2 then shows parts of another texture in
   the distance; the port stays with the size that is there. Seen in the first room.
 - Mipmaps are smoothed by the RSX itself, with finer steps than the PS2's 4 bits.
+
+## Graphics: animated characters (2026-12-23)
+
+Each point of a body follows up to two bones. The game sends the bones (up to 60) for each picture; the points stay the same. `body.vp` blends them on the RSX,
+as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with one bone that changes nothing; its points are copied anew for each picture.
+
+- **`cgcomp -a` cannot write a number chosen by the vertex** (`c[A0.x]`): it drops the operand without a word. Way around: write the bone as fixed numbers and set bit 1 of
+  each instruction's last word after loading ("add A0 to the place"). `start()` in `gs.c` does it.
+- **At most 1024 words are free in the command buffer after `screenRoom()`**, so 60 bones go in parts of 64 numbers.
+- **Texture mode DECAL:** the texture's own colours, no light. Ico's cloth uses it.
+- **Compare moving pictures only after lining up the frames.** The port and the recording start at different counts, and the controller script must start its walk at the
+  same moment. The recorded random seed gives the offset, the position shows whether the walk
+  starts at the same moment. Here: recorder's frame = port's frame + 93, for state and pictures alike. (A walk begun one frame off first made the pictures look like +94.)
+- An earlier note that the emulated PS2 "drops frames" was wrong: two recordings of the same walk are equal in every frame; the recorder only reads the counter late at times.
+- **RPCS3 is not the reference for motion.** After a few seconds of running, Ico is up to 3 units from the PS2's place in RPCS3, but only 0.1 on a real PS3.
+- **Compare pictures from runs without `TIMED`:** with it, loading takes real time, and the room opens at another frame each time.

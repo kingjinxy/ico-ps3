@@ -586,3 +586,39 @@ Left:
 - **Fog from the float depth buffer, mipmaps with `TXL`:** work on the console as in RPCS3.
 - **Speed:** 17 ms for a game frame in the first room, 21 ms in the title, waits for the RSX included. The target now is 33.3 ms. Characters and effects are still to come.
 - **Left:** stage 4, characters.
+
+## DATE: 2026-12-23 22:13:58 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: graphics, stage 4: Ico, in RPCS3
+
+- **Done:** bodies (`cluster`) and cloth (`mesh`) in `gs.c` and `body.vp`. Ico stands and runs in the first room as on the PS2: pose, cloth, horns and hair agree by eye,
+  standing (port 207, PS2 300) and running (307 to 309, PS2 400 to 402).
+- **Movement:** with the frames lined up (+93; the random seed equal in all 307 frames, Ico's place within 3.1 units while he runs), the room is still about 1 pixel off, and not
+  always the same way: standing, the PS2's is 1 right and 1 up; running, 1 left. Not explained: perhaps the camera, perhaps the blur's copies (stage 5).
+- **Brightness:** the PS2's picture is about 12% darker overall. Standing, Ico's right half is darker still on the PS2; probably his shadow (stage 5), not proven.
+- **Unchanged:** language menu and title, 0 pixels different from before.
+- **Not checked:** fading bodies, the extra shine pass, Yorda, enemies; particles are not done. No PS2 code was changed, so no PAL check was needed.
+- **Left:** run on the console. Then stage 5: drawing to other targets, blur, glow, shadows, the test of the picture's alpha, blending by pixel.
+
+## DATE: 2026-12-23 22:31:45 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: graphics, stage 4 on the console: first run compared wrongly, second not finished
+
+- **Run 1:** Ico is drawn with body, cloth, horns and light, standing and running. Not a valid comparison: built with `TIMED=1`, where loading takes real time, so the room opened
+  about 10 steps later than in RPCS3 (66 against 56 steps) and the scripted walk began at another moment of the room. Camera, arms and cloth differ; pictures 9% (running) to 47% (standing) equal.
+  Two RPCS3 runs, one with `TIMED=1` and one without, differ from each other too. For pictures, build without `TIMED`.
+- **Speed:** the last 120 steps, with no loading or saving, took 4.0 s: the intended 30 FPS. How much time is to spare with Ico drawn is not measured yet.
+- **Run 2:** without `TIMED`, with `STATE=1`. No finished results after 60 s; a little later the console no longer answered on the network. Cause unknown; the log on its disk may tell.
+- **Left:** read that log, then repeat the comparison.
+
+## DATE: 2026-12-23 22:46:45 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: graphics, stage 4 on the console: closer to the PS2 than RPCS3 is
+
+- **Run 2's freeze:** the game never started (no log was ever written). It was launched 30 s after run 1; the rule is a minute. Most likely the cause; run 3, the same program, went through.
+- **Run 3** (without `TIMED`, with `STATE=1`), against the PS2 recording: random seed equal in all frames. Ico's place: within 0.001 units while standing (frames 62 to 239),
+  within 0.1 while running and after. RPCS3: 0.025 and 3.0. So RPCS3 calculates something differently from the console; what is not known.
+- **Pictures:** standing, 97.4% equal to RPCS3's, 123 pixels differ by more than 1. Running, only 13% equal, as the camera differs slightly; there the console's room has no shift
+  against the PS2's, while RPCS3's is 1 pixel off. Standing, both are 1 pixel off (PS2's 1 right and 1 up): not explained.
+- **For motion, compare the console with the PS2,** not with RPCS3.
+- **Left:** commit when asked, then stage 5.

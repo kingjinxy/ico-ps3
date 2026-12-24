@@ -76,7 +76,7 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
       look (224 lines) is the default, so that pictures can be compared to the pixel; all 448 lines may become an option.
    2. Textures, text and 2D. *Done when* the title screen looks right. Works on the console since 2026-12-23; texts equal PCSX2's to the pixel there. The title's castle and logo are 3D and glow effects, so the whole title screen moves to stages 3 and 5.
    3. Rooms and fixed objects with light and fog. *Done when* the first room can be recognized. Works on the console since 2026-12-23: the first room and the title's castle, with light, fog and mipmaps.
-   4. Ico and other animated characters.
+   4. Ico and other animated characters. *Done when* Ico looks and moves in the first room as on the PS2. Works on the console since 2026-12-23: pose and place as on the PS2; shadow and blur are stage 5.
    5. Shadows, reflections, blur, fades and the rest. *Done when* the first room matches PCSX2, with the known differences listed.
    6. Measure, then one VU1 program on both the SPU and the RSX.
 

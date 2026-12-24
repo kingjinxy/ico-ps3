@@ -31,7 +31,8 @@ enum { /* registers; those for the second context follow at + 1 */
 typedef struct { float x, y, z, u, v, q; u8 color[4]; u32 none; } __attribute__((aligned(8))) Vertex; /* 32 bytes, see add() */
 typedef struct { u32 image, w, h, psm; } Upload;
 typedef struct { float x, y, z, u, v; u8 color[4]; float normal[4]; } __attribute__((aligned(8))) ModelVertex; /* 40 bytes */
-typedef struct { u32 data, vertices, indices, room; int count, prim, perVertex; } Model; /* count -1: to be made anew */
+typedef struct { ModelVertex v; float bones[4]; } __attribute__((aligned(8))) BodyVertex; /* 56 bytes; which bone * 4, its weight, twice */
+typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; } Model; /* count -1: to be made anew */
 typedef struct { u32 image, palette, sum, look, texa; void *pixels; gcmTexture t; } Texture;
 
 extern gcmContextData *rsx; /* screen.c */
@@ -46,13 +47,17 @@ static Texture textures[TEXTURES];
 static int textureCount;
 static Vertex *vertices, corner[3];
 static u32 verticesAt, programAt[3];
+static const float *bones; /* new ones for body.vp */
+static int boneCount;
+static float solid; /* 0 to 1, for fading */
+static float common[16][4]; /* gsb_MakeCommonMatrix */
 static unsigned char *const programs[3] = {gs_fp, mesh_fp, fog_fp};
 static u32 depthCopy; /* where the GS's memory has a copy of the depth */
 static int used, drawn, corners;
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* is mesh.vp the RSX's vertex program now? does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -222,14 +227,17 @@ static void blend(float *factor)
 
 static void mode(int model)
 {
-    rsxVertexProgram *vp = model ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
+    rsxVertexProgram *vp = model == 2 ? (rsxVertexProgram *)body_vp : model ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
     void *code;
     u32 bytes;
 
-    rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)programs[model], programAt[model], GCM_LOCATION_RSX);
+    rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)programs[!!model], programAt[!!model], GCM_LOCATION_RSX);
     modelProgram = model;
     rsxVertexProgramGetUCode(vp, &code, &bytes);
     rsxLoadVertexProgram(rsx, vp, code);
+    if (model != 2) {
+        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX7, 0, 0, 0, 0, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+    }
     if (model) {
         return; /* the vertices are set for each model */
     }
@@ -325,6 +333,7 @@ static void draw(const Model *model)
     int first = drawn, textured = BITS(regs[PRIM], 4, 1), onAlpha = BITS(test, 0, 1), z = BITS(test, 16, 1) ? BITS(test, 17, 2) : 1, i;
     int depthOn = !BITS(reg(ZBUF), 32, 1), mask = 0, fail = BITS(test, 12, 2), ref = (BITS(test, 4, 8) * 255 + 64) / 128;
     float c[5][4] = {{1, 1, 0, 1 / 256.0f}, {0, 0, 1, 1}, {255, 0.5f, 1 / 255.0f, 1 / 128.0f}, {0, 0, 1, 0}, {0, 128, 16, 1 / 16.0f}};
+    int body = model && model->perVertex >= 5, bonesTo = 27;
     gcmTexture *t = plain;
 
     drawn = used;
@@ -371,24 +380,39 @@ static void draw(const Model *model)
         t = plain = &one.t;
     }
     screenRoom();
-    if (modelProgram != !!model) {
-        mode(!!model);
+    if (modelProgram != (model ? 1 + body : 0)) {
+        mode(model ? 1 + body : 0);
+    }
+    for (; body && boneCount; bones += 4 * i, boneCount -= i) { /* a part at a time, as much as screenRoom() makes room for */
+        i = boneCount < 64 ? boneCount : 64;
+        rsxLoadVertexProgramParameterBlock(rsx, bonesTo, i, bones);
+        bonesTo += i;
+        screenRoom();
     }
     if (model) {
+        int size = body ? sizeof(BodyVertex) : sizeof(ModelVertex);
         u64 offset = reg(XYOFFSET);
         numbers[20][0] = 0.5f - WIDTH / 2 - BITS(offset, 0, 16) / 16.0f;
         numbers[20][1] = 0.5f - HEIGHT / 2 - BITS(offset, 32, 16) / 16.0f;
         numbers[22][2] = t->width;
         numbers[22][3] = t->height;
-        if (textured && BITS(tex0, 35, 2)) {
+        if (body) {
+            int alone = textured && BITS(tex0, 35, 2) == 1; /* DECAL: the texture's own colours */
+            numbers[24][1] = alone ? 128 : 0;
+            numbers[24][3] = !alone;
+        }
+        if (textured && BITS(tex0, 35, 2) > body) {
             NOT_YET("a model with another texture function (TFX)");
         }
         rsxLoadVertexProgramParameterBlock(rsx, numbersNew ? 0 : 20, numbersNew ? 27 : 5, numbers[numbersNew ? 0 : 20]);
         numbersNew = 0;
-        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_POS, 0, model->vertices, sizeof(ModelVertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
-        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX0, 0, model->vertices + 12, sizeof(ModelVertex), 2, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
-        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX1, 0, model->vertices + 20, sizeof(ModelVertex), 4, GCM_VERTEX_DATA_TYPE_U8, GCM_LOCATION_RSX);
-        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_NORMAL, 0, model->vertices + 24, sizeof(ModelVertex), 4, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_POS, 0, model->vertices, size, 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX0, 0, model->vertices + 12, size, 2, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX1, 0, model->vertices + 20, size, 4, GCM_VERTEX_DATA_TYPE_U8, GCM_LOCATION_RSX);
+        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_NORMAL, 0, model->vertices + 24, size, 4, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+        if (body) {
+            rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX7, 0, model->vertices + sizeof(ModelVertex), size, 4, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+        }
     }
     if (model) {
         c[0][2] = (float)((int)(reg(TEX1) >> 32 << 20) >> 20) / 16; /* K */
@@ -570,15 +594,17 @@ void gsForgetModel(u32 data)
 static void copy(Model *m, const u32 *from, int quads)
 {
     const u32 *p, *end = from + 4 * quads;
-    ModelVertex *to;
+    volatile u64 *to;
     u16 *index;
     u32 bytes;
-    int n = 0, vertices = 0, i, j;
+    int n = 0, vertices = 0, i, j, size, each = 0, cloth = vector.program == 4;
 
-    for (p = from; p < end && (p[3] >> 24 & 0x7F) == 0x6C; p += 4 * BITS(p[3], 16, 8) + 4) {
+    /* cloth: a colour after the tag, and a command after each strip */
+    for (p = from; p < end && (p[3] >> 24 & 0x7F) == 0x6C; p += 4 * (BITS(p[3], 16, 8) + 1 + cloth)) {
         n = p[4] & 0x7FFF;
         vertices += n;
-        m->perVertex = n ? (BITS(p[3], 16, 8) - 1) / n : 0;
+        each = n ? (BITS(p[3], 16, 8) - 1 - cloth) / n : 0;
+        m->perVertex = cloth ? 6 : each;
         m->prim = BITS(p[5], 15, 11);
     }
     m->count = 0;
@@ -589,7 +615,8 @@ static void copy(Model *m, const u32 *from, int quads)
         NOT_YET("a model with over 65536 vertices");
         return;
     }
-    bytes = (vertices * sizeof *to + 3 * vertices * sizeof *index + 127) & ~127;
+    size = m->perVertex >= 5 ? sizeof(BodyVertex) : sizeof(ModelVertex);
+    bytes = (vertices * size + 3 * vertices * sizeof *index + 127) & ~127;
     if (bytes > m->room) {
         if (modelUsed + bytes > MODEL_BYTES) {
             NOT_YET("memory for models full");
@@ -598,24 +625,34 @@ static void copy(Model *m, const u32 *from, int quads)
         m->vertices = modelUsed, m->room = bytes;
         modelUsed += bytes;
     }
-    to = (ModelVertex *)(modelBytes + m->vertices);
-    index = (u16 *)(to + vertices);
-    m->indices = m->vertices + vertices * sizeof *to;
-    for (i = 0, p = from; p < end && (p[3] >> 24 & 0x7F) == 0x6C; p += 4 * BITS(p[3], 16, 8) + 4) {
-        const float *v = (float *)p + 8;
+    to = (u64 *)(modelBytes + m->vertices);
+    index = (u16 *)(modelBytes + m->vertices + vertices * size);
+    m->indices = m->vertices + vertices * size;
+    for (i = 0, p = from; p < end && (p[3] >> 24 & 0x7F) == 0x6C; p += 4 * (BITS(p[3], 16, 8) + 1 + cloth)) {
+        const float *v = (float *)p + 8 + 4 * cloth;
         int strip = 0;
 
-        for (n = p[4] & 0x7FFF; n; n--, i++, v += 4 * m->perVertex) {
-            const float *st = v + 4 * m->perVertex - 8, *color = st + 4;
-            union { ModelVertex v; u64 parts[5]; } new = {{v[0], v[1], v[2], st[0], st[1], {color[0], color[1], color[2], color[3]}, {0, 0, 0, 0}}};
+        for (n = p[4] & 0x7FFF; n; n--, i++, v += 4 * each) {
+            const float *st = v + 4 * each - (cloth ? 4 : 8), *color = cloth ? (float *)p + 8 : st + 4;
+            union { BodyVertex b; ModelVertex v; u64 parts[7]; } new = {{{v[0], v[1], v[2], st[0], st[1], {color[0], color[1], color[2], color[3]}, {0, 0, 0, 0}}}};
 
-            if (m->perVertex > 3) {
+            if (each > 3 - cloth) {
                 memcpy(new.v.normal, v + 4, 16);
             }
-            for (j = 0; j < 5; j++) {
-                ((volatile u64 *)&to[i])[j] = new.parts[j];
+            if (m->perVertex == 5) { /* the bones' places in VU1's memory, after 16 quadwords */
+                new.v.normal[3] = 1;
+                new.b.bones[0] = ((s32 *)v)[8] - 16, new.b.bones[1] = v[9], new.b.bones[2] = ((s32 *)v)[10] - 16, new.b.bones[3] = v[11];
             }
-            strip = st[3] < 1 ? 1 : strip + 1; /* 0 marks the first of a strip */
+            if (cloth) {
+                new.b.bones[0] = new.b.bones[2] = 240, new.b.bones[1] = 1, new.b.bones[3] = 0;
+                if (each == 2) { /* no light, see model() */
+                    new.v.normal[3] = 1;
+                }
+            }
+            for (j = 0; j < size / 8; j++) {
+                *to++ = new.parts[j];
+            }
+            strip = !cloth && st[3] < 1 ? 1 : strip + 1; /* 0 marks the first of a strip */
             if (strip > 2) {
                 for (j = 2; j >= 0; j--) {
                     ((volatile u16 *)index)[m->count++] = i - j;
@@ -629,10 +666,11 @@ static void model(const u32 *data, int quads)
 {
     u32 at = (u32)(u64)data;
     int i, way = vector.routine;
+    float place[2] = {numbers[22][0], numbers[22][1]}, light[8][4];
     Model *m, moved;
 
-    if (vector.program != 1 && vector.program != 2) {
-        NOT_YET("animated characters");
+    if (vector.program < 1 || vector.program > 4) {
+        NOT_YET("particles");
         return;
     }
     for (i = at / 16 % MODELS; models[i].data && models[i].data != at; i = (i + 1) % MODELS) {
@@ -646,7 +684,8 @@ static void model(const u32 *data, int quads)
         }
         m->data = at, m->count = -1;
     }
-    if (m->count < 0) {
+    if (m->count < 0 || (vector.program == 4 && m->list != screenSent)) { /* the game writes cloth again for each picture */
+        m->list = screenSent;
         copy(m, data, quads);
         rsxInvalidateVertexCache(rsx);
     }
@@ -657,17 +696,39 @@ static void model(const u32 *data, int quads)
         NOT_YET("a model whose vertices do not fit the program");
         return;
     }
-    numbers[23][0] = vector.program == 2 && (way == 32 || way == 36);
-    numbers[23][1] = vector.program == 2 && way == 34;
-    numbers[23][2] = vector.program == 1 || way == 38;
-    numbers[24][0] = way != 38;
-    numbers[24][1] = way == 38;
+    if (vector.program == 4) {
+        numbers[23][0] = way != 24, numbers[23][1] = 0, numbers[23][2] = way == 24;
+        numbers[24][0] = 1;
+        if (way == 20) { /* no light: 1 for all colours */
+            memcpy(light, numbers[4], sizeof light);
+            memset(numbers[4], 0, sizeof light);
+            numbers[7][3] = numbers[11][0] = numbers[11][1] = numbers[11][2] = 1;
+            numbersNew = 1;
+        }
+    } else if (vector.program == 3) {
+        numbers[23][0] = way == 20, numbers[23][1] = way == 22, numbers[23][2] = way == 24;
+        numbers[24][0] = way == 24 ? solid : 1;
+        if (way != 24) {
+            numbers[22][0] = numbers[22][1] = 0;
+        }
+    } else {
+        numbers[23][0] = vector.program == 2 && (way == 32 || way == 36);
+        numbers[23][1] = vector.program == 2 && way == 34;
+        numbers[23][2] = vector.program == 1 || way == 38;
+        numbers[24][0] = way != 38;
+        numbers[24][1] = way == 38;
+    }
     numbers[24][2] = 1;
     set(PRIM, m->prim);
     draw(NULL);
     moved = *m;
     moved.vertices += modelBytesAt, moved.indices += modelBytesAt;
     draw(&moved);
+    numbers[22][0] = place[0], numbers[22][1] = place[1];
+    if (vector.program == 4 && way == 20) {
+        memcpy(numbers[4], light, sizeof light);
+        numbersNew = 1;
+    }
 }
 
 /* ---- the lists: DMA tags, codes for the vector interface (VIF), packets for the GS ---- */
@@ -765,7 +826,16 @@ static void routine(int n)
         memcpy(numbers[0], data, 64);
         memcpy(numbers[12], data + 32, 64);
         numbersNew = 1;
-    } else if (n == 18 && data && vector.program == 2) {
+    } else if (n == 16 && data && vector.program == 3) {
+        boneCount = ((u32 *)data)[0] - 1;
+        solid = data[3];
+        bones = data + 4;
+        memcpy(numbers[0], common[4], 64);
+        numbersNew = 1;
+    } else if (n == 16 && data && vector.program == 4) {
+        memcpy(numbers[0], data, 64);
+        numbersNew = 1;
+    } else if (n == 18 && data && vector.program >= 2 && vector.program <= 4) {
         memcpy(numbers[4], data, 128);
         numbersNew = 1;
     } else if (n >= 20) {
@@ -805,8 +875,9 @@ static void vif(const u32 *p, u32 words)
                 if (BITS(vector.unpack, 15, 1)) {
                     vector.data = (float *)p;
                 } else if (BITS(vector.unpack, 0, 24) == 0x100000) { /* gsb_MakeCommonMatrix */
-                    memcpy(numbers[22], (float *)p + 8, 8);
-                    memcpy(numbers[16], (float *)p + 48, 64);
+                    memcpy(common, p, sizeof common);
+                    memcpy(numbers[22], common[2], 8);
+                    memcpy(numbers[16], common[12], 64);
                     numbersNew = 1;
                 }
             }
@@ -835,11 +906,19 @@ static void vif(const u32 *p, u32 words)
 static void start(void)
 {
     int i;
+    void *body;
+    u32 size;
 
     vertices = rsxMemalign(128, VERTICES * sizeof *vertices);
     rsxAddressToOffset(vertices, &verticesAt);
     modelBytes = rsxMemalign(128, MODEL_BYTES);
     rsxAddressToOffset(modelBytes, &modelBytesAt);
+    rsxVertexProgramGetUCode((rsxVertexProgram *)body_vp, &body, &size);
+    for (i = 0; i < size / 4; i += 4) {
+        if (BITS(((u32 *)body)[i + 1], 12, 9) >= 27) {
+            ((u32 *)body)[i + 3] |= 2; /* add A0.x to the number's place */
+        }
+    }
     for (i = 0; i < 3; i++) {
         rsxFragmentProgram *fp = (rsxFragmentProgram *)programs[i];
         void *code, *to = rsxMemalign(64, 4096);
@@ -854,6 +933,7 @@ static void start(void)
 /* dl_Swap: the whole frame */
 int sceDmaSend(void *channel, void *list)
 {
+    static const float still[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
     u32 at = (u32)(u64)list, back[2], bytes;
     int depth = 0, more = 1;
 
@@ -868,6 +948,7 @@ int sceDmaSend(void *channel, void *list)
     depthCopy = 0;
     memset(&gif, 0, sizeof gif);
     vector.data = NULL;
+    boneCount = 0;
     numbersNew = 1;
     /* what the PS2's buffer swap sets */
     regs[FRAME] = 0x40 | 8 << 16;
@@ -879,6 +960,7 @@ int sceDmaSend(void *channel, void *list)
     screenRoom();
     rsxSetCullFaceEnable(rsx, GCM_FALSE);
     mode(0);
+    rsxLoadVertexProgramParameterBlock(rsx, 267, 4, still); /* the bone for cloth, after 60 real ones */
     for (bytes = 2; bytes < 7; bytes++) {
         rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX0 + bytes, 0, 0, 0, 0, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     }
