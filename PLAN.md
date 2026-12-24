@@ -78,9 +78,10 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
    3. Rooms and fixed objects with light and fog. *Done when* the first room can be recognized. Works on the console since 2026-12-23: the first room and the title's castle, with light, fog and mipmaps.
    4. Ico and other animated characters. *Done when* Ico looks and moves in the first room as on the PS2. Works on the console since 2026-12-23: pose and place as on the PS2; shadow and blur are stage 5.
    5. Shadows, reflections, blur, fades and the rest. *Done when* the first room matches PCSX2, with the known differences listed. In RPCS3 since 2026-12-23: drawing to other targets, motion blur, anti-aliasing, glow, shadows. The first room works on the console too, shadow included, at 25.5 ms per step (limit 33.3). The title with its mist works on the console since 2026-12-24, at 31.0 ms per step; particles are not compared with the PS2. Left: reflections, fades, blending by pixel (PABE). The game's own softening (motion blur and `gsb_antiAlias`) stays the default; MSAA, FXAA and SMAA were compared on 2026-12-23 and may become options later, with 720p.
-   6. Measure, then save RSX time (user, 2026-12-24). First the simple savings in the exact blends: done 2026-12-24, 4.7 ms less at the title, 3.5 to 4.1 in the first room, same pixels. Then one test: the full-screen
-      effects (exact blends, glow) as a chain on the SPUs, against the RSX, on the console, for time and exact pixels. They took about 18 of the RSX's 23.7 ms in the first room before the savings; the exact blends that are left there take 7. This matters
-      for 60 FPS; it replaces the VU1 program that was to be tried on both.
+   6. Measure, then save RSX time (user, 2026-12-24). First the simple savings in the exact blends: done 2026-12-24, 4.7 ms less at the title, 3.5 to 4.1 in the first room, same pixels. Then the full-screen
+      effects on the SPUs: motion blur and softening since 2026-12-24 in the normal build (user), exact, 1.5 ms less a frame at 512x448 and 5.5 at 960x720 (median over a replay with title, intro and play). Glow stays on the RSX,
+      where its many small passes are cheaper. **Division of work (user, 2026-12-24):** the SPUs do what must be exact, the RSX what is less particular to the PS2.
+      Left: rooms with mist, and shadow volumes, on the RSX. They decide the title and stages 40 and 42, some of whose frames take over 33.3 ms at 512x448, and whether 720p is possible there.
 
    The game's 13 draw lists stay, filled with PS3 draw commands. Every drawn object gets a number that stays the same (`docs/60fps.md`). Shaders in
    assembly; look at Cg again at stage 5. Step 3's comparison goes on in more rooms meanwhile.

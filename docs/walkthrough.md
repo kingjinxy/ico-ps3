@@ -798,3 +798,92 @@ Left:
 - **Replay:** all 13,724 frames equal, about 5 and a half minutes (drawn from frame 4,600 on), ended by itself, nothing new on the "not yet" list. No freeze.
 - **Pictures** at the three marks and frames 7,000 and 11,700: complete backgrounds, by eye. Not compared with the PS2.
 - **Left:** speed of stages 42, 43 and 40, measured again now that everything is drawn; comparing the intro with the PS2.
+
+## DATE: 2026-12-24 15:23:35 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the picture on the TV was 7% too wide
+
+- **The game** scales height by 448*4 / (512*3) = 1.167 (`gsb_SetVSMatrix`): it reckons with 4:3 for its 512x448. The port showed 960x672 in 720p, 1.43:1.
+- **Now** 896x672 in 720p (4:3 exactly) and 640 wide in 480, as wide as the PS2's own signal (5 clocks of 54 MHz a pixel).
+- **Known difference:** a real TV shows about 1.30:1 by calculation (4:3 is 704 of those pixels at 13.5 MHz wide, 480 lines high), 2.6% narrower than 896. Not measured.
+- 576 also gets 640 now; its shape there is wrong, as the whole 576 question is open. Pictures for comparisons are taken before this step and do not change.
+- Checked in RPCS3 (left edge moved by 32 pixels); not on the console yet, nor in 480.
+
+## DATE: 2026-12-24 16:43:02 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: how fast the RSX would draw 960x720
+
+- New test size: `BIG=1` with `ps3/tests/console.sh` draws 960x720 (`ps3/src/size.h`); the game and its lists still count in 512x448. The normal
+  build stays at 512x448. `PART=N` draws only the first N of each 80 frames and logs the RSX's times.
+- Both sizes ran on the console with the replay of session 2 (`PART=8`). All 13,724 frames are the same as in the earlier replay, both ended with
+  DONE, three pictures of each look complete (by eye). Not run in RPCS3.
+- The RSX's time for a frame's list, in ms, from 684 frames (the last 4 of each 8). Not in it: shrinking for the TV (0.3 and 1.8) and copying to it.
+
+| Stage | 512x448 median | 95% under | over 33.3 | 960x720 median | 95% under | over 33.3 |
+|---|---|---|---|---|---|---|
+| 1 (title) | 26.4 | 43.2 | 24% | 63.0 | 117.1 | 97% |
+| 41 | 24.0 | 26.9 | 0% | 48.0 | 51.8 | 100% |
+| 42 | 31.8 | 39.5 | 42% | 79.7 | 97.4 | 94% |
+| 43 | 25.3 | 32.6 | 0% | 50.4 | 76.0 | 100% |
+| 45 | 23.4 | 32.4 | 4% | 51.5 | 92.4 | 97% |
+| 40 | 27.8 | 47.9 | 25% | 73.9 | 138.3 | 95% |
+| 3 (played) | 16.0 | 17.2 | 0% | 39.6 | 46.3 | 100% |
+| all | 25.2 | | 15% | 58.5 | | 98% |
+
+- 3 times the pixels take 2.4 times as long (median). Read as fixed + per pixel: about 6 and 17 ms at 512x448, so most of the time goes to pixels.
+- Known limits of the 960x720 version: effects that read the picture do so in steps of the PS2's pixels, small targets keep their size, textures are
+  0.8 levels finer everywhere (also the title's mist, which should be left alone).
+- Left: 512x448 itself is too slow in stages 1, 40 and 42; cheaper pixel programs come before any higher resolution.
+
+## DATE: 2026-12-24 17:27:22 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: full-screen effects on the SPUs, first two runs on the console: same pixels, not yet faster
+
+- **Built:** `SPU=1` with `ps3/tests/console.sh`. `ps3/src/effects.h` (part of `gs.c`) collects sprites that read a drawn picture and need no depth; the RSX copies the
+  pictures to main memory, waits for five SPUs (`ps3/spu/effects.c`, `pixels.h`) and copies the results back. Not in the normal build. Not run in RPCS3.
+- **PC test of the pixel arithmetic** against exact.fp's steps: 41 million random pixels, all equal, except blends by the picture's own alpha: up to 0.4% differ by 1.
+- **Console, 512x448 and 960x720:** both ended with DONE, game state the same in all 13,724 frames, three pictures each equal to the RSX's in every pixel (one with glow on the SPUs).
+- **Time:** slower than the RSX alone: 25.2 to 27.2 ms (512x448) and 57.5 to 64.1 (960x720) with motion blur and softening on the SPUs, more with glow. One pass took the SPUs
+  2.0 and 5.8 ms, the RSX 1.35 and 4.0.
+- **Cause:** the SPUs' own loops, about 135 cycles a pixel. My first guess, that they waited for each other, was wrong (0.1 ms, measured in the second run).
+- **Changed, not yet run:** a loop for each common case, 8 pixels at a time without jumps; same PC test passed.
+- **RSX time by kind** (ms a frame, on average, 512x448 / 960x720):
+
+| Stage | Rooms (with the title's mist) | Shadow volumes | Exact smoothed passes | Ico's shadow laid over | Glow's small targets |
+|---|---|---|---|---|---|
+| 1 (title) | 12.9 / 33.0 | 1.9 / 5.6 | 1.4 / 4.0 | - / 3.0 | 4.0 / 4.5 |
+| 42 | 13.2 / 30.6 | 3.5 / 9.6 | 5.4 / 16.0 | 2.0 / 5.8 | 0.7 / 1.3 |
+| 40 | 11.9 / 29.3 | 5.8 / 19.0 | 5.4 / 16.0 | 2.5 / 7.3 | 0.7 / 1.3 |
+| 3 (played) | 4.0 / 7.6 | 0.6 / 1.6 | 5.4 / 16.0 | 1.1 / 3.3 | 0.7 / 1.3 |
+
+## DATE: 2026-12-24 17:36:41 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: full-screen effects on the SPUs, runs 3 and 4 with faster loops: faster than the RSX, same pixels
+
+- **Console, both sizes:** DONE, game state the same in all 13,724 frames, three pictures each equal to the RSX's in every pixel.
+- **Saved per frame**, median of the same frames with all on the RSX, waiting and copying included; motion blur and softening on five SPUs:
+
+| Stage | 512x448 | 960x720 | 960x720 now |
+|---|---|---|---|
+| 1 (title) | 0.2 ms | 0.6 ms | 62.8 ms |
+| 41 | 0.2 | 0.7 | 49.1 |
+| 42 | 2.5 | 8.2 | 72.0 |
+| 43 | -0.4 | 5.4 | 42.8 |
+| 45 | 1.7 | 5.5 | 45.7 |
+| 40 | 2.5 | 8.2 | 66.1 |
+| 3 (played) | 2.7 | 8.4 | 30.2 (20 frames, none over 33.3) |
+| all | 1.5 | 5.5 | 52.4 |
+
+- **One pass** takes the SPUs 0.4 to 0.7 ms (512x448) and 1.1 to 1.9 (960x720), before 2.0 and 5.8; the RSX 1.35 and 4.0.
+- **Glow's small passes too:** saves less (0.8 and 4.0 ms over all). They are better left on the RSX.
+- **Not in the times:** shrinking for the TV (0.3, 1.8) and the copy to it; the PPU's work to prepare the sprites.
+- **Left:** a decision whether this goes into the normal build; cheaper rooms, mist and shadow volumes, which decide the title and stages 40 and 42. Nothing committed.
+
+## DATE: 2026-12-24 17:44:06 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: motion blur and softening on the SPUs in the normal build
+
+- **In the normal build now** (user). Back to the RSX: `make -C ps3 EXTRA=-DEFFECTS=0` after deleting `gs.o`, or `EFFECTS=0` with `ps3/tests/console.sh`.
+- **Changed since the console runs:** glow's variant taken out; every way out of the program (quit, stop, time limit, stuck RSX) first ends the SPUs and lets the RSX go on.
+- **Checked:** normal and console build; `ps3/tests/pixels.c` (new): 41 million random pixels equal, blends by the picture's own alpha up to 1 off (0.7%).
+- **Not checked:** this final version has not run on the console, nor quitting while a handover is pending. No `ico2/` file changed, so no PAL check.

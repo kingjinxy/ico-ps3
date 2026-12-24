@@ -10,9 +10,11 @@
  * L3 and R3 together save the picture and write MARK; held for three seconds they end it. The numbers after the last bar: the frame's
  * milliseconds, those without waiting for the screen, the RSX's (two frames before). It beeps once at the start and twice at the end.
  * With FROM nothing is drawn before that game frame, which gets a long replay there much sooner; the game itself does not notice.
+ * With PART only that many of each 80 frames are drawn, and with STATE the RSX's times follow: a list two before, the last picture's shrinking.
  * With STATE a line for each frame instead, as in recordings/NAME/state.txt of tools/ps2_record.
  */
 #include <stdio.h>
+#include "../src/size.h"
 #include <rsx/rsx.h>
 #include <string.h>
 #include <stdlib.h>
@@ -45,6 +47,10 @@
 #ifndef FROM
 #define FROM 0
 #endif
+#ifndef PART
+#define PART 0
+#endif
+#define SKIPPED (lock_execIcoMisc < FROM || (PART && lock_execIcoMisc % 80 >= PART))
 #ifndef STATE
 #define STATE 0
 #endif
@@ -58,6 +64,7 @@ enum { LIMIT = SECONDS, EVERY = 240 / STEP };
 
 extern int padRecord, kernelTimed, kernelTicks, stage_no, current_layout_id, systemStatus[];
 extern int lock_execIcoMisc;
+extern void effectsEnd(void);
 extern unsigned int randNext;
 extern unsigned int boyGObj, girlGObj; /* the game's pointers have 4 bytes */
 extern void GetRootPosition(float *pos, void *obj);
@@ -113,6 +120,7 @@ static void beep(int times)
 static void end(const char *s)
 {
     beep(2);
+    effectsEnd();
     put(s, strlen(s));
     sysUsleep(600000); /* the thread writes the rest */
     sysLv2FsClose(fd);
@@ -128,6 +136,7 @@ static void watch(void *arg)
     }
     put("\nSTOPPED: time is up\n", 21);
     flush();
+    effectsEnd();
     sysProcessExit(0);
 }
 
@@ -188,7 +197,7 @@ int __real_scePadRead(int port, int slot, void *data);
 int __real_debug_TryToGetStartStage(void);
 int __wrap_debug_TryToGetStartStage(void) { return STAGE ? STAGE : __real_debug_TryToGetStartStage(); }
 
-static char copy[512 * 448 * 4]; /* files cannot go straight to or from the RSX's memory */
+static char copy[PICTURE_W * PICTURE_H * 4]; /* files cannot go straight to or from the RSX's memory */
 
 static void save(int asShown)
 {
@@ -206,6 +215,19 @@ static void save(int asShown)
     sysLv2FsClose(f);
 }
 
+/* the RSX writes the time when it gets here */
+static void stamp(int i)
+{
+    extern gcmContextData *rsx;
+    extern void screenRoom(void);
+    if (rsx && (RECORD || PART)) {
+        screenRoom();
+        rsxSetWaitForIdle(rsx);
+        *rsx->current++ = 0x00041800; /* PSL1GHT's rsxSetTimeStamp() is wrong */
+        *rsx->current++ = 0x01000000 | i * 16;
+    }
+}
+
 /* the finished picture of a frame, before it is shrunk for the TV and after */
 void __real_screenShrink(int red, int green, int blue);
 void __wrap_screenShrink(int red, int green, int blue)
@@ -213,7 +235,7 @@ void __wrap_screenShrink(int red, int green, int blue)
     static const int shots[] = {SHOT};
     int i, shot = wanted;
 
-    if (lock_execIcoMisc < FROM) {
+    if (SKIPPED) {
         return;
     }
     wanted = 0;
@@ -235,7 +257,9 @@ void __wrap_screenShrink(int red, int green, int blue)
         }
         save(0);
     }
+    stamp(8);
     __real_screenShrink(red, green, blue);
+    stamp(9);
     if (shot) {
         save(1);
         char s[80];
@@ -262,20 +286,21 @@ int __real_sceDmaSend(void *channel, void *list);
 int __wrap_sceDmaSend(void *channel, void *list)
 {
     extern gcmContextData *rsx;
-    extern void screenRoom(void);
-    int i, r = 0, mine = RECORD && rsx && (u32)(u64)list >= 16;
+    int i, r = 0, mine = (RECORD || PART) && rsx && (u32)(u64)list >= 16;
 
-    if (lock_execIcoMisc < FROM) {
+    if (SKIPPED) {
         return 0;
     }
+#ifdef EFFECTS_ALL
+    extern int effectsMode;
+    effectsMode = lock_execIcoMisc / 80 % 3;
+#endif
     for (i = 0; i < 2; i++) {
         if (i) {
             r = __real_sceDmaSend(channel, list);
         }
         if (mine) {
-            screenRoom();
-            *rsx->current++ = 0x00041800; /* PSL1GHT's rsxSetTimeStamp() is wrong */
-            *rsx->current++ = 0x01000000 | (lists % 4 * 2 + i) * 16;
+            stamp(lists % 4 * 2 + i);
         }
     }
     lists += mine;
@@ -286,7 +311,7 @@ int __real_sceGsSwapDBuff(void *db, int id);
 int __wrap_sceGsSwapDBuff(void *db, int id)
 {
     extern gcmContextData *rsx;
-    if (rsx && lock_execIcoMisc < FROM) {
+    if (rsx && SKIPPED) {
         sysUtilCheckCallback();
         return 0;
     }
@@ -303,6 +328,15 @@ static void state(void *data)
     n += place(s + n, boyGObj);
     n += place(s + n, girlGObj);
     n += sprintf(s + n, " | %04x %d %d %d %d", (d[2] << 8 | d[3]) ^ 0xFFFF, d[6], d[7], d[4], d[5]);
+    if (PART && !SKIPPED && lists > 2) {
+        n += sprintf(s + n, " | %.2f %.2f", (gcmGetTimeStamp((lists - 2) % 4 * 2 + 1) - gcmGetTimeStamp((lists - 2) % 4 * 2)) / 1e6,
+                     (gcmGetTimeStamp(9) - gcmGetTimeStamp(8)) / 1e6);
+        {
+            extern int effectsMode, effectsTrips, effectsSprites;
+            extern float effectsTime, effectsWorked;
+            n += sprintf(s + n, " %d %d %d %.3f %.3f", effectsMode, effectsTrips, effectsSprites, effectsTime, effectsWorked);
+        }
+    }
     if (RECORD) {
         extern long kernelWaited;
         static unsigned long before;

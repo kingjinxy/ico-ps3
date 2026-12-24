@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
+extern void effectsEnd(void);
 extern long write(int fd, const void *buf, unsigned long n);
 
 static void say(const char *s)
@@ -22,6 +23,7 @@ void debug_assertMessage(const char *file, int line, const char *mes)
     unsigned long *sp;
     char no[32];
     sprintf(no, ":%d: ", line);
+    effectsEnd(); /* else the RSX could wait for the SPUs for good */
     say(file), say(no), say(mes), say("\ncalled from:");
     /* the return addresses, for: powerpc64-ps3-elf-addr2line -fe ps3/build/ico.elf ADDRESS... */
     for (sp = __builtin_frame_address(0); sp; sp = (unsigned long *)sp[0]) {

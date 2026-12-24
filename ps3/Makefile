@@ -14,7 +14,7 @@ SRCS += $(patsubst %,ps3/%,$(wildcard src/*.c))
 SRCS += $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/build/pal/data/*.c))
 # The PS2's own versions, so that sorting order and rounding stay the same (rand is in src/ps2libc.c).
 SRCS += sce/libc/stdlib/qsort.c $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/sce/libm/*/*.c))
-OBJS := $(SRCS:%.c=$(OUT)/%.o)
+OBJS := $(SRCS:%.c=$(OUT)/%.o) $(OUT)/effects.o
 
 # Match the EE compiler's assumptions: signed char, no fused multiply-add,
 # type punning and integer wraparound allowed, shared tentative globals.
@@ -68,9 +68,17 @@ $(OUT)/sce/libm/%.o: CFLAGS += -ffixed-fr10 -ffixed-fr11 -ffixed-fr12 -ffixed-fr
 $(OUT)/sce/libm/%.o: EXACT = -v exact=1
 
 # the PS3 library's own headers and pointers
-$(OUT)/ps3/src/screen.o $(OUT)/ps3/src/gs.o: $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c $(OUT)/shaders.h Makefile
+$(OUT)/ps3/src/screen.o $(OUT)/ps3/src/gs.o: $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c $(OUT)/shaders.h $(ROOT)/ps3/src/size.h Makefile
 	@mkdir -p $(@D)
-	$(CC) -std=gnu99 -O2 -mcpu=cell -Wall -fno-tree-vectorize -I$(PS3DEV)/ppu/include -I$(OUT) -c $< -o $@
+	$(CC) -std=gnu99 -O2 -mcpu=cell -Wall -fno-tree-vectorize -I$(PS3DEV)/ppu/include -I$(OUT) $(EXTRA) -c $< -o $@
+
+# the SPUs' program (spu/), as an array in the PPU's
+$(OUT)/ps3/src/gs.o: src/effects.h spu/effects.h
+$(OUT)/effects.o: spu/effects.c spu/effects.h spu/pixels.h
+	@mkdir -p $(@D)
+	$(PS3DEV)/spu/bin/spu-gcc -O3 -Wall $< -o $(OUT)/effects.elf
+	$(PS3DEV)/bin/bin2s -a 128 $(OUT)/effects.elf > $(OUT)/effects.s
+	$(CC) -c $(OUT)/effects.s -o $@
 
 # src/NAME.vp and .fp, vertex and pixel programs in assembly, as arrays NAME_vp and NAME_fp
 $(OUT)/shaders.h: $(wildcard src/*.vp src/*.fp)
@@ -86,6 +94,6 @@ $(OUT)/ico2/common/src/main.o: CFLAGS += -Dmain=icoMain
 $(OUT)/ps3/src/stubs.o: INCS =
 
 clean: # only what this file made: build/ holds other work too
-	rm -rf $(addprefix $(OUT)/,ico2 ps3 sce build ico.elf ptr32.so)
+	rm -rf $(addprefix $(OUT)/,ico2 ps3 sce build ico.elf ptr32.so effects.o effects.s effects.elf)
 
 -include $(OBJS:.o=.d)

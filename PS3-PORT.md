@@ -33,7 +33,7 @@ The math calls are the exception, spread over about 100 files.
 | Scratchpad | An ordinary static buffer | SPU local store for work moved there |
 | VU1 programs | Native: mostly RSX vertex programs | SPU where it measures faster |
 | DMA and VIF1 | Not needed: drawing is taken over higher up | |
-| GIF and GS | RSX calls from the game's own drawing functions | |
+| GIF and GS | RSX calls from the game's own drawing functions; motion blur and softening on five SPUs (`ps3/spu/`), exact | |
 | GS memory | Textures converted at load; effects use RSX render targets | |
 | IPU movies | Skipped | Only the title screen's 60 Hz trailer (`advertise.pss`; decided 2026-12-23). The two 25 fps copies, 261 MB, are not needed. SPU decoder, or convert it beforehand |
 | IOP pad and memory card | Pad: `ps3/src/controller.c`, or a script in `/dev_hdd0/ico/pad.txt` for tests. Memory card: none yet | Save functions |

@@ -589,3 +589,15 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **A frozen RSX: look for a list read wrongly first.** Wait for the RSX after each draw of the bad frame, and print each draw before it is sent. Ours had a target 0 pixels wide. The
   console cannot end a program whose RSX hangs; it must be restarted, so check such values before sending them.
 - **Bit fields for hardware words** (Sony's `sceGifTag`, `sceGs...`) have their first field at the other end on the PPU: search for every structure that is laid over a packet.
+
+## Full-screen effects on the SPUs, and 720p (2026-12-24)
+
+- **Leave the game at its own size and scale only in the drawing code** (`ps3/src/size.h`). ICO's cutscene cameras multiply the picture's width in twice, GS addresses are fixed, and five
+  gameplay checks ask whether something is inside the picture. Scaled only when drawn, none of that changes.
+- **PS2-exact passes over the whole picture suit the SPUs.** Smooth each line of the texture sideways once, then mix two such lines: the same whole numbers as on the PS2, for a fraction of the
+  RSX's time. Rooms, models and many small sprites stay on the RSX.
+- **Measure what an SPU does, not only how long the answer takes.** Times in steps of about 1 ms looked like waiting; a second clock around the work itself showed slow loops.
+- **SPU loops:** no choices inside, one loop for each common case, 8 pixels at a time. 3 times as fast as the plain version. Such arithmetic in GCC's own vectors also runs on the PC, for
+  tests (`ps3/tests/pixels.c`).
+- **Never leave the RSX waiting for SPUs that are gone:** every way out of the program calls `effectsEnd()` first.
+- **Compare before and after in the same frames of a replay**, not the medians of two groups: scenes differ more than the change.
