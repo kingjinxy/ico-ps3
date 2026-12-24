@@ -17,9 +17,9 @@
 #include <rsx/rsx.h>
 #include "shaders.h"
 
-enum { WIDTH = 512, HEIGHT = 448, VERTICES = 1 << 17, TEXTURES = 1024, MODELS = 1 << 13, MODEL_BYTES = 32 << 20 };
+enum { WIDTH = 512, HEIGHT = 448, SHOWN = 224, TARGETS = 24, VERTICES = 1 << 17, TEXTURES = 1024, MODELS = 1 << 13, MODEL_BYTES = 32 << 20 };
 enum { /* registers; those for the second context follow at + 1 */
-    PRIM, RGBAQ, ST, UV, XYZF2, XYZ2, TEX0, CLAMP = 8, XYZF3 = 0xC, XYZ3, TEX1 = 0x14, XYOFFSET = 0x18, MIPTBP = 0x34, TEXA = 0x3B, SCISSOR = 0x40, ALPHA = 0x42,
+    PRIM, RGBAQ, ST, UV, XYZF2, XYZ2, TEX0, CLAMP = 8, XYZF3 = 0xC, XYZ3, TEX1 = 0x14, XYOFFSET = 0x18, MIPTBP = 0x34, TEXA = 0x3B, SCISSOR = 0x40, ALPHA = 0x42, COLCLAMP = 0x46,
     TEST = 0x47, PABE = 0x49, FBA = 0x4A, FRAME = 0x4C, ZBUF = 0x4E, BITBLTBUF = 0x50, TRXPOS, TRXREG, TRXDIR
 };
 /* The PS2 keeps 32 bits of depth. Half of the RSX's range is left over: models reach twice the PS2's greatest number just before the eye. */
@@ -33,31 +33,35 @@ typedef struct { u32 image, w, h, psm; } Upload;
 typedef struct { float x, y, z, u, v; u8 color[4]; float normal[4]; } __attribute__((aligned(8))) ModelVertex; /* 40 bytes */
 typedef struct { ModelVertex v; float bones[4]; } __attribute__((aligned(8))) BodyVertex; /* 56 bytes; which bone * 4, its weight, twice */
 typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; } Model; /* count -1: to be made anew */
+typedef struct { u32 page, wide, height, at; int live; } Target; /* FRAME's FBP; live: not overwritten by a texture since */
 typedef struct { u32 image, palette, sum, look, texa; void *pixels; gcmTexture t; } Texture;
 
 extern gcmContextData *rsx; /* screen.c */
 extern void screenRoom(void);
 extern void screenWait(void);
-extern void screenTarget(u32 color, int height);
-extern u32 screenSent, pictureAt, depthAt;
+extern void screenTarget(u32 color, int wide, int height);
+extern u32 screenSent, pictureAt, shownAt, depthAt;
 
 static u64 regs[256];
 static Upload uploads[1 << 14]; /* by place in the GS's memory */
 static Texture textures[TEXTURES];
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[3];
+static u32 verticesAt, programAt[8];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[3] = {gs_fp, mesh_fp, fog_fp};
+static unsigned char *const programs[8] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp};
+static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
+static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
+static float area; /* of the largest sprite that waits, in pixels */
 static u32 depthCopy; /* where the GS's memory has a copy of the depth */
 static int used, drawn, corners;
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp; does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -117,9 +121,69 @@ void gsForget(u32 image)
 static void mode(int model);
 static gcmTexture *fog(u64 tex0);
 static gcmTexture plainTexture(int w, int h, u32 at);
+static void setTexture(int unit, gcmTexture *t);
+static void redraw(int program, gcmTexture *from, gcmTexture *palette, gcmTexture *to);
+static gcmTexture large(int h);
+
+/* the target at this place in the GS's memory (in 256 bytes) with lines this wide */
+static Target *targetAt(u32 place, u32 wide)
+{
+    int i;
+    for (i = 0; i < TARGETS && targets[i].at; i++) {
+        if (targets[i].page * 32 == place && targets[i].wide == wide) {
+            return &targets[i];
+        }
+    }
+    return NULL;
+}
+
+/* something else is stored there now */
+static void overwritten(u32 place)
+{
+    int i;
+    for (i = 0; i < TARGETS && targets[i].at; i++) {
+        if (targets[i].page * 32 == place) {
+            targets[i].live = 0;
+        }
+    }
+}
+
+static void aim(Target *t)
+{
+    if (t != target) {
+        screenRoom();
+        rsxSetWaitForIdle(rsx);
+        screenTarget(t->at, t->wide, HEIGHT);
+        target = t;
+    }
+}
+
+/* the game draws here now: a new target if need be; a texture in the same place is gone, and a target with other lines too */
+static Target *drawInto(u64 frame)
+{
+    u32 page = BITS(frame, 0, 9), wide = BITS(frame, 16, 6) * 64;
+    Target *t = targetAt(page * 32, wide);
+
+    if (!t) {
+        for (t = targets; t->at; t++) {
+            if (t == &targets[TARGETS - 1]) {
+                NOT_YET("more than 24 targets");
+                return NULL;
+            }
+        }
+        *t = (Target){page, wide, HEIGHT};
+        rsxAddressToOffset(rsxMemalign(128, wide * HEIGHT * 4), &t->at);
+    }
+    overwritten(page * 32);
+    t->live = 1;
+    uploads[page * 32].image = 0;
+    return t;
+}
 
 static gcmTexture *texture(u64 tex0)
 {
+    static gcmTexture drawnTexture;
+    Target *from = targetAt(BITS(tex0, 0, 14), BITS(tex0, 14, 6) * 64);
     Upload *up = &uploads[BITS(tex0, 0, 14)];
     int w = 1 << BITS(tex0, 26, 4), h = 1 << BITS(tex0, 30, 4), psm = BITS(tex0, 20, 6), i, old = -1, levels = 1, size = w * h;
     Upload *smaller[4] = {up};
@@ -128,6 +192,26 @@ static gcmTexture *texture(u64 tex0)
 
     if (psm == 0x1B && depthCopy && BITS(tex0, 0, 14) == depthCopy) {
         return fog(tex0);
+    }
+    if (from && from->live && psm < 2) {
+        screenRoom();
+        rsxSetWaitForIdle(rsx);
+        rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
+        drawnTexture = plainTexture(from->wide, from->height, from->at);
+        if (psm && BITS(regs[TEXA], 15, 1)) { /* no alpha where the colour is 0 */
+            static gcmTexture result;
+            if (!result.offset) {
+                result = large(HEIGHT);
+            }
+            if (from->wide != WIDTH || BITS(regs[TEXA], 0, 8) != 128) {
+                NOT_YET("another drawn texture whose alpha depends on its colour");
+            }
+            redraw(4, &drawnTexture, NULL, &result);
+            drawnTexture = result;
+        }
+        drawnTexture.width = w < from->wide ? w : from->wide;
+        drawnTexture.height = h < from->height ? h : from->height;
+        return &drawnTexture;
     }
     if (!up->image || up->psm != psm || (psm > 2 && !palette)) {
         NOT_YET("a texture that was drawn, or stored in another way");
@@ -191,10 +275,28 @@ static gcmTexture *texture(u64 tex0)
 
 /* ---- drawing ---- */
 
-/* the blend (A - B) * C + D, as this pixel * factor + the picture's * the RSX's own factor; the first is done in gs.fp */
-static void blend(float *factor)
+/* Shadow.c counts sides: +4 for the front, 252 for the back, which is -4 as the PS2 then lets colours run over 255. The RSX cannot: add() makes such a
+ * colour positive and its alpha 0, and draw() takes those off in a second round. */
+static inline int runsOver(void)
+{
+    return !(regs[COLCLAMP] & 1) && BITS(regs[PRIM], 4, 3) == 4 && BITS(reg(ALPHA), 0, 8) == 0x68;
+}
+
+/* must exact.fp do the blend? What the RSX cannot do, and large sprites that mix with the picture: there its rounding would show */
+static int exactly(int model)
 {
     u64 a = reg(ALPHA);
+    int mixes = BITS(a, 0, 2) == 1 || BITS(a, 2, 2) == 1;
+
+    return !model && BITS(regs[PRIM], 6, 1) && BITS(a, 6, 2) == 1 && BITS(regs[PRIM], 0, 3) == 6
+        && (BITS(reg(TEST), 14, 1) || BITS(a, 4, 2) == 1 || (mixes && area > WIDTH * HEIGHT / 8));
+}
+
+/* the blend (A - B) * C + D, as this pixel * factor + the picture's * the RSX's own factor; the first is done in gs.fp */
+static void blend(float *factor, int exact)
+{
+    static gcmTexture under;
+    u64 a = reg(ALPHA), test = reg(TEST);
     int A = BITS(a, 0, 2), B = BITS(a, 2, 2), C = BITS(a, 4, 2), D = BITS(a, 6, 2), fix = BITS(a, 32, 8);
     int src = (A == 0) - (B == 0), dst = (A == 1) - (B == 1), into;
     u32 one = fix > 127 ? 255 : (fix * 255 + 64) / 128;
@@ -206,6 +308,31 @@ static void blend(float *factor)
     }
     if (regs[PABE] & 1) {
         NOT_YET("blending by pixel (PABE)");
+    }
+    if (exact) {
+        float place[4] = {src, dst, 0, 0}, flags[4] = {BITS(test, 14, 1), BITS(test, 15, 1), C == 1, 0};
+
+        if (!under.offset) {
+            under = large(HEIGHT);
+        }
+        factor[0] = C == 0, factor[1] = C == 2 ? fix : 0;
+        rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX7, place);
+        rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_COLOR0, flags);
+        rsxSetWaitForIdle(rsx);
+        { /* PSL1GHT's rsxSetTransferImage() does the same with a format without alpha: on the console every alpha is 255 then */
+            gcmTransferScale a = {.conversion = GCM_TRANSFER_CONVERSION_TRUNCATE, .format = GCM_TRANSFER_SCALE_FORMAT_A8R8G8B8, .operation = GCM_TRANSFER_OPERATION_SRCCOPY,
+                                  .clipW = target->wide, .clipH = HEIGHT, .outW = target->wide, .outH = HEIGHT, .ratioX = 1 << 20, .ratioY = 1 << 20,
+                                  .inW = target->wide, .inH = HEIGHT, .pitch = target->wide * 4, .origin = GCM_TRANSFER_ORIGIN_CORNER,
+                                  .interp = GCM_TRANSFER_INTERPOLATOR_NEAREST, .offset = target->at};
+            gcmTransferSurface b = {.format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8, .pitch = WIDTH * 4, .offset = under.offset};
+            rsxSetTransferScaleMode(rsx, GCM_TRANSFER_LOCAL_TO_LOCAL, GCM_TRANSFER_SURFACE);
+            rsxSetTransferScaleSurface(rsx, &a, &b);
+        }
+        rsxSetWaitForIdle(rsx);
+        rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
+        setTexture(1, &under);
+        rsxSetBlendEnable(rsx, GCM_FALSE);
+        return;
     }
     if (C == 1) {
         NOT_YET("blending by the picture's alpha");
@@ -227,18 +354,19 @@ static void blend(float *factor)
 
 static void mode(int model)
 {
-    rsxVertexProgram *vp = model == 2 ? (rsxVertexProgram *)body_vp : model ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
+    rsxVertexProgram *vp = model == 2 ? (rsxVertexProgram *)body_vp : model == 1 ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
+    int pixels = model > 3 ? model + 2 : model == 3 ? 3 : !!model;
     void *code;
     u32 bytes;
 
-    rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)programs[!!model], programAt[!!model], GCM_LOCATION_RSX);
+    rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)programs[pixels], programAt[pixels], GCM_LOCATION_RSX);
     modelProgram = model;
     rsxVertexProgramGetUCode(vp, &code, &bytes);
     rsxLoadVertexProgram(rsx, vp, code);
     if (model != 2) {
         rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX7, 0, 0, 0, 0, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     }
-    if (model) {
+    if (model == 1 || model == 2) {
         return; /* the vertices are set for each model */
     }
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_POS, 0, verticesAt, sizeof(Vertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
@@ -261,28 +389,15 @@ static gcmTexture plainTexture(int w, int h, u32 at)
                         .remap = 0xaae4, .width = w, .height = h, .depth = 1, .location = GCM_LOCATION_RSX, .pitch = w * 4, .offset = at}; /* each colour from itself */
 }
 
-/* ZFog.c reads the depth as a picture with palette; made here as a picture of its own */
-static gcmTexture *fog(u64 tex0)
+/* a texture drawn anew, pixel by pixel, with another program of programs[] */
+static void redraw(int program, gcmTexture *from, gcmTexture *palette, gcmTexture *to)
 {
-    static gcmTexture result, palette, depth;
-    static u32 *colors;
     static Vertex *v;
     static u32 vAt;
     float c[2][4] = {{255, 0.5f, 1 / 65536.0f, 1 / 256.0f}, {-110, 1 + 1 / 262144.0f, 0.5f / 256, 0}};
-    Upload *up = &uploads[BITS(tex0, 37, 14)];
     int i, j;
 
-    if (!up->image) {
-        return NULL;
-    }
     if (!v) {
-        u32 at;
-        rsxAddressToOffset(rsxMemalign(128, WIDTH * 512 * 4), &at);
-        result = plainTexture(WIDTH, 512, at);
-        colors = rsxMemalign(128, 1024);
-        rsxAddressToOffset(colors, &at);
-        palette = plainTexture(256, 1, at);
-        depth = plainTexture(WIDTH, HEIGHT, depthAt);
         v = rsxMemalign(128, 4 * sizeof *v);
         rsxAddressToOffset(v, &vAt);
         for (i = 0; i < 4; i++) {
@@ -293,18 +408,16 @@ static gcmTexture *fog(u64 tex0)
             }
         }
     }
-    for (i = 0; i < 256; i++) {
-        u32 c = ((u32 *)(u64)up->image)[(i & ~0x18) | (i & 8) << 1 | (i & 16) >> 1]; /* a number made by the game, not bytes from the disc */
-        colors[i] = (c & 0xFF00FF00) | (c & 0xFF) << 16 | (c >> 16 & 0xFF);
-    }
     screenRoom();
     rsxSetWaitForIdle(rsx);
     rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
-    screenTarget(result.offset, HEIGHT);
+    screenTarget(to->offset, WIDTH, HEIGHT);
     mode(0);
-    rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)fog_fp, programAt[2], GCM_LOCATION_RSX);
-    setTexture(0, &depth);
-    setTexture(1, &palette);
+    rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)programs[program], programAt[program], GCM_LOCATION_RSX);
+    setTexture(0, from);
+    if (palette) {
+        setTexture(1, palette);
+    }
     rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX2, c[0]);
     rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX3, c[1]);
     rsxSetDepthTestEnable(rsx, GCM_FALSE);
@@ -313,13 +426,57 @@ static gcmTexture *fog(u64 tex0)
     rsxSetAlphaTestEnable(rsx, GCM_FALSE);
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_POS, 0, vAt, sizeof(Vertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX0, 0, vAt + 12, sizeof(Vertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+    if (program == 5) { /* only marks: the stencil becomes 1 where alpha is 128 or more */
+        rsxClearSurface(rsx, GCM_CLEAR_S);
+        rsxSetColorMask(rsx, 0);
+        rsxSetAlphaTestEnable(rsx, GCM_TRUE);
+        rsxSetAlphaFunc(rsx, GCM_EQUAL, 255);
+        rsxSetStencilTestEnable(rsx, GCM_TRUE);
+        rsxSetStencilMask(rsx, 1);
+        rsxSetStencilFunc(rsx, GCM_ALWAYS, 1, 1);
+        rsxSetStencilOp(rsx, GCM_KEEP, GCM_KEEP, GCM_REPLACE);
+    }
     rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, 0, 4);
     rsxSetWaitForIdle(rsx);
     rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
     screenRoom();
-    screenTarget(pictureAt, HEIGHT);
+    screenTarget(target->at, target->wide, HEIGHT);
     mode(0);
     rsxTextureControl(rsx, 1, GCM_FALSE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+}
+
+/* a new texture as large as the picture */
+static gcmTexture large(int h)
+{
+    u32 at;
+    rsxAddressToOffset(rsxMemalign(128, WIDTH * h * 4), &at);
+    return plainTexture(WIDTH, h, at);
+}
+
+/* ZFog.c reads the depth as a picture with palette; made here as a picture of its own */
+static gcmTexture *fog(u64 tex0)
+{
+    static gcmTexture result, palette, depth;
+    static u32 *colors;
+    Upload *up = &uploads[BITS(tex0, 37, 14)];
+    int i;
+
+    if (!up->image) {
+        return NULL;
+    }
+    if (!colors) {
+        u32 at;
+        result = large(512);
+        colors = rsxMemalign(128, 1024);
+        rsxAddressToOffset(colors, &at);
+        palette = plainTexture(256, 1, at);
+        depth = plainTexture(WIDTH, HEIGHT, depthAt);
+    }
+    for (i = 0; i < 256; i++) {
+        u32 c = ((u32 *)(u64)up->image)[(i & ~0x18) | (i & 8) << 1 | (i & 16) >> 1]; /* a number made by the game, not bytes from the disc */
+        colors[i] = (c & 0xFF00FF00) | (c & 0xFF) << 16 | (c >> 16 & 0xFF);
+    }
+    redraw(2, &depth, &palette, &result);
     return &result;
 }
 
@@ -333,19 +490,18 @@ static void draw(const Model *model)
     int first = drawn, textured = BITS(regs[PRIM], 4, 1), onAlpha = BITS(test, 0, 1), z = BITS(test, 16, 1) ? BITS(test, 17, 2) : 1, i;
     int depthOn = !BITS(reg(ZBUF), 32, 1), mask = 0, fail = BITS(test, 12, 2), ref = (BITS(test, 4, 8) * 255 + 64) / 128;
     float c[5][4] = {{1, 1, 0, 1 / 256.0f}, {0, 0, 1, 1}, {255, 0.5f, 1 / 255.0f, 1 / 128.0f}, {0, 0, 1, 0}, {0, 128, 16, 1 / 16.0f}};
-    int body = model && model->perVertex >= 5, bonesTo = 27;
+    int body = model && model->perVertex >= 5, bonesTo = 27, exact = exactly(!!model), over = runsOver(), way = model ? 1 + body : textured ? 3 * exact : 4 + exact;
     gcmTexture *t = plain;
+    Target *into;
 
     drawn = used;
+    area = 0;
     if (first == used && !model) {
         return;
     }
-    if (BITS(frame, 0, 9) != 0x40) {
-        NOT_YET("drawing somewhere else than the picture");
+    if (BITS(frame, 24, 6) > 1) {
+        NOT_YET("drawing in another format");
         return;
-    }
-    if (BITS(test, 14, 1)) {
-        NOT_YET("the test of the picture's alpha");
     }
     if (textured) {
         if (!(t = texture(tex0))) {
@@ -364,8 +520,12 @@ static void draw(const Model *model)
         c[0][2] = BITS(reg(TEX1), 5, 1);
         if (!BITS(tex0, 34, 1)) {
             c[3][2] = 0, c[3][3] = 128;
+        } else if (BITS(tex0, 20, 6) == 1 && !BITS(regs[TEXA], 15, 1)) {
+            c[3][2] = 0, c[3][3] = BITS(regs[TEXA], 0, 8);
+        } else if (t->format & GCM_TEXTURE_FORMAT_LIN && BITS(tex0, 20, 6) < 2) { /* drawn: 255 for 128 */
+            c[3][2] = 128 / 255.0f, c[3][3] = 1 / 256.0f;
         }
-        if (BITS(tex0, 35, 2) > 1) {
+        if (BITS(tex0, 35, 2) > 1 && !exact && regs[RGBAQ] >> 24 & 255) { /* with alpha 0 as the other one, see kick() */
             NOT_YET("highlights (TFX)");
         }
     } else if (!plain) { /* 128 in all colours: changes nothing */
@@ -379,9 +539,30 @@ static void draw(const Model *model)
         one.t.pitch = n;
         t = plain = &one.t;
     }
+    if (!(into = drawInto(frame))) {
+        return;
+    }
+    aim(into);
+    if (BITS(test, 14, 1) && !exact) { /* what these draws write themselves to the alpha is left out until something else is drawn */
+        if (!marked) {
+            static gcmTexture unused;
+            gcmTexture now = plainTexture(target->wide, target->height, target->at);
+            if (!unused.offset) {
+                unused = large(HEIGHT);
+            }
+            redraw(5, &now, NULL, &unused);
+            marked = 1;
+        }
+        screenRoom();
+        rsxSetStencilTestEnable(rsx, GCM_TRUE);
+        rsxSetStencilFunc(rsx, GCM_EQUAL, BITS(test, 15, 1), 1);
+        rsxSetStencilOp(rsx, GCM_KEEP, GCM_KEEP, GCM_KEEP);
+    } else {
+        marked = 0;
+    }
     screenRoom();
-    if (modelProgram != (model ? 1 + body : 0)) {
-        mode(model ? 1 + body : 0);
+    if (modelProgram != way) {
+        mode(way);
     }
     for (; body && boneCount; bones += 4 * i, boneCount -= i) { /* a part at a time, as much as screenRoom() makes room for */
         i = boneCount < 64 ? boneCount : 64;
@@ -417,7 +598,7 @@ static void draw(const Model *model)
     if (model) {
         c[0][2] = (float)((int)(reg(TEX1) >> 32 << 20) >> 20) / 16; /* K */
     }
-    blend(c[4]);
+    blend(c[4], exact);
     for (i = 0; i < 5; i++) {
         rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX2 + i, c[i]);
     }
@@ -446,16 +627,25 @@ static void draw(const Model *model)
             NOT_YET("a mask for some bits of a colour");
         }
     }
-    for (i = 0; i < (onAlpha && fail ? 2 : 1); i++) { /* second time: pixels that fail the alpha test, which still write colour or depth */
+    for (i = 0; i < (over || (onAlpha && fail) ? 2 : 1); i++) { /* second time: pixels that fail the alpha test, which still write colour or depth */
         rsxSetAlphaTestEnable(rsx, onAlpha);
         rsxSetAlphaFunc(rsx, (i ? others : alphaTests)[BITS(test, 1, 3)], ref);
         rsxSetDepthWriteEnable(rsx, depthOn && (!i || fail == 2));
         rsxSetColorMask(rsx, !i || fail == 1 ? mask : fail == 2 ? 0 : mask & ~GCM_COLOR_MASK_A);
+        if (over) {
+            rsxSetAlphaTestEnable(rsx, GCM_TRUE);
+            rsxSetAlphaFunc(rsx, i ? GCM_EQUAL : GCM_GREATER, 0);
+            rsxSetBlendEquation(rsx, i ? GCM_FUNC_REVERSE_SUBTRACT : GCM_FUNC_ADD, GCM_FUNC_ADD);
+            rsxSetColorMask(rsx, i ? mask & ~GCM_COLOR_MASK_A : mask);
+        }
         if (model) {
             rsxDrawIndexArray(rsx, GCM_TYPE_TRIANGLES, model->indices, model->count, GCM_INDEX_TYPE_16B, GCM_LOCATION_RSX);
         } else {
             rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, first, used - first);
         }
+    }
+    if (marked) {
+        rsxSetStencilTestEnable(rsx, GCM_FALSE);
     }
 }
 
@@ -467,6 +657,12 @@ static void add(float x, float y, const Vertex *v, const Vertex *flat)
     int i;
 
     memcpy(new.v.color, flat->color, 4);
+    if (runsOver() && new.v.color[0] > 127) {
+        for (i = 0; i < 3; i++) {
+            new.v.color[i] = -new.v.color[i];
+        }
+        new.v.color[3] = 0;
+    }
     /* half a pixel more: the PS2's pixels have their middle on whole numbers */
     new.v.x = (x - BITS(offset, 0, 16) / 16.0f + 0.5f) / (WIDTH / 2) - 1;
     new.v.y = 1 - (y - BITS(offset, 32, 16) / 16.0f + 0.5f) / (HEIGHT / 2);
@@ -500,6 +696,9 @@ static void kick(u64 xyz, int f, int show)
     for (i = 0; i < 4; i++) {
         v->color[i] = BITS(regs[PRIM], 4, 1) && BITS(tex0, 35, 2) == 1 && (i < 3 || BITS(tex0, 34, 1)) ? 128 : color >> 8 * i;
     }
+    if (BITS(regs[PRIM], 4, 1) && BITS(tex0, 35, 2) > 1 && !v->color[3]) {
+        v->color[3] = 128; /* highlight with alpha 0: the texture's alpha alone */
+    }
     if (++corners < n) {
         return;
     }
@@ -526,6 +725,8 @@ static void kick(u64 xyz, int f, int show)
             p.u /= a->q, p.v /= a->q, r.u /= b->q, r.v /= b->q;
             Vertex ur = r, dl = p;
             ur.v = p.v, dl.v = r.v;
+            float size = (b->x - a->x) * (b->y - a->y);
+            area = size > area ? size : -size > area ? -size : area;
             add(a->x, a->y, &p, b), add(b->x, a->y, &ur, b), add(b->x, b->y, &r, b), add(a->x, b->y, &dl, b);
             break;
         }
@@ -758,6 +959,7 @@ static void quadword(const u32 *p)
             u64 to = regs[BITBLTBUF];
             if (!regs[TRXDIR]) {
                 draw(NULL);
+                overwritten(BITS(to, 32, 14));
                 uploads[BITS(to, 32, 14)] = (Upload){(u32)(u64)p, BITS(regs[TRXREG], 0, 12), BITS(regs[TRXREG], 32, 12), BITS(to, 56, 6)};
             }
             if (regs[TRXPOS] || p == gif.part) {
@@ -919,7 +1121,9 @@ static void start(void)
             ((u32 *)body)[i + 3] |= 2; /* add A0.x to the number's place */
         }
     }
-    for (i = 0; i < 3; i++) {
+    targets[0] = (Target){0x40, WIDTH, HEIGHT, pictureAt, 1};
+    targets[1] = (Target){0, WIDTH, SHOWN, shownAt, 1};
+    for (i = 0; i < 8; i++) {
         rsxFragmentProgram *fp = (rsxFragmentProgram *)programs[i];
         void *code, *to = rsxMemalign(64, 4096);
         u32 bytes;
@@ -944,7 +1148,8 @@ int sceDmaSend(void *channel, void *list)
         start();
     }
     screenWait(); /* the last list still uses the vertices */
-    used = drawn = 0;
+    used = drawn = marked = 0;
+    target = &targets[0];
     depthCopy = 0;
     memset(&gif, 0, sizeof gif);
     vector.data = NULL;
@@ -956,6 +1161,7 @@ int sceDmaSend(void *channel, void *list)
     regs[XYOFFSET] = (2048 - WIDTH / 2) << 4 | (u64)(2048 - HEIGHT / 2) << 36;
     regs[SCISSOR] = (WIDTH - 1) << 16 | (u64)(HEIGHT - 1) << 48;
     regs[TEST] = 0x50000;
+    regs[COLCLAMP] = 1;
 
     screenRoom();
     rsxSetCullFaceEnable(rsx, GCM_FALSE);

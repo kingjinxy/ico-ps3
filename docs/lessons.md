@@ -536,6 +536,10 @@ itself is not simulated. Each packet of vertices is turned into RSX vertices onc
 - **Colours are blended without perspective on the PS2**, with perspective on the RSX. Send them times w and divide by w in the pixel program.
 - **Mipmaps:** the PS2 picks the size from the distance alone, log2(w) + K, not from the slope as the RSX does. `TXL` takes that number.
 - **A function called with an argument missing** (`mc_TransMicroCode`) works on the PS2 because the register still holds the right value. On the PS3 it does not.
+- **PSL1GHT's copies on the RSX:** `rsxSetTransferImage()` uses a format without alpha: on the console every alpha in the copy is 255, RPCS3 keeps the old one. `rsxSetTransferData()` hung
+  the game (an endless loop in it). `rsxSetTimeStamp()` sends a wrong address (RPCS3 stops). Use `rsxSetTransferScaleSurface()` with A8R8G8B8, and write the time stamp's two words by hand.
+- **RPCS3 and the RSX's byte copy (NV0039):** with it the picture came out wrong in RPCS3 (about 8% too bright); not tried on the console.
+- **A test version that saves the pictures in between, run on both,** showed in one console run which step was different.
 - **PSL1GHT's `cgcomp -a` makes wrong programs without a word** from `SUB`, numbers in the text, `ATTRIB` names and two different constants in one instruction.
   List what it made and read it.
 - **Textures must start on a multiple of 128 bytes** in the RSX's memory.
@@ -561,3 +565,16 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - An earlier note that the emulated PS2 "drops frames" was wrong: two recordings of the same walk are equal in every frame; the recorder only reads the counter late at times.
 - **RPCS3 is not the reference for motion.** After a few seconds of running, Ico is up to 3 units from the PS2's place in RPCS3, but only 0.1 on a real PS3.
 - **Compare pictures from runs without `TIMED`:** with it, loading takes real time, and the room opens at another frame each time.
+
+## Graphics: drawing to other places, blur and shadows (2026-12-23)
+
+- **One RSX picture for each place the game draws to** (FRAME's address and width), kept between frames, and found again when the game reads it as a texture. A texture stored in the same
+  place ends it, and the other way round. Places that only partly overlap are not noticed.
+- **The PS2 rounds a blend down, the RSX to nearest.** Over a whole picture that shows: without the rounding, the first room is 12% too bright. Large see-through sprites are therefore
+  calculated in `exact.fp` from a copy of the picture; small ones use the RSX's blending.
+- **Subtracting by running over 255:** with COLCLAMP 0, adding 252 takes off 4. ICO counts the sides of shadow volumes that way. The RSX stops at 255, so those are drawn in two rounds,
+  first all that add, then all that take off.
+- **TEXA's AEM** (no alpha where a texture is black) needs a pass of its own when the texture was drawn (`nonzero.fp`): it has to happen before the bilinear filter.
+- **The test of the picture's alpha (DATE)** does not exist on the RSX. Large sprites test it in `exact.fp`; models use the stencil, marked from the alpha before the first of them.
+- **Skipped draws hide other differences.** Once the port drew everything, the language menu turned black for 165 frames: the game holds and dims the picture while it looks for a memory
+  card, and the port still says there is none.

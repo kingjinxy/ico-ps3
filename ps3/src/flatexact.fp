@@ -1,0 +1,42 @@
+!!ARBfp1.0
+# exact.fp without a texture
+TEMP R0, R1, R2, R3, R4, R5;
+MOV R4, fragment.texcoord[2];
+MOV R5, fragment.texcoord[4];
+MOV R5.z, R4.w;
+MOV R0, fragment.texcoord[0];
+RCP R0.x, R0.w;
+MOV R3, fragment.texcoord[1];
+MUL R3, R3, R0.x;
+MOV R0, fragment.texcoord[6];
+MAD R3, R3, R5.x, R0.w;
+FLR R3, R3;
+MAD R1.x, R3.w, R0.x, R0.y;
+MUL R1.x, R1.x, R5.w;
+MOV R4, fragment.texcoord[7];
+MOV R0.x, R4.x;
+MOV R0.y, -R4.y;
+MAD R0, R0, R5.y, R5.y;
+TEX R2, R0, texture[1], 2D;
+MAD R2, R2, R5.x, R5.y;
+FLR R2, R2;
+MUL R0, R3, R4.z;
+MAD R0, R2, R4.w, R0;
+MOV R4, fragment.texcoord[4];
+MUL R1.y, R2.w, R4.z;
+MOV R3.xyz, fragment.color;
+MAD R1.x, R1.y, R3.z, R1.x;
+MAD R0, R0, R1.x, R5.z;
+FLR R0, R0;
+ADD R0, R0, R2;
+MUL R0, R0, R4.z;
+MUL R0.w, R3.w, R5.w;
+SGE R1.x, R2.w, R5.x;
+ADD R1.x, R1.x, -R3.y;
+MUL R1.x, R1.x, R1.x;
+MUL R1.x, R1.x, R3.x;
+MUL R2, R2, R4.z;
+ADD R2, R2, -R0;
+MAD R0, R2, R1.x, R0;
+MOV result.color, R0;
+END

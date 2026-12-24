@@ -622,3 +622,62 @@ Left:
   against the PS2's, while RPCS3's is 1 pixel off. Standing, both are 1 pixel off (PS2's 1 right and 1 up): not explained.
 - **For motion, compare the console with the PS2,** not with RPCS3.
 - **Left:** commit when asked, then stage 5.
+
+## DATE: 2026-12-23 22:54:09 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the game's softening against 4x MSAA (a trial, nothing in the port changed)
+
+- **What the game does** (`MotionBlur`, `gsb_antiAlias`), first room (`jail.ssb`): 25% of the previous 224-line picture, then 25% of a half-size copy of the result. Calculated on
+  the port's pictures from RPCS3 with the PS2's rounding down.
+- **Brightness explained:** the rounding alone makes the port's picture as dark as the PS2's: mean 12.46 against 12.48 standing, 11.42 against 11.45 running (14.02 and 13.02 without). So
+  stage 5 must round down as the PS2 does. The calculated picture is a little softer than the PS2's (detail 0.105 against 0.116); not explained.
+- **4x MSAA** (RSX, rotated grid, in RPCS3): changes 1% of the pixels, the blur 18 to 25%. It needs 4 times the memory for picture and depth, and the fog must read the larger depth picture.
+- **FXAA 3.11 and SMAA 1x**, run with their original shaders at the highest settings on the port's picture (512x448): FXAA changes about 1% of the pixels, SMAA 0.15%. Both skip
+  steps in brightness below a limit, and this room is dark. Neither resembles the PS2's picture.
+
+## DATE: 2026-12-23 23:21:51 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: graphics, stage 5, first part, in RPCS3: other targets, motion blur, anti-aliasing, glow, Ico's shadow
+
+- **Done:** in `gs.c` (targets, exact blending, shadow counting, the test of the picture's alpha, the texture mode "highlight"), with `exact.fp`, `nonzero.fp`, `plain.fp`.
+- **First room:** nothing is left on the "not yet" list. Against the PS2, moved to fit (1 pixel): 6.2% of the pixels differ by more than 2 and 0.8% by more than 4 standing (PS2 300),
+  4.3% and 0.5% running (401). Mean brightness 14.5/11.9/10.1 against 14.7/12.2/10.3. What is left is on Ico himself and fine grain elsewhere.
+- **Title:** tone, glow and softness as on the PS2; the mist in front of the rocks is missing (blending by pixel, PABE, probably). "Presents": 0 pixels different from before.
+- **Language menu:** black while the game looks for a memory card (165 frames), as there are no saves yet. It could not be compared again: the pictures from before were taken in that time.
+- **One RPCS3 run stopped** ("RSX stuck", 2 seconds without progress) while the PC was very busy; the same program ran through later.
+- **Known differences:** what shine draws write to the alpha is not seen by the next shine draw; alpha above 128 is kept as 128.
+- **Not checked:** speed (RPCS3 is slower with this), anything on the console.
+- **Left:** the mist, the 1-pixel shift, reflections, particles, fades, the console.
+
+## DATE: 2026-12-23 23:26:47 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: stage 5 on the console: not run, the console froze at the launch
+
+- The user: presumably because a video was playing. webMAN says "XMB" then too, so the script's check let it through. No results.
+- From now on: ask the user whether the console is idle right before a launch.
+- **Left:** put the console's own pad script back (`/dev_hdd0/ico/pad.txt`; the test script may still be there), then the runs.
+
+## DATE: 2026-12-23 23:51:23 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: stage 5 on the console, two runs: shadow missing, 32.5 ms per step; cause of the first found, both changed, not yet run again
+
+- **Run 1** (frames 207 and 308): running, against the PS2 (401): no shift, 0.35% of the pixels differ by more than 2, 0.13% by more than 4. Standing (300): moved by 1 pixel, 6.5% and 1.0%;
+  95.9% equal to RPCS3. **Ico's shadow is missing**, and a game step takes 32.5 ms (17 in stage 3; the limit is 33.3).
+- **Run 2** (times per kind of draw, the shadow's own pictures): the RSX needs 31 ms for frame 207: 9 exact blends 12.4 ms, shadow volume 2.6, 25 glow passes 4.9, models 4.4, the rest large sprites.
+- **Shadow:** its pictures are as in RPCS3, but in the copy of the picture every alpha is 255. PSL1GHT's `rsxSetTransferImage()` copies with a format without alpha; the test of the picture's
+  alpha then fails everywhere. Now copied with `GCM_TRANSFER_SCALE_FORMAT_A8R8G8B8`.
+- **Time:** `gs.fp` and `exact.fp` with 6 registers in place of 11, and `flat.fp` and `flatexact.fp` for what has no texture (before: four texture reads for nothing).
+- **RPCS3:** frames 207 and 308 equal to the version before, byte for byte.
+- **Not checked:** both changes on the console (RPCS3 kept the alpha before too, and its times say nothing).
+- **Left:** a console run, the title there, the mist, the 1-pixel shift, reflections, particles, fades.
+
+## DATE: 2026-12-23 23:54:13 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: stage 5 on the console, run 3: Ico's shadow is there, 25.5 ms per step
+
+- **Alpha:** in the copy as in RPCS3 now (2,560 values not zero, greatest 78; before, 255 everywhere).
+- **Against the PS2:** running (401) no shift, 0.07% of the pixels differ by more than 2 and 0.02% by more than 4 (run 1: 0.35%, 0.13%). Standing (300) moved by 1 pixel, 6.2% and 0.8%, as in RPCS3.
+- **Time:** the RSX needs 23.7 ms for frame 207 (31.3 before); a game step 25.5 ms on average over 120 steps (32.9 in run 2, with the same measuring in it). The 9 exact blends are still 10.7 ms of it.
+- **Left:** the title on the console, the exact blends' time, the mist, the 1-pixel shift, reflections, particles, fades. Nothing committed.
+- **Ideas for the exact blends' time** (rough guesses, 10.7 to 5 or 6 ms; after the mist, first time each blend alone): leave out the last one's colours (opacity 0, only its alpha counts); Ico's
+  shadow in one pass in place of three, or only where the shadow is; one texture read where pixels map one to one; two pictures in turn in place of a copy. Not by default: the RSX's own blending.

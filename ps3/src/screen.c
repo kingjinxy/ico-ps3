@@ -23,7 +23,8 @@ unsigned int screenClear; /* xRGB */
 
 gcmContextData *rsx; /* also for gs.c */
 u32 pictureAt, depthAt;
-static u32 *picture, *shown, shownAt, wideAt, tvAt[2], shrinkAt;
+u32 shownAt;
+static u32 *picture, *shown, wideAt, tvAt[2], shrinkAt;
 static int tvWidth, tvHeight, tvNext;
 static float (*corners)[4][7][4]; /* two of: 4 corners with place and 6 texture coordinates */
 
@@ -178,7 +179,8 @@ static void show(void)
     tvNext ^= 1;
 }
 
-void screenTarget(u32 color, int height)
+/* wide: how many pixels a line of the target has; the place on the screen always counts from 512 */
+void screenTarget(u32 color, int wide, int height)
 {
     gcmSurface s;
     float scale[4] = {WIDTH / 2, height / -2.0f, 1, 0}, middle[4] = {WIDTH / 2, height / 2.0f, 0, 0};
@@ -189,17 +191,17 @@ void screenTarget(u32 color, int height)
     s.colorTarget = GCM_SURFACE_TARGET_0;
     s.colorLocation[0] = GCM_LOCATION_RSX;
     s.colorOffset[0] = color;
-    s.colorPitch[0] = WIDTH * 4;
+    s.colorPitch[0] = wide * 4;
     s.colorPitch[1] = s.colorPitch[2] = s.colorPitch[3] = 64;
     s.depthFormat = GCM_SURFACE_ZETA_Z24S8;
     s.depthLocation = GCM_LOCATION_RSX;
     s.depthOffset = depthAt;
     s.depthPitch = WIDTH * 4;
-    s.width = WIDTH;
+    s.width = wide;
     s.height = height;
     rsxSetSurface(rsx, &s);
     rsxSetDepthFormat(rsx, GCM_DEPTH_FORMAT_FLOAT); /* as fine far away as the PS2's 32 bits, nearly */
-    rsxSetScissor(rsx, 0, 0, WIDTH, height);
+    rsxSetScissor(rsx, 0, 0, wide, height);
     rsxSetViewport(rsx, 0, 0, WIDTH, height, 0.0f, 1.0f, scale, middle);
     rsxSetColorMask(rsx, GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B | GCM_COLOR_MASK_A);
 }
@@ -220,7 +222,7 @@ void screenShrink(int red, int green, int blue)
     }
     screenRoom();
     rsxSetWaitForIdle(rsx);
-    screenTarget(shownAt, SHOWN);
+    screenTarget(shownAt, WIDTH, SHOWN);
     rsxSetClearColor(rsx, 0);
     rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
     rsxSetScissor(rsx, 2, 2, WIDTH - 4, SHOWN - 4);
@@ -278,7 +280,7 @@ void screenShrink(int red, int green, int blue)
 static void begin(void)
 {
     screenRoom();
-    screenTarget(pictureAt, HEIGHT);
+    screenTarget(pictureAt, WIDTH, HEIGHT);
     rsxSetDepthWriteEnable(rsx, GCM_TRUE);
     rsxSetClearColor(rsx, screenClear);
     rsxSetClearDepthStencil(rsx, 0);

@@ -77,7 +77,7 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
    2. Textures, text and 2D. *Done when* the title screen looks right. Works on the console since 2026-12-23; texts equal PCSX2's to the pixel there. The title's castle and logo are 3D and glow effects, so the whole title screen moves to stages 3 and 5.
    3. Rooms and fixed objects with light and fog. *Done when* the first room can be recognized. Works on the console since 2026-12-23: the first room and the title's castle, with light, fog and mipmaps.
    4. Ico and other animated characters. *Done when* Ico looks and moves in the first room as on the PS2. Works on the console since 2026-12-23: pose and place as on the PS2; shadow and blur are stage 5.
-   5. Shadows, reflections, blur, fades and the rest. *Done when* the first room matches PCSX2, with the known differences listed.
+   5. Shadows, reflections, blur, fades and the rest. *Done when* the first room matches PCSX2, with the known differences listed. In RPCS3 since 2026-12-23: drawing to other targets, motion blur, anti-aliasing, glow, shadows. The first room works on the console too, shadow included, at 25.5 ms per step (limit 33.3); the title is not yet checked there. The game's own softening (motion blur and `gsb_antiAlias`) stays the default; MSAA, FXAA and SMAA were compared on 2026-12-23 and may become options later, with 720p.
    6. Measure, then one VU1 program on both the SPU and the RSX.
 
    The game's 13 draw lists stay, filled with PS3 draw commands. Every drawn object gets a number that stays the same (`docs/60fps.md`). Shaders in
