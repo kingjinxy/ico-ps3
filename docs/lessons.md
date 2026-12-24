@@ -503,6 +503,8 @@ they parted.
 
 - **PSL1GHT loses its place** when the command buffer goes on to the next part: `rsxLoadVertexProgram` and others keep the old write place in a register. A few
   commands a frame can get away with it. Check for room yourself before each group of commands (`screenRoom` in `ps3/src/screen.c`).
+- **Measure what a full-screen pass spends its time on before changing it.** The copy before each exact blend was almost free; the pixel program's length was everything. What helped: drawing only
+  where something changes. Change between old and new every frame in one program: one launch gives both times and shows any difference.
 - **Packets may begin 8 bytes off a quadword.** The PS2's DMA drops the lowest 4 bits of an address, and ICO's packets allow for it with empty words at both ends. Never skip such data:
   every second texture lost its settings that way, and nothing said so. A reader that leaves something out should report it.
 - **A missing layer can be a wrong mipmap.** ICO's mist is almost black in its largest size and bright in the smaller ones. Look at all sizes, and at TEX1, before doubting the data.

@@ -716,3 +716,25 @@ Left:
 - **Against the PS2** (951 with 1000): as in RPCS3, 6.6 levels on average, mostly from the bands in the PS2's picture.
 - **Time:** 31.0 ms per step on average with the menu standing (limit 33.3), slowest 32.5 without loading; 21 before blur, glow and mist. Little room: stage 6's savings matter for 30 FPS too.
 - **Left:** PABE, the 1-pixel shift, reflections, fades, particles against the PS2, other rooms with the texture fix. The third console run was not needed.
+
+## DATE: 2026-12-24 11:37:37 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: stage 6, simple savings in the exact blends: 4.7 ms at the title, 3.5 to 4.1 in the first room, same pixels
+
+- **Measured on the console** in one program that changes between old and new every frame; the pictures (title 700 and 951, room 207 and 308) are equal to those before in every pixel.
+
+| RSX per frame | Before | After | Exact blends before | After |
+|---|---|---|---|---|
+| Title, standing | 30.0 ms | 25.3 ms | 9.0 ms | 3.9 ms |
+| First room | 23.3 to 24.5 | 19.2 to 20.9 | 10.7 to 10.9 | 7.0 to 7.2 |
+
+- **Ico's shadow:** its three blends covered the whole picture. `gs.c` now notes how far the shadow volumes reach in Shadow.c's own picture (cleared each frame) and draws only there, with 32 pixels
+  more for the blur, or not at all without a shadow (title). Anything else drawn into that picture: the whole picture again. 4.0 to 4.2 ms before, 0.9 to 1.5 now (room).
+- **Fog:** one place read in place of four (`sharpexact.fp`), as its texture is not smoothed: 1.35 to 1.03 ms.
+- **Black with alpha 0** (last blend): changes only the alpha, which the RSX does alone: 0.66 to 0.25 ms.
+- **Tried and taken out:** drawing into a second picture in place of copying. It saves nothing: the copy is almost free, the time is the pixel program's length (1.35 ms for each smoothed full-screen
+  blend). My guess before (10.7 to 5 or 6 ms, mostly from copies) was wrong in its reason. RPCS3 also mixed up a buffer used both for copies and for drawing.
+- **RPCS3** ran into its 2 GB memory cap at the title several times (killed; the cap was not raised). Skipped for the rest of the day (user); the shadow change ran only on the console.
+- **Mistakes on the way:** a comparison passed on old pictures because the build had failed; the script now deletes them first and stops.
+- **Not checked:** other rooms and other characters' shadows; the first room's 1-pixel shift is as before. No `ico2/` file changed, so no PAL check.
+- **Left:** motion blur, glow and softening (each about 1.35 ms) for the SPU test; the rest of stage 5. Nothing committed.

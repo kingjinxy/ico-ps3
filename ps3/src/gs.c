@@ -47,21 +47,23 @@ static Upload uploads[1 << 14]; /* by place in the GS's memory */
 static Texture textures[TEXTURES];
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[8];
+static u32 verticesAt, programAt[9];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[8] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp};
+static unsigned char *const programs[9] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
+static int alphas; /* of all corners that wait, together */
+static float shade[4] = {0, 0, WIDTH, HEIGHT}; /* where Shadow.c's own picture can have a shadow: left, top, right, bottom */
 static u32 depthCopy; /* where the GS's memory has a copy of the depth */
 static int used, drawn, corners;
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp; does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -490,14 +492,34 @@ static void draw(const Model *model)
     int first = drawn, textured = BITS(regs[PRIM], 4, 1), onAlpha = BITS(test, 0, 1), z = BITS(test, 16, 1) ? BITS(test, 17, 2) : 1, i;
     int depthOn = !BITS(reg(ZBUF), 32, 1), mask = 0, fail = BITS(test, 12, 2), ref = (BITS(test, 4, 8) * 255 + 64) / 128;
     float c[5][4] = {{1, 1, 0, 1 / 256.0f}, {0, 0, 1, 1}, {255, 0.5f, 1 / 255.0f, 1 / 128.0f}, {0, 0, 1, 0}, {0, 128, 16, 1 / 16.0f}};
-    int body = model && model->perVertex >= 5, bonesTo = 27, exact = exactly(!!model), over = runsOver(), way = model ? 1 + body : textured ? 3 * exact : 4 + exact;
+    int body = model && model->perVertex >= 5, bonesTo = 27, over = runsOver();
+    /* alpha 0 over the picture (ALPHA 0x44): only the picture's alpha changes, which the RSX does alone */
+    int nothing = !model && !textured && !alphas && BITS(reg(ALPHA), 0, 8) == 0x44 && !BITS(test, 14, 1);
+    int exact = !nothing && exactly(!!model), way = model ? 1 + body : !textured ? 4 + exact : !exact ? 0 : BITS(reg(TEX1), 5, 1) ? 3 : 6;
+    /* Shadow.c lays its picture over the game's: pixels with alpha 0 stay as they are */
+    int shadow = exact && textured && BITS(test, 0, 16) == 0x400D && BITS(reg(ALPHA), 0, 8) == 0x44, place[4];
     gcmTexture *t = plain;
     Target *into;
 
     drawn = used;
-    area = 0;
+    area = alphas = 0;
     if (first == used && !model) {
         return;
+    }
+    if (BITS(frame, 0, 9) == 0x142 && !over) { /* Shadow.c clears it, then adds only volumes, see add() */
+        int black = !model && !textured && !*(u32 *)vertices[first].color;
+        shade[0] = shade[1] = black ? 1e9f : 0;
+        shade[2] = shade[3] = black ? -1e9f : 1e9f;
+    }
+    if (shadow) { /* only as far as the smallest size can spread: under 32 pixels */
+        for (i = 0; i < 2; i++) {
+            float low = shade[i] - 32, high = shade[2 + i] + 32, most = i ? HEIGHT : WIDTH;
+            place[i] = low > 0 ? low : 0;
+            place[2 + i] = (high < most ? high : most) - place[i];
+        }
+        if (shade[0] > shade[2] || place[2] <= 0 || place[3] <= 0) {
+            return;
+        }
     }
     if (BITS(frame, 24, 6) > 1) {
         NOT_YET("drawing in another format");
@@ -615,7 +637,11 @@ static void draw(const Model *model)
         rsxTextureWrapMode(rsx, 0, clamp & 1 ? GCM_TEXTURE_CLAMP_TO_EDGE : GCM_TEXTURE_REPEAT, clamp & 4 ? GCM_TEXTURE_CLAMP_TO_EDGE : GCM_TEXTURE_REPEAT,
                            GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
     }
-    rsxSetScissor(rsx, BITS(box, 0, 11), BITS(box, 32, 11), BITS(box, 16, 11) - BITS(box, 0, 11) + 1, BITS(box, 48, 11) - BITS(box, 32, 11) + 1);
+    if (shadow) {
+        rsxSetScissor(rsx, place[0], place[1], place[2], place[3]);
+    } else {
+        rsxSetScissor(rsx, BITS(box, 0, 11), BITS(box, 32, 11), BITS(box, 16, 11) - BITS(box, 0, 11) + 1, BITS(box, 48, 11) - BITS(box, 32, 11) + 1);
+    }
     rsxSetDepthTestEnable(rsx, GCM_TRUE); /* off would also stop writing */
     rsxSetDepthFunc(rsx, z == 0 ? GCM_NEVER : z == 1 ? GCM_ALWAYS : z == 2 ? GCM_GEQUAL : GCM_GREATER);
     for (i = 0; i < 4; i++) { /* bits that must not change: only whole colours */
@@ -657,11 +683,19 @@ static void add(float x, float y, const Vertex *v, const Vertex *flat)
     int i;
 
     memcpy(new.v.color, flat->color, 4);
-    if (runsOver() && new.v.color[0] > 127) {
-        for (i = 0; i < 3; i++) {
-            new.v.color[i] = -new.v.color[i];
+    alphas |= new.v.color[3];
+    if (runsOver()) {
+        float at[2] = {x - BITS(offset, 0, 16) / 16.0f, y - BITS(offset, 32, 16) / 16.0f};
+        for (i = 0; i < 2; i++) {
+            shade[i] = at[i] < shade[i] ? at[i] : shade[i];
+            shade[2 + i] = at[i] > shade[2 + i] ? at[i] : shade[2 + i];
         }
-        new.v.color[3] = 0;
+        if (new.v.color[0] > 127) {
+            for (i = 0; i < 3; i++) {
+                new.v.color[i] = -new.v.color[i];
+            }
+            new.v.color[3] = 0;
+        }
     }
     /* half a pixel more: the PS2's pixels have their middle on whole numbers */
     new.v.x = (x - BITS(offset, 0, 16) / 16.0f + 0.5f) / (WIDTH / 2) - 1;
@@ -1166,7 +1200,7 @@ static void start(void)
     }
     targets[0] = (Target){0x40, WIDTH, HEIGHT, pictureAt, 1};
     targets[1] = (Target){0, WIDTH, SHOWN, shownAt, 1};
-    for (i = 0; i < 8; i++) {
+    for (i = 0; i < 9; i++) {
         rsxFragmentProgram *fp = (rsxFragmentProgram *)programs[i];
         void *code, *to = rsxMemalign(64, 4096);
         u32 bytes;
