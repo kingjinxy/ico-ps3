@@ -778,7 +778,7 @@ static void set(int r, u64 value)
 
 /* ---- models ---- */
 
-static struct { int program, routine; u32 unpack; const float *data; } vector; /* what the vector unit would run, and what was last sent to it */
+static struct { int program, routine; u32 unpack; const float *data, *matrix; } vector; /* what the vector unit would run, and what was last sent to it */
 
 /* the vertices at this address are new ones (Packet.c, RegistPacket.c) */
 void gsForgetModel(u32 data)
@@ -1006,6 +1006,45 @@ static void quadword(const u32 *p)
 
 static void vif(const u32 *p, u32 words);
 
+static int whole(float f) { return f >= 2147483647.0f ? 0x7FFFFFFF : f <= -2147483648.0f ? (int)0x80000000 : (int)f; }
+
+/* vusrc/particle.vsm, START_PARTICLE: a sprite for each particle that is alive and wholly in the window (Primitive.h, PrimParticleObj from num on) */
+static void particles(const u32 *data, const float *m)
+{
+    const float (*v)[4] = (void *)data, *low = v[3], *high = v[4], *size = v[5], *lens = m + 16;
+    int n, i, j;
+
+    set(PRIM, BITS(data[5], 15, 11));
+    draw(NULL);
+    for (n = data[0], v += 6; n > 0; n--, v += 2) { /* place, size; texture place, brightness, alpha */
+        float p[4], half[2], x[2], y[2];
+
+        for (i = 0; i < 4; i++) {
+            p[i] = m[i] * v[0][0] + m[4 + i] * v[0][1] + m[8 + i] * v[0][2] + m[12 + i];
+        }
+        for (i = 0; i < 2; i++) {
+            half[i] = (lens[i] * size[0] + lens[4 + i]) * v[0][3] + lens[12 + i];
+        }
+        for (i = 0; i < 2; i++) {
+            x[i] = (i ? p[0] + half[0] : p[0] - half[0]) / p[3];
+            y[i] = (i ? p[1] + half[1] : p[1] - half[1]) / p[3];
+        }
+        if (v[1][3] == 0 || !(p[3] > low[3] && p[3] < high[3] && x[0] > low[0] && x[0] < high[0] && x[1] > low[0] && x[1] < high[0]
+                              && y[0] > low[1] && y[0] < high[1] && y[1] > low[1] && y[1] < high[1])) {
+            continue;
+        }
+        for (j = 0; j < 2; j++) {
+            union { float f; u32 i; } s = {v[1][0] + j * size[1]}, t = {v[1][1] + j * size[2]};
+            u32 light = whole(v[1][2]) & 255;
+            regs[RGBAQ] = (u64)0x3F800000 << 32 | (whole(v[1][3]) & 255u) << 24 | light << 16 | light << 8 | light;
+            regs[ST] = (u64)t.i << 32 | s.i;
+            set(XYZ2, (u64)(u32)whole(p[2] / p[3] * 16) << 32 | (whole(y[j] * 16) & 0xFFFF) << 16 | (whole(x[j] * 16) & 0xFFFF));
+        }
+    }
+    area = 0; /* they lie over each other, so exact.fp, with its one copy of the picture, cannot do them */
+    draw(NULL);
+}
+
 /* the vector unit is told to start a routine (the entry tables in vusrc) */
 static void routine(int n)
 {
@@ -1022,6 +1061,8 @@ static void routine(int n)
             p += 4;
         } while (--left && (gif.loops || !BITS(gif.tag, 15, 1)));
         gif = other;
+    } else if (n == 16 && data && vector.program == 5) {
+        vector.matrix = data;
     } else if (n == 2 && data) {
         numbers[22][0] = data[0], numbers[22][1] = data[1];
     } else if (n == 16 && data && (vector.program == 1 || vector.program == 2)) {
@@ -1073,7 +1114,7 @@ static void vif(const u32 *p, u32 words)
             }
         } else if (gif.skip) {
             u32 n = end - p < gif.skip ? end - p : gif.skip;
-            if (vector.unpack >> 24 == 0x6C && n == gif.skip && !((u32)(u64)p & 15)) { /* its data, whole and in one place */
+            if (vector.unpack >> 24 == 0x6C && n == gif.skip) { /* its data, whole and in one place (every second texture's: 8 bytes off a quadword) */
                 if (BITS(vector.unpack, 15, 1)) {
                     vector.data = (float *)p;
                 } else if (BITS(vector.unpack, 0, 24) == 0x100000) { /* gsb_MakeCommonMatrix */
@@ -1091,6 +1132,8 @@ static void vif(const u32 *p, u32 words)
                 gif.left = BITS(code, 0, 16) ? BITS(code, 0, 16) : 65536;
             } else if (command == 0x14 || command == 0x15) {
                 routine(BITS(code, 0, 16));
+            } else if (command == 0x17 && vector.program == 5 && vector.data && vector.matrix) { /* MSCNT: on to START_PARTICLE */
+                particles((u32 *)vector.data, vector.matrix);
             } else if (command >= 0x60) { /* UNPACK */
                 vector.data = NULL, vector.unpack = code;
                 gif.skip = (n * ((32 >> (command & 3)) * ((command >> 2 & 3) + 1)) + 31) / 32;
@@ -1152,7 +1195,7 @@ int sceDmaSend(void *channel, void *list)
     target = &targets[0];
     depthCopy = 0;
     memset(&gif, 0, sizeof gif);
-    vector.data = NULL;
+    vector.data = vector.matrix = NULL;
     boneCount = 0;
     numbersNew = 1;
     /* what the PS2's buffer swap sets */

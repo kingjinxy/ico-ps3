@@ -681,3 +681,38 @@ Left:
 - **Left:** the title on the console, the exact blends' time, the mist, the 1-pixel shift, reflections, particles, fades. Nothing committed.
 - **Ideas for the exact blends' time** (rough guesses, 10.7 to 5 or 6 ms; after the mist, first time each blend alone): leave out the last one's colours (opacity 0, only its alpha counts); Ico's
   shadow in one pass in place of three, or only where the shadow is; one texture read where pixels map one to one; two pictures in turn in place of a copy. Not by default: the RSX's own blending.
+
+## DATE: 2026-12-24 10:21:32 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the title's mist: every second texture's settings were ignored; particles; SPU test in the plan
+
+- **Plan:** stage 6 begins with the simple savings on the RSX, then one test of the full-screen effects on the SPUs against the RSX, on the console (user, 2026-12-24).
+- **Mist, cause:** a texture record is 744 bytes, so every second record's packets (TEX1, TEST, texture offset) begin 8 bytes off a quadword. The PS2 allows for it (two empty words in front,
+  two behind); `gs.c` skipped data that was not aligned, so the values of the texture before stayed in force. The mist's largest size is almost black and its smaller ones bright, so that it
+  shows only in the distance; with another texture's TEX1 it got one size, the black one. Fixed: the condition is gone.
+- **Particles:** `particles()` in `gs.c` draws what `particle.vsm` makes; `MSCNT` starts it and was ignored without a word. 12 sprites per effect at title frame 700; not compared with the PS2.
+- **RPCS3:** the title has the mist, by eye as on the PS2. In numbers 1 to 3 levels brighter in some bands and about 7 in others; the bands move from one PS2 picture to the next, as those were read
+  while being drawn. First room (207, 308): 0.010% and 0.006% of the pixels differ by more than 2 from before the fix, no further from the PS2.
+- **Wrong guesses on the way:** PABE, particles, a scrolling palette, damaged data. A test of the first room with the wrong stage number (0, not 4) gave black pictures.
+- **Not checked:** the console (picture and time); other rooms, where the fix changes textures too; whether PABE changes the title. No `ico2/` file changed, so no PAL check.
+- **Left:** the title on the console, PABE, the 1-pixel shift, reflections, fades. Nothing committed.
+
+## DATE: 2026-12-24 10:38:18 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the title on the console, run 1: black screen before the program's first line
+
+- **Launch:** idle console (confirmed by the user), first launch since it was switched on. After 70 s no log and no pictures; the TV showed a black screen, and the user restarts the console.
+  webMAN said "XMB" the whole time, so the script's "back on the XMB" was wrong.
+- **Cause unknown.** The log is opened first thing in `main`, so none of the drawing code had run. The disc files on the console were compared after the upload. Earlier freezes at a launch:
+  one only 30 s after another launch, one while a video was playing.
+- **Left:** the same run again after the restart. Nothing committed.
+
+## DATE: 2026-12-24 10:49:06 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the title on the console, run 2: the mist is there, 31.0 ms per step
+
+- **Launch:** the same program as in run 1, after a restart. It ran and ended by itself, so run 1's black screen had nothing to do with the program; its cause stays unknown.
+- **Against RPCS3:** frames 700, 850 and 951: 83 to 87% of the pixels equal, at most 0.31% differ by more than 2 and 0.025% by more than 4.
+- **Against the PS2** (951 with 1000): as in RPCS3, 6.6 levels on average, mostly from the bands in the PS2's picture.
+- **Time:** 31.0 ms per step on average with the menu standing (limit 33.3), slowest 32.5 without loading; 21 before blur, glow and mist. Little room: stage 6's savings matter for 30 FPS too.
+- **Left:** PABE, the 1-pixel shift, reflections, fades, particles against the PS2, other rooms with the texture fix. The third console run was not needed.

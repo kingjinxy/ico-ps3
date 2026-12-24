@@ -69,16 +69,18 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
 5. **Graphics.** A firm goal, and probably where the most carries over to Silent Hill 2. The game still builds PS2
    graphics data at this point. Decided 2026-12-23: draw natively on the RSX from the game's own drawing functions, using the
    source, not through Silent Hill 2's VIF/VU1/GS-to-RSX code. That leaves no PS2 graphics emulation to pay for each frame.
-   Nothing shows until enough of it is written, so check the picture against PCSX2. Do one VU1 program both on the SPU and as
-   an RSX vertex program, and compare the two.
+   Nothing shows until enough of it is written, so check the picture against PCSX2. Compare the SPU and the RSX on
+   one piece of work (stage 6).
    Stages (2026-12-23), at the PS2's picture size first so that pictures can be compared, 720p after stage 5:
    1. Screen output, clearing, and saving the picture of the same game frame on the PS3 and in PCSX2. Done 2026-12-23, on the console. The PS2's original
       look (224 lines) is the default, so that pictures can be compared to the pixel; all 448 lines may become an option.
    2. Textures, text and 2D. *Done when* the title screen looks right. Works on the console since 2026-12-23; texts equal PCSX2's to the pixel there. The title's castle and logo are 3D and glow effects, so the whole title screen moves to stages 3 and 5.
    3. Rooms and fixed objects with light and fog. *Done when* the first room can be recognized. Works on the console since 2026-12-23: the first room and the title's castle, with light, fog and mipmaps.
    4. Ico and other animated characters. *Done when* Ico looks and moves in the first room as on the PS2. Works on the console since 2026-12-23: pose and place as on the PS2; shadow and blur are stage 5.
-   5. Shadows, reflections, blur, fades and the rest. *Done when* the first room matches PCSX2, with the known differences listed. In RPCS3 since 2026-12-23: drawing to other targets, motion blur, anti-aliasing, glow, shadows. The first room works on the console too, shadow included, at 25.5 ms per step (limit 33.3); the title is not yet checked there. The game's own softening (motion blur and `gsb_antiAlias`) stays the default; MSAA, FXAA and SMAA were compared on 2026-12-23 and may become options later, with 720p.
-   6. Measure, then one VU1 program on both the SPU and the RSX.
+   5. Shadows, reflections, blur, fades and the rest. *Done when* the first room matches PCSX2, with the known differences listed. In RPCS3 since 2026-12-23: drawing to other targets, motion blur, anti-aliasing, glow, shadows. The first room works on the console too, shadow included, at 25.5 ms per step (limit 33.3). The title with its mist works on the console since 2026-12-24, at 31.0 ms per step; particles are not compared with the PS2. Left: reflections, fades, blending by pixel (PABE). The game's own softening (motion blur and `gsb_antiAlias`) stays the default; MSAA, FXAA and SMAA were compared on 2026-12-23 and may become options later, with 720p.
+   6. Measure, then save RSX time (user, 2026-12-24). First the simple savings in the exact blends (`docs/walkthrough.md`, 2026-12-23). Then one test: the full-screen
+      effects (exact blends, glow) as a chain on the SPUs, against the RSX, on the console, for time and exact pixels. They take about 18 of the RSX's 23.7 ms in the first room. This matters
+      for 60 FPS; it replaces the VU1 program that was to be tried on both.
 
    The game's 13 draw lists stay, filled with PS3 draw commands. Every drawn object gets a number that stays the same (`docs/60fps.md`). Shaders in
    assembly; look at Cg again at stage 5. Step 3's comparison goes on in more rooms meanwhile.

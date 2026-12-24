@@ -503,6 +503,10 @@ they parted.
 
 - **PSL1GHT loses its place** when the command buffer goes on to the next part: `rsxLoadVertexProgram` and others keep the old write place in a register. A few
   commands a frame can get away with it. Check for room yourself before each group of commands (`screenRoom` in `ps3/src/screen.c`).
+- **Packets may begin 8 bytes off a quadword.** The PS2's DMA drops the lowest 4 bits of an address, and ICO's packets allow for it with empty words at both ends. Never skip such data:
+  every second texture lost its settings that way, and nothing said so. A reader that leaves something out should report it.
+- **A missing layer can be a wrong mipmap.** ICO's mist is almost black in its largest size and bright in the smaller ones. Look at all sizes, and at TEX1, before doubting the data.
+- **8-byte numbers are kept low word first in the PS3 build** (`ptr32.cc`): read GIF tags as words.
 - **Packets run into each other.** ICO sends a packet one quadword short on purpose or by mistake, and the next packet's head fills it. Read the lists as one
   stream, as the PS2 does, not packet by packet.
 - **Read every packet form.** One skipped form (REGLIST) made the rest of the frame vanish without an error.
