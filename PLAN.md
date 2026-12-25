@@ -83,6 +83,10 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
       where its many small passes are cheaper. **Division of work (user, 2026-12-24):** the SPUs do what must be exact, the RSX what is less particular to the PS2.
       Left: rooms with mist, and shadow volumes, on the RSX. They decide the title and stages 40 and 42, some of whose frames take over 33.3 ms at 512x448, and whether 720p is possible there.
 
+   **720p, 4:3 and 16:9 (user, 2026-12-24):** the game stays at 512x448 inside, only the drawing is scaled. In 16:9 nothing is stretched: play shows more at the sides, and cutscenes, already
+   1.80:1 between their black bars, are enlarged to fill the screen. The game's own checks for what is in the picture keep their 4:3 limits; culling, fades and other full-screen layers must reach the
+   new edges. 4:3 first.
+
    The game's 13 draw lists stay, filled with PS3 draw commands. Every drawn object gets a number that stays the same (`docs/60fps.md`). Shaders in
    assembly; look at Cg again at stage 5. Step 3's comparison goes on in more rooms meanwhile.
    **After the basic graphics work (user, 2026-12-23), not before:** put the real PS2's texture position rule for sprites into the port

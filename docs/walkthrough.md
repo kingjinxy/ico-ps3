@@ -887,3 +887,14 @@ Left:
 - **Changed since the console runs:** glow's variant taken out; every way out of the program (quit, stop, time limit, stuck RSX) first ends the SPUs and lets the RSX go on.
 - **Checked:** normal and console build; `ps3/tests/pixels.c` (new): 41 million random pixels equal, blends by the picture's own alpha up to 1 off (0.7%).
 - **Not checked:** this final version has not run on the console, nor quitting while a handover is pending. No `ico2/` file changed, so no PAL check.
+
+## DATE: 2026-12-24 17:54:36 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the committed version on the console: same pixels, 1.5 ms less a frame
+
+- **Replay of session 2 at 512x448** with the version of commit dedec7e65: DONE, game state the same in all 13,724 frames, three pictures equal to those drawn by the RSX alone.
+- **RSX time**, the same 684 frames: 1.5 ms less (median); frames over 33.3 ms 15% before, 12% now. Stage 42: 42% to 26%; 40: 25% to 22%; title 24% to 23%.
+- **Mistake:** a wrong file name in my command launched the 960x720 test version once more before it; it ran through and changed nothing. The user had agreed to one launch.
+- **16:9 decided (user):** see PLAN.md, step 5.
+- **Not checked:** quitting with the PS button; the picture's shape on the TV.
+- **Left:** shadow volumes, then rooms and mist. Not committed: this entry and the plan's.
