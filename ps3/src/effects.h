@@ -31,6 +31,8 @@ static int opCount, chainFirst, effectsOn; /* the chain now begins with ops[chai
 static struct { u32 main, at; int rows, changed; } copies[TARGETS]; /* rows: how many lines main memory has as they are now; changed: newer than the RSX's */
 static Vertex recent[4]; /* the last four given to add() */
 
+static void mark(int kind, int corners);
+
 static int startSpus(const unsigned char *program, int count, const void *setup)
 {
     sysSpuImage image;
@@ -285,6 +287,7 @@ static int effectsTake(int first, int textured, int exact, int shadow)
     whole = !blends && !op->keep && !(op->flags & ON_ALPHA) && !op->x0 && op->x1 == ACROSS(wide, wide) && !op->y0;
     op->flags |= whole ? WHOLE : 0;
 
+    mark(0xFE, 0); /* else the copies and the SPUs' time count as the draw before */
     if (!bring(from - targets, fromRows, 0) || !bring(to - targets, op->y1, whole)) return 0;
     drawInto(frame);
     i = to - targets;

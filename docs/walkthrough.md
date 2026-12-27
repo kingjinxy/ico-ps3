@@ -1388,3 +1388,18 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **In the dust** (10300 to 10394) 32.5 to 28.9 at 960x720 and 13.8 to 13.0 at 512x448.
 - **For 1440x1080** in a straight line: 47 ms (median) after the dust, before 55. An estimate.
 - **Zcull is on** for all models, also for the mist model that takes 3 ms with 0 visible pixels; it goes off only at the end of the frame (draw 229 of 230 or so, 432 in frame 12373). Why it does not reject that model is open.
+
+## DATE: 2026-12-27 16:44:12 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the hidden mist layer cost nothing, the SPUs' trips do; characters drawn once
+
+- **Correction:** the 3 ms of the mist model with 0 visible pixels (entry above) was motion blur's trip to the SPUs. The time marks stand at the start of each draw, and the copies and the wait came before the next mark,
+  so they counted as whatever was drawn before. Zcull does reject that model. Kind 08 (small sprites) had the same mistake: 5.1 ms a frame is really 0.7 at 960x720. The trips now have a mark of their own, `fe` (`effects.h`).
+- **Characters and cloth** (`body.vp`): `evenAlpha()` works out their alpha as the vertex program does, so where all pixels pass they are drawn once.
+- **Two console runs** (user's OK), 960x720 and 512x448: DONE; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel, alpha too.
+- **RSX median after the dust:** 23.29 to 23.20 ms at 960x720 (over 33.3 ms: 421 to 397 of 3335 frames), 10.63 to 10.35 at 512x448. Less than the 0.3 to 0.7 ms expected at 960x720.
+- **The SPUs' trips**, every frame, all rooms: 7.4 ms of the RSX's time at 960x720 and 2.7 at 512x448 (median of 44 frames, copies and waiting included); of it the SPUs 5.8 and 2.1.
+- **Three trips, four sprites:** 1.9, 1.8 and 2.1 ms at 960x720 (0.69, 0.63, 0.82 at 512x448). The last one does two sprites, 1.05 ms each: those take the fast loop (`USUAL` in `spu/pixels.h`), the first two the general one.
+  A fast loop for those two as well could save about 1.5 ms at 960x720 and 0.5 at 512x448. An estimate, nothing built.
+- Built, the normal version too. No change under `ico2/` or `sce/`. The logging of each sprite and trip was only in the test versions.
+- **Left:** the fast loop; a commit.

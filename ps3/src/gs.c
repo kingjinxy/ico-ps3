@@ -390,20 +390,24 @@ static int exactly(int model)
 static int evenAlpha(const Model *model, int textured, int depthOn)
 {
     u64 test = reg(TEST), tex0 = reg(TEX0);
-    int least = BITS(test, 4, 8) + (BITS(test, 1, 3) == 6), low = 128, high = 128; /* 6: more than, as nearly all of the game's textures ask for; 5: at least */
+    int least = BITS(test, 4, 8) + (BITS(test, 1, 3) == 6), low = 128, high = 128, from, to; /* 6: more than, as nearly all of the game's textures ask for; 5: at least */
 
     if (!depthOn && BITS(test, 12, 2) == 1) { /* those that fail only leave out the depth */
         return 1;
     }
-    if (!model || model->perVertex >= 5 || (BITS(test, 1, 3) != 5 && BITS(test, 1, 3) != 6)) { /* body.vp makes its own alpha */
+    if (!model || (BITS(test, 1, 3) != 5 && BITS(test, 1, 3) != 6)) {
         return 0;
+    }
+    from = model->alpha[0], to = model->alpha[1];
+    if (model->perVertex >= 5) { /* as body.vp makes it */
+        from = numbers[24][1] ? 128 : from * numbers[24][0], to = numbers[24][1] ? 128 : to * numbers[24][0];
     }
     if (textured && BITS(tex0, 34, 1)) {
         low = seenAlpha[0], high = seenAlpha[1];
     }
     /* as mesh.fp multiplies them, and one more or less for what the RSX rounds in between */
-    low = (low ? low - 1 : 0) * (model->alpha[0] ? model->alpha[0] - 1 : 0) / 128 - 1;
-    high = (high + 1) * (model->alpha[1] + 1) / 128 + 1;
+    low = (low ? low - 1 : 0) * (from ? from - 1 : 0) / 128 - 1;
+    high = (high + 1) * (to + 1) / 128 + 1;
     return low >= least ? 1 : high < least ? -1 : 0;
 }
 
