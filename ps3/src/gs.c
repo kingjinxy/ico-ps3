@@ -80,6 +80,15 @@ static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f /
 
 static inline u64 reg(int r) { return regs[r + BITS(regs[PRIM], 9, 1)]; }
 
+/* what the last list made the PPU do, for tests/console.c; times in ticks of the time base */
+struct { u64 wait, textureTime, modelTime; u32 textures, bytes, thrown, models; } gsWork;
+static inline u64 ticks(void)
+{
+    u64 t;
+    __asm__ __volatile__("mftb %0" : "=r"(t));
+    return t;
+}
+
 /* ---- textures ---- */
 
 /* 4 bytes in memory: red, green, blue, alpha */
@@ -308,6 +317,7 @@ static gcmTexture *texture(u64 tex0)
                 return NULL;
             }
             rsxFree(t->pixels);
+            gsWork.thrown++;
             *t = textures[--textureCount];
             t = &textures[textureCount];
             pixels = rsxMemalign(128, size * 4);
@@ -322,6 +332,7 @@ static gcmTexture *texture(u64 tex0)
     }
     t->list = screenSent;
     t->image = up->image, t->palette = palette, t->sum = sum, t->look = look, t->texa = regs[TEXA] ^ regs[TEXA] >> 32;
+    u64 began = ticks();
     memset(t->pixels, 0, size * 4);
     t->alpha[0] = 255, t->alpha[1] = 0;
     for (i = size = 0; i < levels; i++) {
@@ -329,6 +340,7 @@ static gcmTexture *texture(u64 tex0)
         convert((u32 *)t->pixels + size, wide, high, smaller[i], tex0, palette, t->alpha);
         size += wide * high;
     }
+    gsWork.textureTime += ticks() - began, gsWork.textures++, gsWork.bytes += size * 4;
     rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
     memcpy(seenAlpha, t->alpha, 2);
     return &t->t;
@@ -360,7 +372,7 @@ static int exactly(int model)
         && (BITS(reg(TEST), 14, 1) || BITS(a, 4, 2) == 1 || (mixes && area > WIDTH * HEIGHT / 8));
 }
 
-/* does the alpha test tell a model's pixels apart? 1: all pass, or passing changes nothing; -1: none pass; 0: it may */
+/* does the alpha test tell the pixels of a model (or of sprites: NULL) apart? 1: all pass, or passing changes nothing; -1: none pass; 0: it may */
 static int evenAlpha(const Model *model, int textured, int depthOn)
 {
     u64 test = reg(TEST), tex0 = reg(TEX0);
@@ -369,7 +381,7 @@ static int evenAlpha(const Model *model, int textured, int depthOn)
     if (!depthOn && BITS(test, 12, 2) == 1) { /* those that fail only leave out the depth */
         return 1;
     }
-    if (model->perVertex >= 5 || BITS(test, 1, 3) != 5) { /* body.vp makes its own alpha; 5: at least ref */
+    if (!model || model->perVertex >= 5 || BITS(test, 1, 3) != 5) { /* body.vp makes its own alpha; 5: at least ref */
         return 0;
     }
     if (textured && BITS(tex0, 34, 1)) {
@@ -909,7 +921,7 @@ static void draw(const Model *model)
         rsxSetStencilTestEnable(rsx, GCM_FALSE);
         return;
     }
-    if (model && !over && onAlpha && fail) {
+    if (!over && onAlpha && fail) {
         even = evenAlpha(model, textured, depthOn);
     }
     for (i = even < 0; i < (over || (onAlpha && fail && even < 1) ? 2 : 1); i++) { /* second time: pixels that fail the alpha test, which still write colour or depth */
@@ -1187,7 +1199,9 @@ static void model(const u32 *data, int quads)
     }
     if (m->count < 0 || (vector.program == 4 && m->list != screenSent)) { /* the game writes cloth again for each picture */
         m->list = screenSent;
+        u64 began = ticks();
         copy(m, data, quads);
+        gsWork.modelTime += ticks() - began, gsWork.models++;
         rsxInvalidateVertexCache(rsx);
     }
     if (!m->count) {
@@ -1493,7 +1507,10 @@ int sceDmaSend(void *channel, void *list)
     if (!vertices) {
         start();
     }
+    memset(&gsWork, 0, sizeof gsWork);
+    gsWork.wait = ticks();
     screenWait(); /* the last list still uses the vertices */
+    gsWork.wait = ticks() - gsWork.wait;
     effectsNew();
     showKinds();
     used = drawn = marked = counting = shadowCount = 0;
