@@ -42,7 +42,8 @@ extern gcmContextData *rsx; /* screen.c */
 extern void screenRoom(void);
 extern void screenWait(void);
 extern void screenTarget(u32 color, int wide, int height);
-extern u32 screenSent, pictureAt, shownAt, depthAt;
+extern u32 screenSent, pictureAt, shownAt, depthAt, depthPitch;
+extern int depthCulls;
 
 static u64 regs[256];
 static Upload uploads[1 << 14]; /* by place in the GS's memory */
@@ -266,7 +267,7 @@ static gcmTexture *texture(u64 tex0)
                 NOT_YET("another drawn texture whose alpha depends on its colour");
             }
             if (counting == 2 && from->page == 0x142) {
-                drawnTexture.offset = depthAt;
+                drawnTexture.offset = depthAt, drawnTexture.pitch = depthPitch;
                 redraw(12, &drawnTexture, NULL, &result);
             } else {
                 redraw(4, &drawnTexture, NULL, &result);
@@ -536,6 +537,7 @@ static void redraw(int program, gcmTexture *from, gcmTexture *palette, gcmTextur
     rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX2, c[0]);
     rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX3, c[1]);
     rsxSetDepthTestEnable(rsx, GCM_FALSE);
+    rsxSetZCullEnable(rsx, GCM_FALSE, GCM_FALSE);
     rsxSetDepthWriteEnable(rsx, GCM_FALSE);
     rsxSetBlendEnable(rsx, GCM_FALSE);
     rsxSetAlphaTestEnable(rsx, GCM_FALSE);
@@ -594,6 +596,7 @@ static gcmTexture *fog(u64 tex0, gcmTexture **with)
         rsxAddressToOffset(colors, &at);
         palette = plainTexture(256, 1, at);
         depth = plainTexture(PICTURE_W, PICTURE_H, depthAt);
+        depth.pitch = depthPitch;
     }
     for (i = 0; i < 256; i++) {
         u32 c = ((u32 *)(u64)up->image)[(i & ~0x18) | (i & 8) << 1 | (i & 16) >> 1]; /* a number made by the game, not bytes from the disc */
@@ -966,6 +969,11 @@ static void draw(const Model *model)
     }
     rsxSetDepthTestEnable(rsx, GCM_TRUE); /* off would also stop writing */
     rsxSetDepthFunc(rsx, z == 0 ? GCM_NEVER : z == 1 ? GCM_ALWAYS : z == 2 ? GCM_GEQUAL : GCM_GREATER);
+    if (depthCulls && z == 1 && depthOn) { /* depths that may be farther: what Zcull knows is wrong until the next clear */
+        rsxSetZCullInvalidate(rsx);
+        depthCulls = 0;
+    }
+    rsxSetZCullEnable(rsx, depthCulls && z > 1, GCM_FALSE);
     for (i = 0; i < 4; i++) { /* bits that must not change: only whole colours */
         u32 keep = BITS(frame, 32 + 8 * i, 8);
         if (keep != 255) {

@@ -26,7 +26,9 @@ enum { WIDTH = 512, HEIGHT = 448, SHOWN = 224, IO_SIZE = (COMMANDS + (1 << 20)) 
 unsigned int screenClear; /* xRGB */
 
 gcmContextData *rsx; /* also for gs.c */
-u32 pictureAt, depthAt;
+u32 pictureAt, depthAt, depthPitch;
+int depthCulls; /* does the RSX throw hidden pixels away before their program runs (Zcull)? For draws where larger depths are nearer, after a clear */
+static int culling; /* is it set up? */
 u32 shownAt;
 static u32 *picture, *shown, wideAt, tvAt[2], shrinkAt;
 static int tvWidth, tvHeight, tvNext;
@@ -56,6 +58,23 @@ static void *local(u32 size, u32 *offset)
     void *p = rsxMemalign(128, size); /* 128: some are also read as textures */
     CHECK(!p || rsxAddressToOffset(p, offset));
     return p;
+}
+
+/* Zcull needs the depth in tiled memory: lines of certain lengths, 64 KB at a time. Without it all works, only slower. */
+static void startDepth(void)
+{
+    u32 pitch = gcmGetTiledPitchSize(PICTURE_W * 4), high = (PICTURE_H + 63) & ~63, size = (pitch * high + 0xFFFF) & ~0xFFFF;
+    char s[60];
+    int e;
+
+    depthPitch = pitch;
+    CHECK(rsxAddressToOffset(rsxMemalign(0x10000, size), &depthAt));
+    e = gcmSetTileInfo(0, GCM_LOCATION_RSX, depthAt, size, pitch, GCM_COMPMODE_DISABLED, 0, 0);
+    e = e ? e : gcmBindTile(0);
+    e = e ? e : gcmBindZcull(0, depthAt, (PICTURE_W + 63) & ~63, high, 0, GCM_ZCULL_Z24S8, GCM_SURFACE_CENTER_1, GCM_ZCULL_GREATER, GCM_ZCULL_MSB,
+                             GCM_SCULL_SFUNC_ALWAYS, 0, 0);
+    culling = !e;
+    write(1, s, sprintf(s, "depth: lines of %u bytes, Zcull %x\n", pitch, e));
 }
 
 static void start(void)
@@ -93,7 +112,7 @@ static void start(void)
     corners = local(2 * sizeof *corners, &bytes);
     shown = local(PICTURE_W * SHOWN_H * 4, &shownAt);
     local(tvWidth * SHOWN * 4, &wideAt);
-    local(PICTURE_W * PICTURE_H * 4, &depthAt);
+    startDepth();
     ((rsxFragmentProgram *)shrink_fp)->fp_control |= 0x40; /* the result is in R0; cgcomp's assembler leaves this out */
     rsxFragmentProgramGetUCode((rsxFragmentProgram *)shrink_fp, &code, &bytes);
     memcpy(local((bytes + 255) & ~255, &shrinkAt), code, bytes);
@@ -212,7 +231,7 @@ void screenTarget(u32 color, int wide, int height)
     s.depthFormat = GCM_SURFACE_ZETA_Z24S8;
     s.depthLocation = GCM_LOCATION_RSX;
     s.depthOffset = depthAt;
-    s.depthPitch = PICTURE_W * 4;
+    s.depthPitch = depthPitch;
     s.width = pitch;
     s.height = lines;
     rsxSetSurface(rsx, &s);
@@ -243,6 +262,7 @@ void screenShrink(int red, int green, int blue)
     rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
     rsxSetScissor(rsx, 2, 2, PICTURE_W - 4, SHOWN_H - 4);
     rsxSetDepthTestEnable(rsx, GCM_FALSE);
+    rsxSetZCullEnable(rsx, GCM_FALSE, GCM_FALSE);
     rsxSetDepthWriteEnable(rsx, GCM_FALSE);
     rsxSetBlendEnable(rsx, GCM_FALSE);
     rsxSetAlphaTestEnable(rsx, GCM_FALSE);
@@ -301,6 +321,9 @@ static void begin(void)
     rsxSetClearColor(rsx, screenClear);
     rsxSetClearDepthStencil(rsx, 0);
     rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A | GCM_CLEAR_Z | GCM_CLEAR_S);
+    if ((depthCulls = culling)) {
+        rsxSetZCullControl(rsx, GCM_ZCULL_GREATER, GCM_ZCULL_MSB);
+    }
 }
 
 /* the same picture once more, for tests/console.c */

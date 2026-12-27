@@ -1298,3 +1298,21 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Ico's shadow:** stage 45 3.2 to 1.5 ms (mean of 7 logged frames), the other two rooms as before. Frames 10300 to 10394: the RSX's median 47.3 to 43.7 ms.
 - **After the dust** the median frame of the RSX takes 33.3 ms, before 34.5; over 33.3 ms: 1655 of 3335, before 1824.
 - **Next largest single draws at 960x720** (31 logged frames after the dust): the shadow volumes 5.0 ms a frame, two of the small targets 2.5 and 2.1.
+
+## DATE: 2026-12-27 14:06:58 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: shadow volumes cost what they cover; Zcull set up
+
+- **Shadow volumes at 960x720:** 0.4 ms for 869 sides in one frame, 11.9 for 467 in another: the many layers of screen they cover, not their number. They only count in the stencil where they pass the depth test.
+- **The RSX runs the pixel program for hidden pixels too,** as its Zcull was never set up (see the mist's test with every pixel failing). Homebrew that runs on the console sets it up the same way (GitHub: Gadega/ship-of-gadeguion, TheMrIron2/fzgx-ps3, Mayo1970/halo-ce-ps3).
+- **Now** (`startDepth()` in `screen.c`): the depth lies in tiled memory (lines of 4096 bytes at 960 across, 2048 at 512), Zcull for "larger is nearer". On only for draws with a depth test of that direction; off until the next clear
+  after a draw that writes depths without a test. If the system refuses, all works as before; the log says which.
+- Built, the normal version too. **Not run yet, not committed.** No change under `ico2/` or `sce/`.
+- **One console run at 960x720** (user's OK): DONE, Zcull accepted (0); game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel, alpha too.
+- **After the dust** the RSX's median 33.3 to 26.7 ms; over 33.3 ms: 681 of 3335 frames, before 1655. Whole frame 36.0 to 29.4. In the dust (10300 to 10394) 43.7 to 41.9.
+- **For each frame** (logged frames after the dust): mist 11.8 to 8.1 ms, shadow volumes 5.0 to 2.2, solid rooms 7.3 to 6.6; the rest as before.
+- Once a frame a sprite writes depths without a test (PRIM 446, TEST 30000) and turns it off until the next clear. Where in the frame that is, is not looked at yet.
+- 512x448, the normal size, not run with it yet.
+- **One console run at 512x448** (user's OK), compared with the last one at that size, before both shadow changes: DONE, Zcull accepted; game state the same in all 13,724 frames, the four pictures equal to the pixel, alpha too.
+  After the dust the RSX's median 14.6 to 11.7 ms, over 16.7 ms: 355 of 3327 frames, before 1056. In the dust 19.4 to 16.8. The PPU 0.3 ms more (median).
+- **The whole frame** at that size hardly changes, 16.9 to 16.7 ms: there it is no longer the RSX that decides.
