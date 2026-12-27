@@ -13,12 +13,14 @@
  */
 #include <stdio.h>
 #include <string.h>
+#include <stddef.h>
 #include <unistd.h>
 #include <rsx/rsx.h>
 #include "shaders.h"
 #include "size.h"
+#include "../spu/strips.h"
 
-enum { WIDTH = 512, HEIGHT = 448, SHOWN = 224, TARGETS = 24, VERTICES = 1 << 17, TEXTURES = 1024, PARTS = 64, MODELS = 1 << 13, MODEL_BYTES = 32 << 20 };
+enum { WIDTH = 512, HEIGHT = 448, SHOWN = 224, TARGETS = 24, VERTICES = 1 << 17, TEXTURES = 1024, MODELS = 1 << 13, MODEL_BYTES = 32 << 20 };
 enum { /* registers; those for the second context follow at + 1 */
     PRIM, RGBAQ, ST, UV, XYZF2, XYZ2, TEX0, CLAMP = 8, XYZF3 = 0xC, XYZ3, TEX1 = 0x14, XYOFFSET = 0x18, MIPTBP = 0x34, TEXA = 0x3B, SCISSOR = 0x40, ALPHA = 0x42, COLCLAMP = 0x46,
     TEST = 0x47, PABE = 0x49, FBA = 0x4A, FRAME = 0x4C, ZBUF = 0x4E, BITBLTBUF = 0x50, TRXPOS, TRXREG, TRXDIR
@@ -29,7 +31,6 @@ enum { /* registers; those for the second context follow at + 1 */
 #define BITS(x, at, n) ((u32)((x) >> (at)) & ((1u << (n)) - 1))
 #define NOT_YET(what) do { static int said; if (!said++) write(1, "GS, not yet: " what "\n", sizeof "GS, not yet: " what); } while (0)
 
-typedef struct { float x, y, z, u, v, q; u8 color[4]; u32 none; } __attribute__((aligned(8))) Vertex; /* 32 bytes, see add() */
 typedef struct { u32 image, w, h, psm; } Upload;
 typedef struct { float x, y, z, u, v; u8 color[4]; float normal[4]; } __attribute__((aligned(8))) ModelVertex; /* 40 bytes */
 typedef struct { ModelVertex v; float bones[4]; } __attribute__((aligned(8))) BodyVertex; /* 56 bytes; which bone * 4, its weight, twice */
@@ -59,7 +60,7 @@ static Target targets[TARGETS], *target; /* where the game draws: 0 the picture,
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
 static int alphas; /* of all corners that wait, together */
-static Vertex kept[1024]; /* the first corners that wait, again: the RSX's memory is slow to read */
+static Vertex kept[4 * SPRITES]; /* the first corners that wait, again: the RSX's memory is slow to read */
 static float shade[4] = {0, 0, WIDTH, HEIGHT}; /* where Shadow.c's own picture can have a shadow: left, top, right, bottom */
 #ifndef COUNT
 #define COUNT 1 /* 0: the way before, two rounds that add and take off colours; to compare */
@@ -662,120 +663,39 @@ static int inPlace(void)
 }
 
 /* The dust: many sprites larger than the screen that add their colour * alpha, with alphas of 0 to 9 of 128. Rounded down, most of that is 0.
- * strips() finds where a sprite's alpha can be more than 0: in up to STRIPS strips across the screen, from the highest alpha of each part of the texture.
- * edge: across, down: does the texture repeat, else its first and last texel. */
-enum { STRIPS = 12 };
-typedef struct { short left, top, right, bottom; } Strip;
-
-static inline int part(int i, int parts, int size, const int *edge)
+ * An SPU (spu/strips.c) finds where each adds something and writes the RSX's commands for it, while the PPU goes on. Until they are there, their first one
+ * is a jump to itself. 0: no room or no SPU, so draw() does it as usual, with the same colours.
+ * First alpha 0 for all of them, except those behind and inside another; then what is left of each. scissor: left, top, right, bottom.
+ * Different from the PS2: where a sprite adds nothing over one before it that did, the picture's alpha stays 1 to 9 instead of 0. As far as seen the game only asks if it is 128 or more. */
+static int sprinkle(int first, int count, int way, int edge[2][3], const int *scissor, u32 mask)
 {
-    return edge[0] ? i & (parts - 1) : i < edge[1] / size ? edge[1] / size : i > edge[2] / size ? edge[2] / size : i;
-}
+    Slot *slot = &slots[(stripsGate.posted + 1) % SLOTS];
+    u32 at = slotsAt + (u32)((u8 *)slot - (u8 *)slots), covers = at + offsetof(Slot, cover), draws = at + offsetof(Slot, draws);
 
-static int strips(Strip *out, const Vertex *v, u8 (*peaks)[PARTS], int w, int h, int edge[2][3])
-{
-    float x0 = (v[0].x + 1) * (PICTURE_W / 2), x1 = (v[2].x + 1) * (PICTURE_W / 2), y0 = (1 - v[0].y) * (PICTURE_H / 2), y1 = (1 - v[2].y) * (PICTURE_H / 2);
-    float u0 = v[0].u / v[0].q, v0 = v[0].v / v[0].q, u = (v[2].u / v[2].q - u0) / (x1 - x0), down = (v[2].v / v[2].q - v0) / (y1 - y0); /* texels for each pixel */
-    float top = y0 < y1 ? y0 : y1, bottom = y0 < y1 ? y1 : y0, left = x0 < x1 ? x0 : x1, right = x0 < x1 ? x1 : x0;
-    int partW = w > PARTS ? w / PARTS : 1, partH = h > PARTS ? h / PARTS : 1, least = v->color[3] ? 127 / v->color[3] : 256; /* one less than needed */
-    int y, high, count = 0, row, column;
-
-    top = top < 0 ? 0 : top, left = left < 0 ? 0 : left, bottom = bottom > PICTURE_H ? PICTURE_H : bottom, right = right > PICTURE_W ? PICTURE_W : right;
-    if (top >= bottom || left >= right) {
+    if (effectsOn <= 0 || !slots || slot->list == screenSent + 1) {
         return 0;
     }
-    high = (bottom - top) / STRIPS + 1;
-    high = high < 8 ? 8 : high;
-    for (y = top; y < bottom; y += high) {
-        /* a pixel mixes the texel it is in and the next; one pixel more on each side for what is rounded */
-        float a = v0 + (y - 1 - y0) * down, b = v0 + (y + high + 1 - y0) * down, c = u0 + (left - 1 - x0) * u, d = u0 + (right + 1 - x0) * u, from = right, to = left;
-        int rows[2] = {floorf((a < b ? a : b) / partH), floorf(((a < b ? b : a) + 1.1f) / partH)}, columns[2] = {floorf((c < d ? c : d) / partW), floorf(((c < d ? d : c) + 1.1f) / partW)};
-        for (row = rows[0]; row <= rows[1]; row++) {
-            const u8 *peak = peaks[part(row, h / partH, partH, edge[1])];
-            int side, step, ends[2];
-            for (side = 0, step = 1; side < 2; side++, step = -1) { /* the first and the last part that is enough */
-                for (column = columns[side]; column != columns[!side] + step; column += step) {
-                    if (peak[part(column, w / partW, partW, edge[0])] >= least) {
-                        break;
-                    }
-                }
-                ends[side] = column;
-            }
-            if (ends[0] <= columns[1]) {
-                float e = x0 + (ends[0] * partW - 1.1f - u0) / u, f = x0 + ((ends[1] + 1) * partW + 0.1f - u0) / u;
-                from = e < from ? e : from, from = f < from ? f : from, to = e > to ? e : to, to = f > to ? f : to;
-            }
-        }
-        if (!u) { /* one column of the texture all over */
-            from = left, to = right;
-        }
-        from = from - 1 < left ? left : from - 1, to = to + 2 > right ? right : to + 2;
-        if (from < to) {
-            Strip new = {from, y, to + 1, y + high};
-            if (count && out[count - 1].left == new.left && out[count - 1].right == new.right && out[count - 1].bottom == new.top) {
-                out[count - 1].bottom = new.bottom;
-            } else {
-                out[count++] = new;
-            }
-        }
-    }
-    return count;
-}
+    slot->list = screenSent + 1; /* the RSX is done with all but this list's */
+    slot->job = (Job){first, count, seenW, seenH, {{edge[0][0], edge[0][1], edge[0][2]}, {edge[1][0], edge[1][1], edge[1][2]}}, {scissor[0], scissor[1], scissor[2], scissor[3]}};
+    memcpy(slot->peaks, seenPeaks, sizeof slot->peaks);
+    memcpy(slot->corners, kept, 4 * count * sizeof *kept);
+    slot->cover[0] = JUMP | covers, slot->draws[0] = JUMP | draws;
+    __atomic_store_n(&stripsGate.posted, stripsGate.posted + 1, __ATOMIC_SEQ_CST);
 
-/* Draws sprites of that kind; scissor: left, top, right, bottom. First alpha 0 for all of them, except those behind and inside another; then what is left of each.
- * Different from the PS2: where a sprite adds nothing over one before it that did, the picture's alpha stays 1 to 9 instead of 0. As far as seen the game only asks if it is 128 or more. */
-static void sprinkle(int first, int count, int way, int edge[2][3], const int *scissor, u32 mask)
-{
-    static Strip whole[sizeof kept / sizeof *kept / 4];
-    Strip parts[STRIPS + 1];
-    int i, j, n;
-
-    for (i = 0; i < count; i++) {
-        const Vertex *v = &kept[4 * i];
-        float x0 = (v[0].x + 1) * (PICTURE_W / 2), x1 = (v[2].x + 1) * (PICTURE_W / 2), y0 = (1 - v[0].y) * (PICTURE_H / 2), y1 = (1 - v[2].y) * (PICTURE_H / 2);
-        float edges[4] = {x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, x0 < x1 ? x1 : x0, y0 < y1 ? y1 : y0};
-        for (j = 0; j < 4; j++) { /* one inside the other only if by a pixel, or by both reaching past the picture */
-            float most = j & 1 ? PICTURE_H : PICTURE_W;
-            edges[j] = edges[j] < 0 ? 0 : edges[j] > most ? most : edges[j];
-        }
-        whole[i] = (Strip){edges[0], edges[1], edges[2], edges[3]};
-    }
+    screenRoom();
     rsxSetAlphaTestEnable(rsx, GCM_FALSE);
     rsxSetDepthWriteEnable(rsx, GCM_FALSE);
     if (mask & GCM_COLOR_MASK_A) {
         rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)programs[9], programAt[9], GCM_LOCATION_RSX);
         rsxSetColorMask(rsx, GCM_COLOR_MASK_A);
         rsxSetBlendFunc(rsx, GCM_ZERO, GCM_ONE, GCM_ZERO, GCM_ZERO);
-        for (i = 0; i < count; i++) {
-            const Strip *a = &whole[i];
-            for (j = 0; j < count; j++) {
-                const Strip *b = &whole[j];
-                if (j != i && kept[4 * j].z >= kept[4 * i].z && (kept[4 * j].z > kept[4 * i].z || j < i) && (b->left < a->left || !b->left) && (b->top < a->top || !b->top)
-                    && (b->right > a->right || b->right == PICTURE_W) && (b->bottom > a->bottom || b->bottom == PICTURE_H)) {
-                    break;
-                }
-            }
-            if (j == count) {
-                screenRoom();
-                rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, first + 4 * i, 4);
-            }
-        }
+        *rsx->current++ = covers | CALL;
         rsxSetBlendFunc(rsx, GCM_ONE, GCM_ONE, GCM_ONE, GCM_ZERO);
         mode(way);
     }
     rsxSetColorMask(rsx, mask);
-    for (i = 0; i < count; i++) {
-        n = strips(parts, &kept[4 * i], seenPeaks, seenW, seenH, edge);
-        screenRoom();
-        for (j = 0; j < n; j++) {
-            int left = parts[j].left > scissor[0] ? parts[j].left : scissor[0], top = parts[j].top > scissor[1] ? parts[j].top : scissor[1];
-            int right = parts[j].right < scissor[2] ? parts[j].right : scissor[2], bottom = parts[j].bottom < scissor[3] ? parts[j].bottom : scissor[3];
-            if (left < right && top < bottom) {
-                rsxSetScissor(rsx, left, top, right - left, bottom - top);
-                rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, first + 4 * i, 4);
-            }
-        }
-    }
+    *rsx->current++ = draws | CALL;
+    return 1;
 }
 
 static void draw(const Model *model)
@@ -1052,7 +972,7 @@ static void draw(const Model *model)
     }
     if (way == 0 && !model && textured && !over && !depthOn && (!onAlpha || even == 1) && BITS(regs[PRIM], 0, 3) == 6 && BITS(regs[PRIM], 6, 1)
         && BITS(reg(ALPHA), 0, 8) == 0x48 && BITS(tex0, 34, 3) == 1 && seenPeaks && !BITS(test, 14, 1) && target->wide == WIDTH
-        && used - first <= (int)(sizeof kept / sizeof *kept)) {
+        && used - first <= 4 * SPRITES) {
         int left = ACROSS(BITS(box, 0, 11), WIDTH), top = DOWN(BITS(box, 32, 11), WIDTH);
         int scissor[4] = {left, top, ACROSS(BITS(box, 16, 11) + 1, WIDTH), DOWN(BITS(box, 48, 11) + 1, WIDTH)}, edge[2][3];
         float all = 0; /* 4 is a whole screen; draw()'s own area is 0 for these sprites, see the end of the routine that makes them */
@@ -1065,8 +985,7 @@ static void draw(const Model *model)
             edge[i][1] = kind == 2 ? BITS(clamp, 4 + 20 * i, 10) : 0;
             edge[i][2] = kind == 2 && (int)BITS(clamp, 14 + 20 * i, 10) < size ? (int)BITS(clamp, 14 + 20 * i, 10) : size - 1;
         }
-        if (all > 1) { /* else not worth it */
-            sprinkle(first, (used - first) / 4, way, edge, scissor, mask);
+        if (all > 1 && sprinkle(first, (used - first) / 4, way, edge, scissor, mask)) { /* else not worth it */
             return;
         }
     }
@@ -1122,7 +1041,7 @@ static void add(float x, float y, const Vertex *v, const Vertex *flat)
     new.v.x = (x - BITS(offset, 0, 16) / 16.0f + 0.5f) / (WIDTH / 2) - 1;
     new.v.y = 1 - (y - BITS(offset, 32, 16) / 16.0f + 0.5f) / (HEIGHT / 2);
     recent[(used - 1) & 3] = new.v;
-    if (!back && used - drawn <= 1024) {
+    if (!back && used - drawn <= 4 * SPRITES) {
         kept[used - drawn - 1] = new.v;
     }
     for (i = 0; i < 4; i++) { /* the console stops at a write of 8 bytes to the RSX's memory that is not on a multiple of 8 */

@@ -10,7 +10,7 @@
 #include <sys/memory.h>
 #include "../spu/effects.h"
 
-extern const unsigned char effects_elf[];
+extern const unsigned char effects_elf[], strips_elf[];
 #ifndef EFFECTS
 #define EFFECTS 1
 #endif
@@ -23,20 +23,35 @@ static unsigned short alphaPlaces[OPS][256] __attribute__((aligned(128)));
 static Chain chains[CHAINS];
 static Gate gate;
 static Setup setup;
+static StripsGate stripsGate; /* for sprinkle() in gs.c */
+static Slot *slots;
+static u32 slotsAt; /* for the RSX */
 static u32 *readyAt, *doneAt, chainSeq, listSeq, room, roomAt, roomLeft;
 static int opCount, chainFirst, effectsOn; /* the chain now begins with ops[chainFirst] */
 static struct { u32 main, at; int rows, changed; } copies[TARGETS]; /* rows: how many lines main memory has as they are now; changed: newer than the RSX's */
 static Vertex recent[4]; /* the last four given to add() */
 
-static void effectsStart(void)
+static int startSpus(const unsigned char *program, int count, const void *setup)
 {
-    static sysSpuImage image;
-    static sys_spu_group_t group;
-    static sys_spu_thread_t thread[SPUS];
+    sysSpuImage image;
+    sys_spu_group_t group;
+    sys_spu_thread_t thread;
     sysSpuThreadGroupAttribute groupAttribute = {8, "effects", 0, {0}};
     sysSpuThreadAttribute attribute = {"effects", 8, SPU_THREAD_ATTR_NONE};
+    int e = sysSpuImageImport(&image, program, 0), i;
+
+    e = e ? e : sysSpuThreadGroupCreate(&group, count, 100, &groupAttribute);
+    for (i = 0; !e && i < count; i++) {
+        sysSpuThreadArgument argument = {(u64)(u32)(u64)setup, i, 0, 0};
+        e = sysSpuThreadInitialize(&thread, group, i, &image, &attribute, &argument);
+    }
+    return e ? e : sysSpuThreadGroupStart(group);
+}
+
+static void effectsStart(void)
+{
     sys_mem_addr_t memory;
-    int e, i;
+    int e;
     char s[80];
 
     roomLeft = 32 << 20;
@@ -46,15 +61,14 @@ static void effectsStart(void)
     readyAt = gcmGetLabelAddress(LABEL_READY), doneAt = gcmGetLabelAddress(LABEL_DONE);
     *(volatile u32 *)readyAt = *(volatile u32 *)doneAt = 0;
     setup = (Setup){(u32)(u64)chains, (u32)(u64)&gate, (u32)(u64)readyAt, (u32)(u64)doneAt};
+    slotsAt = roomAt, stripsGate.slots = room;
+    room += SLOTS * sizeof(Slot), roomAt += SLOTS * sizeof(Slot), roomLeft -= SLOTS * sizeof(Slot);
     __asm__ volatile("sync");
     sysSpuInitialize(6, 0);
-    e = e ? e : sysSpuImageImport(&image, effects_elf, 0);
-    e = e ? e : sysSpuThreadGroupCreate(&group, SPUS, 100, &groupAttribute);
-    for (i = 0; !e && i < SPUS; i++) {
-        sysSpuThreadArgument argument = {(u64)(u32)(u64)&setup, i, 0, 0};
-        e = sysSpuThreadInitialize(&thread[i], group, i, &image, &attribute, &argument);
+    e = e ? e : startSpus(effects_elf, SPUS, &setup);
+    if (!e && !(e = startSpus(strips_elf, 1, &stripsGate))) {
+        slots = (Slot *)(u64)stripsGate.slots;
     }
-    e = e ? e : sysSpuThreadGroupStart(group);
     effectsOn = e ? -1 : 1;
     write(1, s, sprintf(s, "SPUs: %08x, READY at %08x\n", e, (u32)(u64)readyAt));
 }
@@ -65,6 +79,7 @@ void effectsEnd(void)
     u32 i;
     if (effectsOn > 0) {
         __atomic_store_n(&gate.quit, 1, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&stripsGate.quit, 1, __ATOMIC_SEQ_CST); /* after the jobs it has */
         usleep(2000);
         for (i = *(volatile u32 *)doneAt; i != chainSeq; usleep(1000)) {
             *(volatile u32 *)doneAt = ++i;

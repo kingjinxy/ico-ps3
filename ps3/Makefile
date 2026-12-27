@@ -14,7 +14,7 @@ SRCS += $(patsubst %,ps3/%,$(wildcard src/*.c))
 SRCS += $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/build/pal/data/*.c))
 # The PS2's own versions, so that sorting order and rounding stay the same (rand is in src/ps2libc.c).
 SRCS += sce/libc/stdlib/qsort.c $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/sce/libm/*/*.c))
-OBJS := $(SRCS:%.c=$(OUT)/%.o) $(OUT)/effects.o
+OBJS := $(SRCS:%.c=$(OUT)/%.o) $(OUT)/effects.o $(OUT)/strips.o
 
 # Match the EE compiler's assumptions: signed char, no fused multiply-add,
 # type punning and integer wraparound allowed, shared tentative globals.
@@ -73,12 +73,12 @@ $(OUT)/ps3/src/screen.o $(OUT)/ps3/src/gs.o: $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src
 	$(CC) -std=gnu99 -O2 -mcpu=cell -Wall -fno-tree-vectorize -I$(PS3DEV)/ppu/include -I$(OUT) $(EXTRA) -c $< -o $@
 
 # the SPUs' program (spu/), as an array in the PPU's
-$(OUT)/ps3/src/gs.o: src/effects.h spu/effects.h
-$(OUT)/effects.o: spu/effects.c spu/effects.h spu/pixels.h
+$(OUT)/ps3/src/gs.o: src/effects.h spu/effects.h spu/strips.h
+$(OUT)/effects.o $(OUT)/strips.o: $(OUT)/%.o: spu/%.c spu/effects.h spu/pixels.h spu/strips.h src/size.h
 	@mkdir -p $(@D)
-	$(PS3DEV)/spu/bin/spu-gcc -O3 -Wall $< -o $(OUT)/effects.elf
-	$(PS3DEV)/bin/bin2s -a 128 $(OUT)/effects.elf > $(OUT)/effects.s
-	$(CC) -c $(OUT)/effects.s -o $@
+	$(PS3DEV)/spu/bin/spu-gcc -O3 -Wall $(filter -DBIG,$(EXTRA)) $< -lm -o $(OUT)/$*.elf
+	$(PS3DEV)/bin/bin2s -a 128 $(OUT)/$*.elf > $(OUT)/$*.s
+	$(CC) -c $(OUT)/$*.s -o $@
 
 # src/NAME.vp and .fp, vertex and pixel programs in assembly, as arrays NAME_vp and NAME_fp
 $(OUT)/shaders.h: $(wildcard src/*.vp src/*.fp)

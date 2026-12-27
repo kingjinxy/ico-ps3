@@ -1250,3 +1250,17 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **RSX time in frames 10339 to 10394:** median 41.5 to 24.4 ms, slowest 71.4 to 30.5: no dust frame over 33.3 ms any more. Frame 10386: the four draws 54 to 16 ms.
 - **PPU:** 4.3 ms more a dust frame (median), at most 6.6. Too much for 60 FPS; the user suggests an SPU. Not known yet: how much is the search for the strips, how much the 700 draw commands.
 - The dust's texture ends at its edge (CLAMP 5), it does not repeat.
+
+## DATE: 2026-12-27 12:48:58 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the dust's strips and draw commands on an SPU
+
+- **`spu/strips.c`** on the sixth SPU, beside the five for the effects: for each group of dust sprites it finds the strips and writes the RSX's commands itself. The PPU copies corners and texture peaks (up to 37 KB) and calls the commands from its own list.
+- **No waiting on the PPU:** the commands begin with a jump to itself; the RSX waits there until the SPU writes the first line, last of all. 16 jobs at most; without a free one, or without SPUs, `gs.fp` draws it all as before.
+- The search is in `spu/strips.h`; the PPU no longer does it.
+- **On the PC**, the real `spu/strips.c` with stand-ins for its memory transfers and the saved dust: every command as `rsxDrawVertexArray` writes it, none of 11.2 (960x720: 33.7) million pixels missed or doubled, alpha 0 everywhere it must be.
+- **The sixth SPU is now taken** (sound and movies may need one later). Built, the normal version too. **Not run yet, not committed.** No change under `ico2/` or `sce/`.
+- **One console run** (user's OK), 512x448, every frame from 10300 on: DONE, no freeze; the SPU did the dust in all 180 frames that have enough of it. Game state the same in all 13,724 frames, the four pictures equal to the pixel, alpha too.
+- **PPU:** 0.3 ms more a dust frame than without any of this (median), at most 0.8; on the PPU it was 4.3 and 6.6. **RSX:** 23.7 ms (median), 30.5 at most, as before: it does not visibly wait for the SPU.
+- **The same at 960x720, one run** (asked for by the user): DONE, game state the same in all 13,724 frames, the SPU used in all 180 dust frames. Dust frames 10339 to 10394: RSX 61.2 ms (median), 87.3 at most, all over 33.3.
+  The four dust draws of 10386 take 48.7 ms (512x448: 16.2). After the dust 35.4 ms (median), 1903 of 3337 frames over 33.3. Pictures not compared: there is no run of the old way at this size with the dust.
