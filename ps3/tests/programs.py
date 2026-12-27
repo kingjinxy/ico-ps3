@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs pixel programs (ps3/src/*.fp) on this PC, to compare a new one with the one it replaces on random pixels:
-color.fp with flatexact.fp, shadow.fp with exact.fp three times. The arithmetic is 32-bit floats, as the RSX's registers; its rounding may differ in the last bit.
+color.fp with flatexact.fp, shadow.fp with exact.fp three times, fogged.fp with fog.fp and then sharpexact.fp. The arithmetic is 32-bit floats, as the RSX's registers; its rounding may differ in the last bit.
 programs.py [ROUNDS SEED [OLD mesh.fp]]; SRC: another folder with the programs."""
 import os, re, sys
 import numpy as np
@@ -46,7 +46,7 @@ def run(name, tc, color, textures, n):
             a = [value(x) for x in args]
             r = {'MOV': lambda: a[0], 'MAD': lambda: a[0] * a[1] + a[2], 'MUL': lambda: a[0] * a[1], 'ADD': lambda: a[0] + a[1], 'FLR': lambda: np.floor(a[0]),
                  'FRC': lambda: a[0] - np.floor(a[0]), 'MIN': lambda: np.minimum(a[0], a[1]), 'MAX': lambda: np.maximum(a[0], a[1]), 'RCP': lambda: F(1) / a[0][:, [0] * 4],
-                 'LG2': lambda: np.log2(a[0][:, [0] * 4]), 'SGE': lambda: (a[0] >= a[1]).astype(F), 'SLT': lambda: (a[0] < a[1]).astype(F)}[op]()
+                 'EX2': lambda: np.exp2(a[0][:, [0] * 4]), 'LG2': lambda: np.log2(a[0][:, [0] * 4]), 'SGE': lambda: (a[0] >= a[1]).astype(F), 'SLT': lambda: (a[0] < a[1]).astype(F)}[op]()
         dst, _, mask = dst.partition('.') if dst[0] == 'R' else (dst, '', '')
         old = reg.setdefault(dst, np.full((n, 4), np.nan, F)).copy()
         for i, c in enumerate('xyzw'):
@@ -70,11 +70,11 @@ def main():
     K = lambda *v: np.tile(np.array(v, F), (n, 1))
     place = lambda z, w: np.stack([(x + .5) / W * 2 - 1, 1 - (y + .5) / H * 2, 0 * x + z, 0 * x + w], 1).astype(F)
 
-    def exact(name, under, tex, size, color, uv, date, repeat):
+    def exact(name, under, tex, size, color, uv, date, repeat, alpha=(128 / 255, 1 / 256)):
         flat = tex is None
         tc = {0: np.concatenate([uv, K(1, 1)[:, :2]], 1).astype(F), 1: K(*[c / 255 for c in color]), 2: K(1 / size, 1 / size, 1, e),
               3: K(.5 / size, .5 / size, (size - .5) / size, (size - .5) / size), 4: K(255, .5, 1 / 255, 1 / 128),
-              5: K(repeat, repeat, 0 if flat else 128 / 255, 128 if flat else e), 6: K(1, 0, 16, 1 / 16), 7: place(1, -1)}
+              5: K(repeat, repeat, 0 if flat else alpha[0], 128 if flat else alpha[1]), 6: K(1, 0, 16, 1 / 16), 7: place(1, -1)}
         tc[6][:, 3] = .5 if flat else 1 / 16
         if flat:
             tc[6][:, 3] = 1 / 16
@@ -107,6 +107,21 @@ def main():
                                              4: K(255, .5, 1 / 255, 1 / 128), 5: K(*[b / 128 for b in by], 1 / 16), 6: K(4, -3 + 1 / 256, 8, -2 + 1 / 256), 7: place(1 / 64, repeat)},
                                None, {0: tex[2], 1: under.reshape(H, W, 4), 2: tex[0], 3: tex[1]}, n), 1)
         shadow = int((old != new).any(1).sum())
+        # the fog: 8 bits of exponent (alpha), 16 of mantissa (red, green); 117: the largest in front of which the depth test leaves pixels out
+        deep = rnd.integers(0, 256, (512, W, 4))
+        deep[..., 3] = rnd.integers(100, 120, (512, W))
+        colors = rnd.integers(0, 256, (1, 256, 4))
+        colors[..., 3] = rnd.integers(0, 129, 256)
+        to = [K(255, .5, 1 / 65536, e), K(-110, 1 + 1 / 262144, .5 / 256, 1 / 64)]
+        own = run('fog.fp', {0: np.stack([(x + .5) / W, (y + .5) / 512, 0 * x, 0 * x], 1).astype(F), 2: to[0], 3: to[1]}, None, {0: deep, 1: colors}, n)
+        own = np.concatenate([store(None, own, 0).reshape(H, W, 4), np.zeros((512 - H, W, 4))])
+        old = exact('sharpexact.fp', under, own, 512, [128] * 4, np.stack([x + .5, y + .5], 1), 0, 0, (1, 0))
+        new = store(under, run('fogged.fp', {2: K(.5, -.5, e, 1 + 1 / 262144), 3: K(255, .5, -110, 1 / 65536), 4: K(e, .5 / 256, .5, 0), 5: K(1 / 128, e, 1 / 255, 0),
+                                             7: place(0, 0)}, None, {0: deep[:H], 1: under.reshape(H, W, 4), 2: colors}, n), 0)
+        fog = int((old != new).any(1).sum())
+        if fog or not k:
+            print('fog different', fog, 'most', np.abs(old - new).max(), 'pixels the fog changes', int((old != under).any(1).sum()))
+        bad += fog
         if len(sys.argv) > 3:  # mesh.fp against an older one
             q = rnd.uniform(1, 500, n).astype(F)
             color = np.floor(rnd.uniform(0, 256, (n, 4))) / 255

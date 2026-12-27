@@ -1134,3 +1134,36 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - Over 33.3 ms at 512x448: 2 of 684 (84 with 34.9 ms, 11044 with 125.8); at 960x720 84%, before 87%.
 - **The slower frames of the run before did not come back** (10805, 8965, 8966), so those were chance. 11044 is slow in every run (53 to 126 ms); why is still not known.
 - No change under `ico2/` or `sce/`. Committed with the step above (user's OK).
+
+## DATE: 2026-12-27 11:17:59 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the fog in one pass
+
+- **Before:** the depth became a picture of fog colours (`fog.fp`), which `sharpexact.fp` then laid over a copy of the game's picture. **Now** `fogged.fp` reads the depth, looks up the colour and blends, in one program.
+  Only for ZFog.c's usual settings with each pixel in its own place; anything else goes the way before.
+- **PC:** `programs.py` compares it with the two old programs: 4.1 million random pixels, none different.
+- **At 960x720 the pictures will differ a little:** the way before chose the fog in the PS2's 512x448 steps, now each pixel gets it from its own depth. At 512x448 that is the same.
+- Built for both sizes and the normal version. Run and committed with the next step. No change under `ico2/` or `sce/`.
+
+## DATE: 2026-12-27 11:26:34 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the fog in one pass, measured
+
+- **Two console runs** (user's OK), replay of session 2, `PART=8`: DONE, game state the same in all 13,724 frames. **512x448:** all eight pictures equal to the pixel.
+- **960x720:** 0.1 to 2.1% of the pixels differ, as expected, at most 35 of 255, over 8 in at most 551 pixels of a picture; mostly near edges. Each pixel now has the fog of its own depth.
+- **RSX time,** the same 684 frames, median, ms:
+
+| Stage | 512x448 before | now | 960x720 before | now | saved (median of each frame's) |
+|---|---|---|---|---|---|
+| title | 22.3 | 21.8 | 50.3 | 48.2 | 0.7 / 2.0 |
+| 41 | 21.3 | 20.9 | 39.2 | 36.9 | 0.7 / 2.0 |
+| 42 | 24.4 | 24.0 | 53.3 | 51.3 | 0.2 / 2.0 |
+| 43 | 27.3 | 27.2 | 37.0 | 35.1 | 0.1 / 2.0 |
+| 45 | 17.2 | 16.6 | 37.8 | 35.8 | 0.4 / 2.0 |
+| 40 | 17.8 | 17.2 | 42.4 | 40.4 | 0.7 / 2.0 |
+| 3 (played) | 10.7 | 10.5 | 25.9 | 23.9 | 0.7 / 2.1 |
+| all | 21.6 | 21.0 | 41.2 | 39.0 | 0.6 / 2.0 |
+
+- Over 33.3 ms at 512x448: 3 of 684 (84, 11044, and 6645 with 34.5 ms, 28 to 29 in the three runs before; not slower at 960x720, so probably chance). At 960x720 75%, before 84%.
+- 11044 again slow in both runs (70 and 153 ms); why is not known.
+- No change under `ico2/` or `sce/`. Committed with the step above (user's OK).

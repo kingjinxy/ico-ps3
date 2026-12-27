@@ -48,13 +48,13 @@ static Upload uploads[1 << 14]; /* by place in the GS's memory */
 static Texture textures[TEXTURES];
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[13];
+static u32 verticesAt, programAt[14];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[13] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
-                                             nothing_fp, color_fp, shadow_fp, count_fp};
+static unsigned char *const programs[14] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
+                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -74,7 +74,7 @@ static u32 spare[12]; /* for whole pictures, taken before the textures fill the 
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp; does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp, 11 with fogged.fp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -145,7 +145,7 @@ void gsForget(u32 image)
 }
 
 static void mode(int model);
-static gcmTexture *fog(u64 tex0);
+static gcmTexture *fog(u64 tex0, gcmTexture **with);
 static gcmTexture plainTexture(int w, int h, u32 at);
 static void setTexture(int unit, gcmTexture *t);
 static void redraw(int program, gcmTexture *from, gcmTexture *palette, gcmTexture *to);
@@ -232,7 +232,7 @@ static gcmTexture *texture(u64 tex0)
     seenAlpha[0] = 0, seenAlpha[1] = 255;
     if (psm == 0x1B && depthCopy && BITS(tex0, 0, 14) == depthCopy) {
         seenW = WIDTH, seenH = 512;
-        return fog(tex0);
+        return fog(tex0, NULL);
     }
     if (from && from->live && psm < 2) {
         screenRoom();
@@ -554,8 +554,8 @@ static gcmTexture large(int h)
     return plainTexture(PICTURE_W, DOWN(h, WIDTH), spare[taken++]);
 }
 
-/* ZFog.c reads the depth as a picture with palette; made here as a picture of its own */
-static gcmTexture *fog(u64 tex0)
+/* ZFog.c reads the depth as a picture with palette; made here as a picture of its own, or with: the depth itself and its colours, for fogged.fp */
+static gcmTexture *fog(u64 tex0, gcmTexture **with)
 {
     static gcmTexture result, palette, depth;
     static u32 *colors;
@@ -576,6 +576,10 @@ static gcmTexture *fog(u64 tex0)
     for (i = 0; i < 256; i++) {
         u32 c = ((u32 *)(u64)up->image)[(i & ~0x18) | (i & 8) << 1 | (i & 16) >> 1]; /* a number made by the game, not bytes from the disc */
         colors[i] = (c & 0xFF00FF00) | (c & 0xFF) << 16 | (c >> 16 & 0xFF);
+    }
+    if (with) {
+        *with = &palette;
+        return &depth;
     }
     redraw(2, &depth, &palette, &result);
     return &result;
@@ -624,6 +628,18 @@ static int sweep(int nothing)
     return 1;
 }
 
+/* does the sprite show a texture of the picture's size with each pixel in its own place? */
+static int inPlace(void)
+{
+    int i;
+    for (i = 0; i < 4; i += 2) {
+        if (fabsf((recent[i].x + 1) * (WIDTH / 2) - recent[i].u) > 1 / 64.0f || fabsf((1 - recent[i].y) * (HEIGHT / 2) - recent[i].v) > 1 / 64.0f) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 static void draw(const Model *model)
 {
     static const u32 alphaTests[8] = {GCM_NEVER, GCM_ALWAYS, GCM_LESS, GCM_LEQUAL, GCM_EQUAL, GCM_GEQUAL, GCM_GREATER, GCM_NOTEQUAL};
@@ -644,6 +660,10 @@ static void draw(const Model *model)
 
     /* one colour with one alpha, all over: what color.fp can do */
     int evenly = exact && !textured && BITS(reg(ALPHA), 0, 8) == 0x44 && !BITS(test, 14, 1) && used - first == 4 && recent[0].color[3] <= 128;
+    /* the fog, each pixel's from its own depth: what fogged.fp can do */
+    int fogs = way == 6 && BITS(tex0, 20, 6) == 0x1B && depthCopy && BITS(tex0, 0, 14) == depthCopy && BITS(tex0, 34, 3) == 1 && BITS(reg(ALPHA), 0, 8) == 0x44
+        && !BITS(test, 14, 1) && !onAlpha && used - first == 4 && *(u32 *)recent[0].color == 0x80808080 && BITS(frame, 16, 6) * 64 == WIDTH && inPlace();
+    gcmTexture *colors = NULL;
     int blended = model && BITS(regs[PRIM], 6, 1), wide = area > WIDTH * HEIGHT / 8, whole = area >= WIDTH * HEIGHT, firstBack = backsDrawn;
     drawn = used, backsDrawn = backs;
     area = alphas = 0;
@@ -675,10 +695,10 @@ static void draw(const Model *model)
         return;
     }
     effectsFlush();
-    way = evenly ? 8 : way;
-    mark((way == 8 ? 5 : way) | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6 | blended << 7, model ? 0 : used - first);
+    way = evenly ? 8 : fogs ? 11 : way;
+    mark((way == 8 ? 5 : fogs ? 6 : way) | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6 | blended << 7, model ? 0 : used - first);
     if (textured) {
-        if (!(t = texture(tex0))) {
+        if (!(t = fogs ? fog(tex0, &colors) : texture(tex0))) {
             return;
         }
         for (i = 0; i < 2; i++) { /* across, down */
@@ -815,6 +835,11 @@ static void draw(const Model *model)
         float a = color[3] / 128.0f, new[4][4] = {{0.5f, -0.5f, 1 / 256.0f, 0}, {color[0] * a + 1 / 256.0f, color[1] * a + 1 / 256.0f, color[2] * a + 1 / 256.0f, 1 - a},
                                                   {255, 0.5f, 1 / 255.0f, 1 / 128.0f}, {a, 0, 0, 0}};
         memcpy(c, new, sizeof new);
+    } else if (fogs) {
+        static const float new[4][4] = {{0.5f, -0.5f, 1 / 256.0f, 1 + 1 / 262144.0f}, {255, 0.5f, -110, 1 / 65536.0f}, {1 / 256.0f, 0.5f / 256, 0.5f, 0},
+                                        {1 / 128.0f, 1 / 256.0f, 1 / 255.0f, 0}};
+        memcpy(c, new, sizeof new);
+        setTexture(2, colors);
     } else if (together) {
         const u8 *color = shadows[2].color;
         float new[5][4] = {{0.5f, -0.5f, 1 / 256.0f, 128 / 255.0f}, {color[0] / 128.0f, color[1] / 128.0f, color[2] / 128.0f, 16}, {255, 0.5f, 1 / 255.0f, 1 / 128.0f},
