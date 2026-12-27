@@ -1332,3 +1332,19 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - So the speed of the RSX's memory is probably not what holds it back here; more likely its pixel programs and the number of pixels.
 - **Taken out again** (user), with the bank number and `screenPicture()`'s copy; to be tried again at 1280x720 and 1920x1080 if nothing else makes those fast enough. The code is on the local branch `tiled-pictures`. No change under `ico2/` or `sce/`.
 - **Native 1080p** stays a long-term goal (user).
+
+## DATE: 2026-12-27 15:19:26 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: dust with a program of 16 instructions instead of 71
+
+- **What all the logged dust shares** (session 2, stage 45): sprites that only add, no perspective, colour 128, the same 64x64 texels in the corner of a 256x256 texture; 98% of their area enlarged 4 times or more.
+- **`enlarged()` in `gs.c`:** the RSX draws those texels once with `gs.fp`, 16 times as large (1024x1024, 4 MB), with the PS2's smoothing in steps of 1/16. Again only when the texture is another. Drawn in 8 parts, as the depth, always set, is only as large as the picture.
+- **`dust.fp`:** reads that copy once for each pixel; 16 instructions and 2 registers, `gs.fp` 71 and 6. Other sprites that only add keep `gs.fp`.
+- **On the PC** (`tests/programs.py`): 1.4 million pixels of sprites of any size at strengths 1 to 128, none different from `gs.fp`.
+- Built, the normal version too. No change under `ico2/` or `sce/`.
+- **Two console runs** (user's OK), 960x720 and 512x448: DONE; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel, alpha too. The copy was made once in each run.
+- **Frames 10339 to 10394** (the thick dust), the RSX's median: 53.3 to 40.3 ms at 960x720 (highest 73.8 to 61.2), 20.6 to 16.4 at 512x448 (27.2 to 23.2). Frames 10300 to 10394: 41.9 to 34.2 and 16.8 to 14.4.
+- **The dust alone** in frames 10380 to 10387: 40.5 to 47.9 ms, now 23.7 to 27.6, at 960x720; 13.7 to 16.1, now 8.2 to 9.6. After the dust nothing changes.
+- **Less than the instructions promise** (71 to 16): something else now decides, not looked at yet. Perhaps writing and blending the many layers, or the first pass that only stores alpha.
+- **For 1440x1080**, in a straight line from the two sizes: about 85 ms (median) in the thick dust. An estimate.
+- **Making the copy** costs one frame (10331, as the dust begins) 25 ms more at 960x720 (33.8 to 58.9) and 5 at 512x448 (13.7 to 18.8), for the same 1024x1024 pixels; why so different is not known. To do: one of the 8 parts a frame, with `gs.fp` until it is whole.

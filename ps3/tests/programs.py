@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs pixel programs (ps3/src/*.fp) on this PC, to compare a new one with the one it replaces on random pixels:
-color.fp with flatexact.fp, shadow.fp with exact.fp three times, fogged.fp with fog.fp and then sharpexact.fp. The arithmetic is 32-bit floats, as the RSX's registers; its rounding may differ in the last bit.
+color.fp with flatexact.fp, dust.fp with gs.fp, shadow.fp with exact.fp three times, fogged.fp with fog.fp and then sharpexact.fp. The arithmetic is 32-bit floats, as the RSX's registers; its rounding may differ in the last bit.
 programs.py [ROUNDS SEED [OLD mesh.fp]]; SRC: another folder with the programs."""
 import os, re, sys
 import numpy as np
@@ -31,7 +31,7 @@ def run(name, tc, color, textures, n):
         op, rest = l.split(None, 1)
         dst, *args = [a.strip() for a in rest.split(',')]
         assert len({a.lstrip('-').split('.x')[0].split('.y')[0].split('.z')[0].split('.w')[0] for a in args if 'fragment' in a}) < 2, l  # one input for each instruction
-        assert name in ('color.fp', 'shadow.fp') or op != 'MUL' or 'texcoord' not in rest, 'cgcomp turns off the correction for the distance: ' + l  # those two are flat
+        assert name in ('color.fp', 'shadow.fp', 'dust.fp') or op != 'MUL' or 'texcoord' not in rest, 'cgcomp turns off the correction for the distance: ' + l  # those are flat
         if op == 'TXL':  # not the RSX's smoothing, only something that depends on the place and the size chosen
             at, t = value(args[0]), textures[int(args[1][8])]
             t = t[(np.floor(at[:, 3]).astype(int)) % len(t), (np.floor(at[:, 1] * 64).astype(int)) % 64, (np.floor(at[:, 0] * 64).astype(int)) % 64]
@@ -108,6 +108,22 @@ def main():
                                              4: K(255, .5, 1 / 255, 1 / 128), 5: K(*[b / 128 for b in by], 1 / 16), 6: K(4, -3 + 1 / 256, 8, -2 + 1 / 256), 7: place(1 / 64, repeat)},
                                None, {0: tex[2], 1: under.reshape(H, W, 4), 2: tex[0], 3: tex[1]}, n), 1)
         shadow = int((old != new).any(1).sum())
+        # dust: gs.fp makes the large copy, then dust.fp against gs.fp on sprites of any size
+        t = rnd.integers(0, 256, (256, 256, 4))
+        t[..., 3] = rnd.integers(0, 129, (256, 256))
+        gs = lambda uv, a, by, m: run('gs.fp', {0: np.concatenate([uv, np.ones((m, 2))], 1).astype(F), 1: np.tile(np.array([128 / 255] * 3 + [a / 255], F), (m, 1)),
+                                                **{i: np.tile(np.array(c, F), (m, 1)) for i, c in ((2, (1 / 256, 1 / 256, 1, e)), (3, (.5 / 256, .5 / 256, 255.5 / 256, 255.5 / 256)),
+                                                                                                    (4, (255, .5, 1 / 255, 1 / 128)), (5, (0, 0, 1, 0)), (6, (*by, 16, 1 / 16)))}}, None, {0: t}, m)
+        if k < 6:
+            by, bx = [b.ravel() for b in np.mgrid[0:1024, 0:1024]]
+            copy = store(None, gs(np.stack([(bx + .5) / 16, (by + .5) / 16], 1), 128, (0, 128), 1 << 20), 0).reshape(1024, 1024, 4)
+            size, a = rnd.uniform(4, 3000), [1, 2, 5, 9, 60, 128][k]
+            uv = np.stack([-.5 + 64 * ((x + rnd.random()) / size % 1), -.5 + 64 * ((y + rnd.random()) / size % 1)], 1)
+            old = store(None, gs(uv, a, (1, 0), n), 0)
+            new = store(None, run('dust.fp', {0: np.concatenate([uv, np.ones((n, 2))], 1).astype(F), 1: K(0, 0, 0, a / 255), 2: K(16, e, 1 / 1024, .5 / 1024), 3: K(255, 128, .5, 1 / 128), 4: K(255 / 128, 1 / 255, 0, 0)}, None, {0: copy}, n), 0)
+            dust = int((old != new).any(1).sum())
+            print('dust, strength', a, 'different', dust, 'pixels it changes', int((old[:, :3] > 0).any(1).sum()))
+            bad += dust
         # the fog: 8 bits of exponent (alpha), 16 of mantissa (red, green); 117: the largest in front of which the depth test leaves pixels out
         deep = rnd.integers(0, 256, (512, W, 4))
         deep[..., 3] = rnd.integers(100, 120, (512, W))

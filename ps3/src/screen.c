@@ -213,11 +213,10 @@ static void show(void)
     tvNext ^= 1;
 }
 
-/* wide: how many pixels a line of the target has; the place on the screen always counts from 512 */
-void screenTarget(u32 color, int wide, int height)
+/* w, lines: of the target, at most the picture's; line: bytes from line to line; full: how many pixels across the screen's place counts */
+void screenPart(u32 color, int line, int w, int lines, int full)
 {
     gcmSurface s;
-    int full = ACROSS(WIDTH, wide), pitch = ACROSS(wide, wide), lines = height == SHOWN && wide == WIDTH ? SHOWN_H : DOWN(height, wide);
     float scale[4] = {full / 2, lines / -2.0f, 1, 0}, middle[4] = {full / 2, lines / 2.0f, 0, 0};
 
     memset(&s, 0, sizeof s);
@@ -226,19 +225,26 @@ void screenTarget(u32 color, int wide, int height)
     s.colorTarget = GCM_SURFACE_TARGET_0;
     s.colorLocation[0] = GCM_LOCATION_RSX;
     s.colorOffset[0] = color;
-    s.colorPitch[0] = pitch * 4;
+    s.colorPitch[0] = line;
     s.colorPitch[1] = s.colorPitch[2] = s.colorPitch[3] = 64;
     s.depthFormat = GCM_SURFACE_ZETA_Z24S8;
     s.depthLocation = GCM_LOCATION_RSX;
     s.depthOffset = depthAt;
     s.depthPitch = depthPitch;
-    s.width = pitch;
+    s.width = w;
     s.height = lines;
     rsxSetSurface(rsx, &s);
     rsxSetDepthFormat(rsx, GCM_DEPTH_FORMAT_FLOAT); /* as fine far away as the PS2's 32 bits, nearly */
-    rsxSetScissor(rsx, 0, 0, pitch, lines);
+    rsxSetScissor(rsx, 0, 0, w, lines);
     rsxSetViewport(rsx, 0, 0, full, lines, 0.0f, 1.0f, scale, middle);
     rsxSetColorMask(rsx, GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B | GCM_COLOR_MASK_A);
+}
+
+/* wide: how many pixels a line of the target has; the place on the screen always counts from 512 */
+void screenTarget(u32 color, int wide, int height)
+{
+    int w = ACROSS(wide, wide);
+    screenPart(color, w * 4, w, height == SHOWN && wide == WIDTH ? SHOWN_H : DOWN(height, wide), ACROSS(WIDTH, wide));
 }
 
 /* gsb_Reduction: 512x448 to 512x224 with the stage's tint (128 changes nothing), 2 black pixels all around */
