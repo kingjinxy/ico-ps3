@@ -809,7 +809,7 @@ static void draw(const Model *model)
             static const u16 from[3] = {0x3D40, 0x3C40, 0x3840}; /* 64, 128 and 256 wide */
             i = shadowCount;
             if (BITS(tex0, 0, 14) == from[i] && seenW == 64 << i && seenH == 64 << i && !BITS(tex0, 20, 6) && BITS(tex0, 34, 3) == 1 && BITS(reg(TEX1), 5, 1)
-                && !(clamp & 10) && recent[0].color[3] < 128 && used - first == 4) {
+                && !(clamp & 10) && recent[0].color[3] <= 128 && used - first == 4) {
                 shadows[i].t = *t;
                 memcpy(shadows[i].color, recent[0].color, 4);
                 if (++shadowCount < 3) {

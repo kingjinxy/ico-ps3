@@ -1,7 +1,7 @@
 !!ARBfp1.0
 # Shadow.c's three sizes of shadow over the picture, one after the other as exact.fp does each, but in one go: 64, 128, then 256 pixels wide.
 # Each: read 4 pixels, round, smooth, tint, then (shadow - picture) * alpha + picture; the shadow's alpha is stored where it is not 0.
-# Where the picture's alpha is 128 or more, nothing changes.
+# Where the picture's alpha is 128 or more, nothing changes, also when an earlier size has just made it 128 (R0.w is 1 then).
 # texcoord 0: place in the largest, in its pixels; 2: 0.5, -0.5, 1/256, 128/255; 3: colour / 128; 16; 4: 255, 0.5, 1/255, 1/128
 # 5: alpha of each / 128, 1/16; 6: places in the two smaller; 7: place on the screen, 1/64, 1 to repeat
 # texture 0: the largest; 1: the picture; 2: the smallest; 3: the middle one. R5: the picture; R2.z: may it change?
@@ -63,8 +63,10 @@ MUL R3.w, R3.w, R2.z;
 MUL R2.x, R3.w, fragment.texcoord[4].w;
 ADD R0.xyz, R3, -R5;
 MAD R0.xyz, R0, R2.x, fragment.texcoord[2].z;
-FLR R0.xyz, R0;
+ADD R0.w, R2.x, fragment.texcoord[2].z;
+FLR R0, R0;
 ADD R5.xyz, R5, R0;
+ADD R2.z, R2.z, -R0.w;
 SGE R2.y, R3.w, fragment.texcoord[4].y;
 ADD R2.x, R2.x, -R5.w;
 MAD R5.w, R2.x, R2.y, R5.w;
@@ -118,8 +120,10 @@ MUL R3.w, R3.w, R2.z;
 MUL R2.x, R3.w, fragment.texcoord[4].w;
 ADD R0.xyz, R3, -R5;
 MAD R0.xyz, R0, R2.x, fragment.texcoord[2].z;
-FLR R0.xyz, R0;
+ADD R0.w, R2.x, fragment.texcoord[2].z;
+FLR R0, R0;
 ADD R5.xyz, R5, R0;
+ADD R2.z, R2.z, -R0.w;
 SGE R2.y, R3.w, fragment.texcoord[4].y;
 ADD R2.x, R2.x, -R5.w;
 MAD R5.w, R2.x, R2.y, R5.w;

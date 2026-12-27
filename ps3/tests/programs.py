@@ -93,12 +93,13 @@ def main():
         flat = int((old != new).any(1).sum())
         # the shadow: sizes 64, 128, 256; many pixels without shadow
         tint = [int(c) for c in rnd.integers(0, 256 if k % 2 else 129, 3)]
-        by = [int(c) for c in rnd.integers(0, 128, 3)]
+        by = [128 if rnd.random() < .3 else int(c) for c in rnd.integers(0, 128, 3)]  # 128: hides the sizes after it
         repeat, tex, old = k % 3 > 0, [], under
         for i in range(3):
             s = 64 << i
             t = rnd.integers(0, 256, (s, s, 4))
             a = rnd.integers(0, 129, (s, s)) * (rnd.random((s, s)) < .5)
+            a[rnd.random((s // 4, s // 4)).repeat(4, 0).repeat(4, 1) < .3] = 128  # whole places, as smoothing mixes neighbours
             t[..., 3] = np.where(a > 127, 255, (a * 255 + 64) // 128)
             tex.append(t)
             uv = np.stack([x * s / 512 - .25, y * s / 512 - .25], 1)

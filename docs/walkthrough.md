@@ -1286,3 +1286,15 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **One console run at 960x720** (user's OK): DONE, no freeze; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel, alpha too. PPU: no change (median).
 - **Ico's shadow:** stage 40 9.0 to 4.1 ms (mean), stage 3 1.4 to 1.0. **Stage 45 unchanged, 3.2 ms:** its shadow has strength 128, which `shadow.fp` does not do, so three single draws as before.
 - **After the dust** the median frame of the RSX takes 34.5 ms, before 35.4; over 33.3 ms: 1824 of 3335, before 1902.
+
+## DATE: 2026-12-27 13:53:17 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: Ico's shadow at full strength in one pass too
+
+- **`shadow.fp`** now also does strength 128 (stage 45): where a size makes the picture's alpha 128, the sizes after it change nothing there, as the PS2's test of that alpha has it. 4 instructions more. Such shadows take `shadowParts()` too.
+- **On the PC** (`tests/programs.py`, now with full strength often): 5.5 million pixels, none different from three passes of `exact.fp`; the program before fails.
+- Built, the normal version too. **Not run yet, not committed.** No change under `ico2/` or `sce/`.
+- **One console run at 960x720** (user's OK): DONE; game state the same in all 13,724 frames, pictures 10360 and 10386 (this shadow), 11046 and 13606 equal to the pixel, alpha too. PPU: no change (median).
+- **Ico's shadow:** stage 45 3.2 to 1.5 ms (mean of 7 logged frames), the other two rooms as before. Frames 10300 to 10394: the RSX's median 47.3 to 43.7 ms.
+- **After the dust** the median frame of the RSX takes 33.3 ms, before 34.5; over 33.3 ms: 1655 of 3335, before 1824.
+- **Next largest single draws at 960x720** (31 logged frames after the dust): the shadow volumes 5.0 ms a frame, two of the small targets 2.5 and 2.1.
