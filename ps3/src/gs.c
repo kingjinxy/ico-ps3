@@ -48,13 +48,13 @@ static Upload uploads[1 << 14]; /* by place in the GS's memory */
 static Texture textures[TEXTURES];
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[11];
+static u32 verticesAt, programAt[12];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[11] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
-                                             nothing_fp, count_fp};
+static unsigned char *const programs[12] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
+                                             nothing_fp, count_fp, simple_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -533,6 +533,10 @@ static gcmTexture *fog(u64 tex0)
     return &result;
 }
 
+/* tests/console.c draws a frame several times to see what the models cost, each time with one thing changed; 0 always else */
+enum { ROOMS_KINDS = 1, ROOMS_PLAIN, ROOMS_DEPTH_KEPT, ROOMS_NO_MIST, ROOMS_NO_MODELS, ROOMS_NO_PIXELS, ROOMS_NO_PROGRAM, ROOMS_SIMPLE };
+int rooms, roomsModels, roomsVertices;
+
 #include "effects.h"
 
 /* what waits in vertices[], or a model */
@@ -554,10 +558,13 @@ static void draw(const Model *model)
     gcmTexture *t = plain;
     Target *into;
 
-    int wide = area > WIDTH * HEIGHT / 8, whole = area >= WIDTH * HEIGHT, firstBack = backsDrawn;
+    int blended = model && BITS(regs[PRIM], 6, 1), wide = area > WIDTH * HEIGHT / 8, whole = area >= WIDTH * HEIGHT, firstBack = backsDrawn;
     drawn = used, backsDrawn = backs;
     area = alphas = 0;
     if (first == used && firstBack == backs && !model) {
+        return;
+    }
+    if ((rooms == ROOMS_NO_MODELS && model) || (rooms == ROOMS_NO_MIST && blended)) {
         return;
     }
     if (BITS(frame, 0, 9) == 0x142 && !over) { /* Shadow.c clears it, then adds only volumes, see add() */
@@ -585,7 +592,7 @@ static void draw(const Model *model)
         return;
     }
     effectsFlush();
-    mark(way | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6);
+    mark(way | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6 | blended << 7);
     if (textured) {
         if (!(t = texture(tex0))) {
             return;
@@ -718,6 +725,13 @@ static void draw(const Model *model)
         int left = ACROSS(BITS(box, 0, 11), target->wide), top = DOWN(BITS(box, 32, 11), target->wide);
         rsxSetScissor(rsx, left, top, ACROSS(BITS(box, 16, 11) + 1, target->wide) - left, DOWN(BITS(box, 48, 11) + 1, target->wide) - top);
     }
+    if (model && rooms == ROOMS_NO_PIXELS) {
+        rsxSetScissor(rsx, 0, 0, 1, 1);
+    } else if (model && rooms >= ROOMS_NO_PROGRAM) {
+        i = rooms == ROOMS_SIMPLE ? 11 : 9;
+        rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)programs[i], programAt[i], GCM_LOCATION_RSX);
+        modelProgram = -1;
+    }
     rsxSetDepthTestEnable(rsx, GCM_TRUE); /* off would also stop writing */
     rsxSetDepthFunc(rsx, z == 0 ? GCM_NEVER : z == 1 ? GCM_ALWAYS : z == 2 ? GCM_GEQUAL : GCM_GREATER);
     for (i = 0; i < 4; i++) { /* bits that must not change: only whole colours */
@@ -761,6 +775,7 @@ static void draw(const Model *model)
             rsxSetColorMask(rsx, i ? mask & ~GCM_COLOR_MASK_A : mask);
         }
         if (model) {
+            roomsModels++, roomsVertices += model->count;
             rsxDrawIndexArray(rsx, GCM_TYPE_TRIANGLES, model->indices, model->count, GCM_INDEX_TYPE_16B, GCM_LOCATION_RSX);
         } else {
             rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, first, used - first);
@@ -1303,7 +1318,7 @@ static void start(void)
     }
     targets[0] = (Target){0x40, WIDTH, HEIGHT, pictureAt, 1};
     targets[1] = (Target){0, WIDTH, SHOWN, shownAt, 1};
-    for (i = 0; i < 11; i++) {
+    for (i = 0; i < 12; i++) {
         rsxFragmentProgram *fp = (rsxFragmentProgram *)programs[i];
         void *code, *to = rsxMemalign(64, 4096);
         u32 bytes;

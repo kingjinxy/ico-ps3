@@ -291,6 +291,56 @@ int __wrap_sceDmaSend(void *channel, void *list)
     if (SKIPPED) {
         return 0;
     }
+#ifdef ROOMS
+    if (mine) { /* the last of each PART frames once in each way (see gs.c), then as always */
+        extern int rooms, roomsModels, roomsVertices;
+        extern void screenWait(void);
+        static float built[10];
+        extern void screenAgain(void);
+        static int frame, stage;
+        char s[400];
+
+        if (frame) {
+            int n = sprintf(s, "ROOMS %d stage %d:", frame, stage);
+            for (i = 0; i < 10; i++) {
+                n += sprintf(s + n, " %.2f %u", (gcmGetTimeStamp(921 + 2 * i) - gcmGetTimeStamp(920 + 2 * i)) / 1e6,
+                             gcmGetReportDataAddress(921 + 2 * i)->value - gcmGetReportDataAddress(920 + 2 * i)->value);
+            }
+            n += sprintf(s + n, " | PPU %.2f %.2f %.2f, %d models %d vertices", built[1], built[4], built[9], roomsModels, roomsVertices);
+            put(s, n + sprintf(s + n, "\n"));
+            frame = 0;
+        }
+        if (lock_execIcoMisc % 80 == PART - 1) {
+            frame = lock_execIcoMisc, stage = stage_no;
+            rsxSetZPixelCountEnable(rsx, 1);
+            for (i = 0; i < 10; i++) {
+                unsigned long t;
+                rooms = i < 9 ? (i + 1) % 9 : 0;
+                if (i && rooms != 3) { /* 3: with the depth of the time before */
+                    screenAgain();
+                }
+                if (i == 9) { /* the RSX begins when the whole list is there, so it never waits for the PPU */
+                    *(volatile unsigned *)gcmGetLabelAddress(66) = 0;
+                    __asm__ volatile("sync");
+                    rsxSetWaitLabel(rsx, 66, 1);
+                }
+                screenWait();
+                roomsModels = roomsVertices = 0;
+                stamp(920 + 2 * i);
+                t = now();
+                r = __real_sceDmaSend(channel, list);
+                built[i] = ms(now() - t);
+                stamp(921 + 2 * i);
+                rsxFlushBuffer(rsx);
+                if (i == 9) {
+                    __asm__ volatile("sync");
+                    *(volatile unsigned *)gcmGetLabelAddress(66) = 1;
+                }
+            }
+            return r;
+        }
+    }
+#endif
 #ifdef EFFECTS_ALL
     extern int effectsMode;
     effectsMode = lock_execIcoMisc / 80 % 3;

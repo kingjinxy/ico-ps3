@@ -953,3 +953,28 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   341 (5526) and 78 (9526) pixels, by 1.
 - **Why the edges:** at 960 wide, sprites do not cover the picture's first column (`add()` moves by half a game pixel, there nearly one real pixel), so the shadow picture was never cleared there. The
   first column also shows leftovers in the black bars, in both versions, and not at 512 wide. The old way spread that column as shadow; the stencil is cleared whole. To be fixed with the 720p mode.
+
+## DATE: 2026-12-27 09:45:39 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: what rooms and mist cost
+
+- **Test:** `ROOMS=1` with `ps3/tests/console.sh` draws one frame of every 80 nine (since the second run ten) times, each time with one thing changed (`rooms` in `gs.c`), and logs the times. Two console
+  runs (user's OK), replay of session 2, 171 frames each, both DONE; the game state is the same in all 13,724 frames in both. Drawing the same frame twice differs by 0.24 and 0.05 ms (median).
+- **Saved by each change,** mean over all frames, ms (median frame 22.8 at 512x448, 49.8 at 960x720):
+
+| Change | 512x448 | 960x720 | 960x720, heaviest quarter (75.7) |
+|---|---|---|---|
+| Hidden surfaces never worked on | 0.1 | 0.7 | 1.2 |
+| No see-through models (mist and the like) | 4.2 | 12.7 | 26.0 |
+| No models at all | 10.0 | 20.8 | 34.6 |
+| Models without pixels | 4.1 | 14.9 | 28.4 |
+| Models with an almost empty pixel program | 3.3 | 11.9 | 23.2 |
+| Models with a short program, not rounded as on the PS2 | 1.1 | 3.8 | 6.0 |
+
+- **Hidden surfaces:** nothing to gain. **See-through models:** 25 ms at the title, 21 in stage 40, 16 in 42 (960x720), next to nothing in 43, 45 and 3.
+- **Vertices and commands** (no models, less one pixel): 3 to 12 ms, most in stage 43; about the same at both sizes. Not split further.
+- **PPU:** the guess that the RSX waits for it was wrong at 960x720: with the whole list there first, 0 to 4 ms less, in some stages more. Not run at 512x448.
+- **Everything but models** is over half: about 13 ms of 23 and 29 of 50. At 960x720 for each frame: Ico's shadow laid over 2 to 8, two exact single-colour layers 3 to 8, fog 3.7, glow 4 to 6, clears and
+  other plain colours 2 to 4, title's large sprites 8.
+- The pixel counter stopped partway through both runs (0 from then on), so no pixel numbers are used. Why the short program saves so little is open: probably reading the textures, not shown.
+- **Not committed.**

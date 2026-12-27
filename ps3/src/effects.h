@@ -284,11 +284,11 @@ static int markCount;
 
 static void mark(int kind)
 {
-    if (effectsMode == 2 && markCount < MARKS && (!markCount || kinds[markCount - 1] != kind)) {
+    if ((effectsMode == 2 || rooms == ROOMS_KINDS) && markCount < MARKS && (!markCount || kinds[markCount - 1] != kind)) {
         screenRoom();
         rsxSetWaitForIdle(rsx);
         *rsx->current++ = 0x00041800;
-        *rsx->current++ = 0x01000000 | (FIRST + markCount) * 16;
+        *rsx->current++ = 0x01000000 | (FIRST + markCount) * 16; /* with the number of pixels that passed the depth test */
         kinds[markCount++] = kind;
     }
 }
@@ -298,17 +298,19 @@ static void showKinds(void)
 {
     extern int lock_execIcoMisc, stage_no;
     u64 sum[256] = {0};
+    u32 pixels[256] = {0};
     int count[256] = {0}, i, n;
-    char s[600];
+    char s[800];
 
     if (markCount > 1 && lock_execIcoMisc % 80 >= 4) {
         for (i = 0; i + 1 < markCount; i++) {
             sum[kinds[i]] += gcmGetTimeStamp(FIRST + i + 1) - gcmGetTimeStamp(FIRST + i), count[kinds[i]]++;
+            pixels[kinds[i]] += gcmGetReportDataAddress(FIRST + i + 1)->value - gcmGetReportDataAddress(FIRST + i)->value;
         }
         n = sprintf(s, "KINDS %d stage %d:", lock_execIcoMisc - 1, stage_no);
-        for (i = 0; i < 256 && n < 560; i++) {
+        for (i = 0; i < 256 && n < 740; i++) {
             if (count[i]) {
-                n += sprintf(s + n, " %02x %d %.2f", i, count[i], sum[i] / 1e6);
+                n += sprintf(s + n, " %02x %d %.2f %u", i, count[i], sum[i] / 1e6, pixels[i]);
             }
         }
         write(1, s, n + sprintf(s + n, "\n"));

@@ -17,7 +17,10 @@
 #include "shaders.h"
 #include "size.h"
 
-enum { WIDTH = 512, HEIGHT = 448, SHOWN = 224, IO_SIZE = 1 << 20 };
+#ifndef COMMANDS
+#define COMMANDS 0x80000 /* memory for the RSX's commands, in bytes */
+#endif
+enum { WIDTH = 512, HEIGHT = 448, SHOWN = 224, IO_SIZE = (COMMANDS + (1 << 20)) & -(1 << 20) };
 #define CHECK(x) do { int e = (x); if (e) stop(#x, e); } while (0)
 
 unsigned int screenClear; /* xRGB */
@@ -69,7 +72,7 @@ static void start(void)
 
     /* the system's own memory: the console does not let the RSX use the program's data */
     CHECK(sysMemoryAllocate(IO_SIZE, SYS_MEMORY_PAGE_SIZE_1M, &io));
-    CHECK(rsxInit(&rsx, 0x80000, IO_SIZE, (void *)(u64)io));
+    CHECK(rsxInit(&rsx, COMMANDS, IO_SIZE, (void *)(u64)io));
     for (i = 0; i < 2 && !videoGetResolutionAvailability(VIDEO_PRIMARY, sizes[i], VIDEO_ASPECT_AUTO, 0); i++) {
     }
     CHECK(videoGetResolution(sizes[i], &size));
@@ -298,6 +301,12 @@ static void begin(void)
     rsxSetClearColor(rsx, screenClear);
     rsxSetClearDepthStencil(rsx, 0);
     rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A | GCM_CLEAR_Z | GCM_CLEAR_S);
+}
+
+/* the same picture once more, for tests/console.c */
+void screenAgain(void)
+{
+    begin();
 }
 
 /* the game's swap, once a frame */
