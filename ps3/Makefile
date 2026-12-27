@@ -39,7 +39,7 @@ all: $(OUT)/ico.elf
 
 # librt first: otherwise its startup code takes a C library lock before the lock exists, and the program exits
 $(OUT)/ico.elf: $(OBJS) $(OUT)/ico.ld
-	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $(OBJS) $(CHECKLINK) -o $@ -T $(OUT)/ico.ld -L$(PS3DEV)/ppu/lib -lm -lrsx -lgcm_sys -lsysutil -lio -Wl,-u,__librt_write_r -lrt
+	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $(OBJS) $(CHECKLINK) -o $@ -T $(OUT)/ico.ld -L$(PS3DEV)/ppu/lib -lm -lrsx -lgcm_sys -lsysutil -lsysfs -lsysmodule -lio -Wl,-u,__librt_write_r -lrt
 
 # The memory map: all of the game's data, heap and stacks lie from 128 to 256 MB, as the game cuts addresses to 28 bits in
 # places (no difference on the PS2). It also writes into constant tables, which nothing stops on the PS2: they are writable

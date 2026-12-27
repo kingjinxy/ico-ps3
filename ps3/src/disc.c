@@ -5,6 +5,9 @@
  * A read is finished when the next screen starts, not earlier: during a load the game counts on other threads getting their
  * turn (its main loop drops the old stage's objects from its lists).
  *
+ * Large reads (the next stage, loaded ahead while the game goes on) are done by the system in the background, as the PS2's second processor did;
+ * they are finished with the first screen after that. Small ones take under 1 ms and are done at once.
+ *
  * Different from the PS2: that is faster than its disc, and the disc is always there: no open tray, no read retries.
  */
 #include <string.h>
@@ -21,19 +24,40 @@ extern long lseek(int fd, long pos, int from);
 extern void *memalign(unsigned long align, unsigned long size);
 extern void free(void *p);
 
+extern int usleep(unsigned int us);
+extern long write(int fd, const void *buf, unsigned long n);
+
+/* the system's file functions (PSL1GHT's lv2/sysfs.h, whose names clash with the PS2's) */
+typedef struct {
+    int fd;
+    unsigned long offset;
+    unsigned int buffer;
+    unsigned long size, data;
+} Request;
+extern int sysModuleLoad(int id); /* 14: files */
+extern int sysFsOpen(const char *path, int flags, int *fd, const void *arg, unsigned long size);
+extern int sysFsAioInit(const char *path);
+extern int sysFsAioRead(Request *request, int *id, void (*done)(Request *, int error, int id, unsigned long size));
+
 extern void debug_assertMessage(const char *file, int line, const char *mes);
 
 /* a sector number is the file's place in this table and the sector in the file, so each can have 2 GB */
 enum { FILES = 16, SHIFT = 20 };
 static struct {
     char name[64];
-    int fd;
+    int fd, system; /* the system's own number for the same file, for reads in the background; -1: none */
 } files[FILES];
 
 /* the part of the directory record every caller has room for */
 struct sceCdlFILE {
     unsigned int lsn, size;
 };
+
+enum { LARGE = 512 }; /* sectors: 1 MB */
+static Request request;
+static int loading; /* in the background */
+static volatile int loaded; /* -1: not yet, else how much */
+int discLoads; /* for tests/console.c */
 
 static int error, streamLsn, streamSectors, readTick = -1; /* the screen the last read started in */
 
@@ -42,16 +66,73 @@ int sceCdMmode(int media) { return 1; }
 int sceCdDiskReady(int mode) { return 2; }  /* ready */
 int sceCdGetDiskType(void) { return 20; }   /* a PlayStation 2 DVD */
 int sceCdStatus(void) { return 10; }        /* waiting */
-int sceCdBreak(void) { return readTick = -1, 1; }
 int sceCdGetError(void) { return error; }
+
+/* called by the system, on a thread of its own */
+static void onLoaded(Request *r, int result, int id, unsigned long size)
+{
+    __asm__ volatile("sync");
+    loaded = result ? 0 : (int)size;
+}
+
+/* 1: the read in the background still goes on */
+static int busy(void)
+{
+    if (loading && loaded >= 0) {
+        __asm__ volatile("sync");
+        memset((char *)(unsigned long)request.buffer + loaded, 0, request.size - loaded); /* the end of the file, inside its last sector */
+        error = request.size - loaded >= 2048 ? 0x30 : 0; /* read error */
+        loading = 0;
+        discLoads++;
+    }
+    return loading;
+}
+
+/* the system may still write to the buffer, so nothing else before it is done */
+static void finish(void)
+{
+    while (busy()) {
+        usleep(1000);
+    }
+}
+
+int sceCdBreak(void) { return finish(), readTick = -1, 1; }
 
 /* 1: still reading; mode 0 waits for the end */
 int sceCdSync(int mode)
 {
-    while (mode == 0 && readTick == kernelTicks) {
+    while (mode == 0 && (busy() || readTick == kernelTicks)) {
         kernelIdle();
     }
-    return readTick == kernelTicks;
+    return busy() || readTick == kernelTicks;
+}
+
+/* 1: the system reads it in the background; 0: it cannot */
+static int load(int file, long offset, long size, void *buf)
+{
+    int id;
+
+    if (files[file].system < 0) {
+        return 0;
+    }
+    request = (Request){files[file].system, offset, (unsigned int)(unsigned long)buf, size, 0};
+    loaded = -1;
+    loading = 1;
+    if (sysFsAioRead(&request, &id, onLoaded)) {
+        loading = 0;
+    }
+    return loading;
+}
+
+/* 1: the system's file functions can be used; calling one before its module is loaded stops the program */
+static int ready(void)
+{
+    static int state;
+
+    if (!state) {
+        state = sysModuleLoad(14) || sysFsAioInit("/dev_hdd0") ? -1 : 1;
+    }
+    return state > 0;
 }
 
 int sceCdSearchFile(struct sceCdlFILE *fp, const char *name)
@@ -80,6 +161,9 @@ int sceCdSearchFile(struct sceCdlFILE *fp, const char *name)
             debug_assertMessage(__FILE__, __LINE__, path); /* so far every file the game asks for should be there */
             return 0;
         }
+        if (!ready() || sysFsOpen(path, 0, &files[i].system, 0, 0)) {
+            files[i].system = -1;
+        }
         strcpy(files[i].name, name);
     }
     fp->lsn = i << SHIFT;
@@ -90,9 +174,17 @@ int sceCdSearchFile(struct sceCdlFILE *fp, const char *name)
 int sceCdRead(int lsn, int sectors, void *buf, CdRMode *mode)
 {
     int fd = files[lsn >> SHIFT].fd;
-    long size = sectors * 2048L, done = 0, n;
+    long size = sectors * 2048L, offset = (lsn & ((1 << SHIFT) - 1)) * 2048L, done = 0, n;
 
-    lseek(fd, (lsn & ((1 << SHIFT) - 1)) * 2048L, 0);
+    finish();
+    if (sectors >= LARGE) {
+        if (load(lsn >> SHIFT, offset, size, buf)) {
+            readTick = kernelTicks;
+            return 1;
+        }
+        write(1, "disc: no reading in the background\n", 35);
+    }
+    lseek(fd, offset, 0);
     while (done < size && (n = read(fd, (char *)buf + done, size - done)) > 0) {
         done += n;
     }

@@ -190,6 +190,12 @@ int __wrap_sceCdRead(int lsn, int sectors, void *buf, void *mode)
     unsigned long t = now();
     int r = __real_sceCdRead(lsn, sectors, buf, mode);
     reading += now() - t;
+#ifdef WORK
+    {
+        char s[120];
+        put(s, sprintf(s, "READ %d stage %d: %d sectors at %d in %.1f ms\n", lock_execIcoMisc, stage_no, sectors, lsn, ms(now() - t)));
+    }
+#endif
     return r;
 }
 
@@ -282,6 +288,9 @@ static int place(char *s, unsigned int obj)
 
 /* the RSX's time for each frame's list */
 static int lists;
+extern struct Work { unsigned long wait, textureTime, modelTime; u32 textures, bytes, thrown, models; } gsWork; /* gs.c */
+static struct Work work[4];
+static unsigned long built[4];
 int __real_sceDmaSend(void *channel, void *list);
 int __wrap_sceDmaSend(void *channel, void *list)
 {
@@ -339,12 +348,24 @@ int __wrap_sceDmaSend(void *channel, void *list)
     extern int effectsMode;
     effectsMode = lock_execIcoMisc / 80 % 3;
 #endif
+#ifdef WORK
+    { /* each draw's time, for the frames WORK to WORK + 7 and the group 640 later */
+        extern int rooms;
+        rooms = lock_execIcoMisc >= WORK && (lock_execIcoMisc - WORK) % 664 < 8;
+    }
+#endif
     for (i = 0; i < 2; i++) {
         if (i) {
+            built[lists % 4] = now();
             r = __real_sceDmaSend(channel, list);
+            built[lists % 4] = now() - built[lists % 4];
+            work[lists % 4] = gsWork;
         }
         if (mine) {
             stamp(lists % 4 * 2 + i);
+            if (i) { /* else it waits for the PPU's next commands */
+                rsxFlushBuffer(rsx);
+            }
         }
     }
     lists += mine;
@@ -366,7 +387,7 @@ int __wrap_sceGsSwapDBuff(void *db, int id)
 static void state(void *data)
 {
     static unsigned char d[8] = {0, 0, 255, 255, 128, 128, 128, 128};
-    char s[300];
+    char s[500];
     int n = sprintf(s, "%d %d %d %d %08x", lock_execIcoMisc - 1, kernelTicks, stage_no, current_layout_id, randNext);
 
     n += place(s + n, boyGObj);
@@ -381,6 +402,24 @@ static void state(void *data)
             n += sprintf(s + n, " %d %d %d %.3f %.3f", effectsMode, effectsTrips, effectsSprites, effectsTime, effectsWorked);
         }
     }
+#ifdef WORK /* what the PPU did for the same list */
+    if (PART && !SKIPPED && lists > 2) {
+        static unsigned long before;
+        struct Work *w = &work[(lists - 2) % 4];
+        unsigned long t = now();
+        n += sprintf(s + n, " | frame %.1f list %.1f wait %.1f textures %u %uk %.1f thrown %u models %u %.1f", ms(t - before), ms(built[(lists - 2) % 4]), ms(w->wait), w->textures,
+                     w->bytes >> 10, ms(w->textureTime), w->thrown, w->models, ms(w->modelTime));
+        before = t;
+        {
+            extern int discLoads;
+            static int loads;
+            if (loads != discLoads) {
+                n += sprintf(s + n, " LOADED");
+                loads = discLoads;
+            }
+        }
+    }
+#endif
     if (RECORD) {
         extern long kernelWaited;
         static unsigned long before;

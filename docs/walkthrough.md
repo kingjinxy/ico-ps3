@@ -1167,3 +1167,68 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - Over 33.3 ms at 512x448: 3 of 684 (84, 11044, and 6645 with 34.5 ms, 28 to 29 in the three runs before; not slower at 960x720, so probably chance). At 960x720 75%, before 84%.
 - 11044 again slow in both runs (70 and 153 ms); why is not known.
 - No change under `ico2/` or `sce/`. Committed with the step above (user's OK).
+
+## DATE: 2026-12-27 11:30:44 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: looking for the cause of slow frame 11044
+
+- **From the logs so far:** with `PART=8` the first frame of each group seems to take 300 to 1,200 ms. That is not real: its end mark only reaches the RSX after the skipped frames. Three jumps are left, in every run:
+  3441 and 4801 (the first ones drawn in a new room; 52 to 96 ms) and 11044 (53 to 153 ms).
+- **Guess, not shown:** the PPU converts textures or models that are new, while the RSX waits. The other draws of 11044's group take the usual 17 to 20 ms.
+- **`WORK=1` in `tests/console.sh`** logs for each list what the PPU did: its time, the wait for the RSX, textures converted, thrown out for room, and models copied. With `PART=80` no frame is left out, so it shows
+  the stutters of the whole recording as a player gets them.
+- Built, with the normal version too. Run in the next step. No change under `ico2/` or `sce/`.
+
+## DATE: 2026-12-27 11:38:23 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the whole recording without leaving out frames
+
+- **One console run** (user's OK), 512x448, `PART=80`, `WORK=1`: DONE, all 13,724 frames in 323 s. Median: 20.8 ms of RSX time, 21.8 ms for a frame. RSX time over 33.3 ms: 157 frames (1.1%).
+- **The guess about 11044 was wrong:** no new textures or models there, and an ordinary list.
+- **The RSX's time was measured wrongly for some frames.** The end mark waited for the PPU's next commands. If the PPU did something else first, that counted as RSX time. 11044 is such a frame: 68 ms, but the PPU
+  waited only 5.6 ms for the RSX. It can matter where the PPU does not wait for the RSX: 3,766 of the 13,724 frames here. Perhaps that is why stage 43 showed no gains at 512x448; not checked. The test now sends the mark at once.
+- **Next guess:** `sceCdRead` in `disc.c` stops the whole game until the hard disk is done; the PS2 reads while the game goes on. The next version logs each read.
+- **Also seen:** new textures and models cost little on average (0.5 ms a list for models), up to about 40 ms of PPU time in one list just after a room is loaded. Frames 10339 to 10394 (stage 45), between the samples of all runs so far, take
+  34 to 132 ms, and there the RSX really is the cause.
+- Built, with the normal version too: `WORK=10380 FROM=10300`. Run in the next step. No change under `ico2/` or `sce/`.
+
+## DATE: 2026-12-27 11:43:47 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: 11044 is a disc read, the slow stretch is dust drawn twice
+
+- **One console run** (user's OK), 512x448, `WORK=10380 FROM=10300 PART=80`: DONE. 947 reads in the recording, 41 MB, 1.8 s together; nearly all take under 1 ms.
+- **11044:** a read of 896 sectors (1.75 MB) stops the game for 126 ms; with the end mark sent at once, the RSX takes only 19.6 ms there. The seven large reads (125, 593, 3409, 4742, 7396, 11044, 12618; 43 to 144 ms) all are
+  the next room, loaded ahead in the background (`StageManager.c`, `iosCdvdBackGroundRead`). On the PS2 the game goes on meanwhile. **Known difference until `disc.c` reads in the background.**
+- **10339 to 10394 (stage 45):** four groups of sprites, 192 in all, take 92 to 110 ms: dust close to the camera, larger than the screen, with alpha 1 or 2 of 128, through `gs.fp` (71 instructions).
+- **Again drawn twice** for the alpha test, though they write no depth. The rule for models (`evenAlpha()`) now holds for sprites too. They only add light, so the order does not matter: the same pictures expected, in half the time.
+- Built, with a version without the change to compare pictures, and the normal version. Run in the next step. No change under `ico2/` or `sce/`.
+
+## DATE: 2026-12-27 11:54:17 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: dust drawn once, measured
+
+- **Two console runs** (user's OK), 512x448, every frame from 10300 on, without and with the change: DONE, game state the same in all 13,724 frames, pictures 10360, 10386 (both in the dust), 11046 and 13606 equal to the pixel.
+- **RSX time in frames 10339 to 10394:** median 69.0 to 41.7 ms, slowest 132.8 to 71.7. Elsewhere 14.7 ms (median), as before.
+- **Left:** 52 of the 56 frames over 33.3 ms after frame 10310 are still over it. The dust alone takes 54 ms in frame 10386: each pixel of its sprites runs the 71 instructions of `gs.fp`, which smooths the texture exactly.
+- **Decided by the user:** large reads go to the background with the system's own `sysFsAioRead`, without a thread of our own, to keep the PPU free for 60 FPS. Unpacking files may move to an SPU later.
+- No change under `ico2/` or `sce/`. **Not committed.**
+
+## DATE: 2026-12-27 11:56:17 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: large reads in the background
+
+- **`disc.c`:** reads of 1 MB or more go to the system's `sysFsAioRead` and the game goes on; `sceCdSync` says "still reading" until the system is done. In the recording only the next stage's preload is that large.
+  Smaller reads stay as they were, so replays should stay the same. If the system refuses, it reads as before and says so in the log.
+- **One read at a time:** another read, or a break, first waits for the one in the background, as its buffer is still being written.
+- **To check on the console:** the same game state in all frames; no pause at 11044 and 12618; how much the game slows down while the system reads.
+- Built, with the normal version too. **Not run yet, not committed.** No change under `ico2/` or `sce/`.
+
+## DATE: 2026-12-27 12:15:06 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: large reads in the background, measured
+
+- **First console run** (user's OK) stuck before the first disc read: `sysFsOpen` was called before the system's file module was loaded. Now `sysModuleLoad(14)` and `sysFsAioInit` come first (`ready()`).
+- **Second run** (user's OK), 512x448, every frame from 10300 on: DONE, game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel.
+- **The seven large reads** keep the game for 0.1 ms each, before 45 to 145. Frame 11044: 58.9 to 20.4 ms, 12618: 156.1 to 17.5. While the system reads (12 frames at 12618), no frame took more than 18.7 ms; before the change 16.6.
+- **Not covered:** a small read during a large one still waits for it. It did not happen in the measured frames.
+- The normal version builds. No change under `ico2/` or `sce/`. **Not committed.**
