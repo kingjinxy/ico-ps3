@@ -81,7 +81,10 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
    6. Measure, then save RSX time (user, 2026-12-24). First the simple savings in the exact blends: done 2026-12-24, 4.7 ms less at the title, 3.5 to 4.1 in the first room, same pixels. Then the full-screen
       effects on the SPUs: motion blur and softening since 2026-12-24 in the normal build (user), exact, 1.5 ms less a frame at 512x448 and 5.5 at 960x720 (median over a replay with title, intro and play). Glow stays on the RSX,
       where its many small passes are cheaper. **Division of work (user, 2026-12-24):** the SPUs do what must be exact, the RSX what is less particular to the PS2.
-      Left: rooms with mist, and shadow volumes, on the RSX. They decide the title and stages 40 and 42, some of whose frames take over 33.3 ms at 512x448, and whether 720p is possible there.
+      Shadow volumes: counted in the stencil since 2026-12-27, each side drawn once: 2 to 4 ms less in stages 40, 42, 43 and 45 (mean, 512x448), 14 in the
+      heaviest frames of stage 40. At 960x720 6 to 7 ms, stage 40 14 (mean); its heaviest quarter of frames 118 to 79 ms. `COUNT=0` with `ps3/tests/console.sh` builds the way before.
+      For the 720p mode: sprites leave out the picture's first column at 960 wide, as `add()` moves everything by half a game pixel, not half a real one.
+      Left: rooms with mist, on the RSX. They decide the title and stages 40 and 42, some of whose frames take over 33.3 ms at 512x448, and whether 720p is possible there.
 
    **720p, 4:3 and 16:9 (user, 2026-12-24):** the game stays at 512x448 inside, only the drawing is scaled. In 16:9 nothing is stretched: play shows more at the sides, and cutscenes, already
    1.80:1 between their black bars, are enlarged to fill the screen. The game's own checks for what is in the picture keep their 4:3 limits; culling, fades and other full-screen layers must reach the

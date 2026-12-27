@@ -590,6 +590,12 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
   console cannot end a program whose RSX hangs; it must be restarted, so check such values before sending them.
 - **Bit fields for hardware words** (Sony's `sceGifTag`, `sceGs...`) have their first field at the other end on the PPU: search for every structure that is laid over a packet.
 
+- **Such a count belongs in the RSX's stencil** (2026-12-27; replaces the two rounds above). `GCM_INCR_WRAP` and `GCM_DECR_WRAP` run over as the PS2 does, so the order does not
+  matter, each side is drawn once, and no colours are read or written. Sides that count down are stored from the other end of the vertex buffer and drawn as a second group.
+- **The stencil can be read as a picture:** it is the lowest byte of the depth buffer (blue, with A8R8G8B8 over Z24S8). The pass that prepared the shadow picture anyway reads it, so nothing is added.
+- **Two rounds with colours lose counts below 0,** a few pixels in half of the pictures compared; the stencil keeps them, as the PS2 does.
+- **Set the stencil's write mask to 255 before clearing it,** if another user of the stencil sets fewer bits. (Taken from the GL rule; not tested on its own.)
+
 ## Full-screen effects on the SPUs, and 720p (2026-12-24)
 
 - **Leave the game at its own size and scale only in the drawing code** (`ps3/src/size.h`). ICO's cutscene cameras multiply the picture's width in twice, GS addresses are fixed, and five

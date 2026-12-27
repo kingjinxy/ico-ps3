@@ -48,25 +48,31 @@ static Upload uploads[1 << 14]; /* by place in the GS's memory */
 static Texture textures[TEXTURES];
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[9];
+static u32 verticesAt, programAt[11];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[9] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp};
+static unsigned char *const programs[11] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
+                                             nothing_fp, count_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
 static int alphas; /* of all corners that wait, together */
 static float shade[4] = {0, 0, WIDTH, HEIGHT}; /* where Shadow.c's own picture can have a shadow: left, top, right, bottom */
+#ifndef COUNT
+#define COUNT 1 /* 0: the way before, two rounds that add and take off colours; to compare */
+#endif
+static int counting; /* the stencil counts for Shadow.c: 1 cleared, 2 has counted */
 static u32 depthCopy; /* where the GS's memory has a copy of the depth */
 static int used, drawn, corners;
+static int backs = VERTICES, backsDrawn = VERTICES; /* the sides that count down are stored from the end of vertices[] */
 static int seenW, seenH; /* the size of the texture now, in the game's pixels */
 static u32 spare[12]; /* for whole pictures, taken before the textures fill the memory */
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp; does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -225,7 +231,12 @@ static gcmTexture *texture(u64 tex0)
             if (from->wide != WIDTH || BITS(regs[TEXA], 0, 8) != 128) {
                 NOT_YET("another drawn texture whose alpha depends on its colour");
             }
-            redraw(4, &drawnTexture, NULL, &result);
+            if (counting == 2 && from->page == 0x142) {
+                drawnTexture.offset = depthAt;
+                redraw(10, &drawnTexture, NULL, &result);
+            } else {
+                redraw(4, &drawnTexture, NULL, &result);
+            }
             drawnTexture = result;
         }
         seenW = w < from->wide ? w : from->wide;
@@ -306,8 +317,9 @@ static gcmTexture *texture(u64 tex0)
 
 /* ---- drawing ---- */
 
-/* Shadow.c counts sides: +4 for the front, 252 for the back, which is -4 as the PS2 then lets colours run over 255. The RSX cannot: add() makes such a
- * colour positive and its alpha 0, and draw() takes those off in a second round. */
+/* Shadow.c counts sides: +4 for the front, 252 for the back, which is -4 as the PS2 then lets colours run over 255. The RSX's colours cannot, but its
+ * stencil can: it counts each side as 1, and count.fp makes the picture of it when it is read. Without a cleared stencil (counting 0) add() makes such
+ * a colour positive and its alpha 0, and draw() takes those off in a second round; there a count below 0 is lost. */
 static inline int runsOver(void)
 {
     return !(regs[COLCLAMP] & 1) && BITS(regs[PRIM], 4, 3) == 4 && BITS(reg(ALPHA), 0, 8) == 0x68;
@@ -427,7 +439,7 @@ static void redraw(int program, gcmTexture *from, gcmTexture *palette, gcmTextur
 {
     static Vertex *v;
     static u32 vAt;
-    float c[2][4] = {{255, 0.5f, 1 / 65536.0f, 1 / 256.0f}, {-110, 1 + 1 / 262144.0f, 0.5f / 256, 0}};
+    float c[2][4] = {{255, 0.5f, 1 / 65536.0f, 1 / 256.0f}, {-110, 1 + 1 / 262144.0f, 0.5f / 256, 1 / 64.0f}};
     int i, j;
 
     if (!v) {
@@ -460,6 +472,11 @@ static void redraw(int program, gcmTexture *from, gcmTexture *palette, gcmTextur
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_POS, 0, vAt, sizeof(Vertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX0, 0, vAt + 12, sizeof(Vertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     if (program == 5) { /* only marks: the stencil becomes 1 where alpha is 128 or more */
+        if (counting == 2) {
+            NOT_YET("shadows and the picture's alpha in the stencil at once");
+        }
+        counting = 0;
+        rsxSetStencilMask(rsx, 255);
         rsxClearSurface(rsx, GCM_CLEAR_S);
         rsxSetColorMask(rsx, 0);
         rsxSetAlphaTestEnable(rsx, GCM_TRUE);
@@ -528,19 +545,19 @@ static void draw(const Model *model)
     int first = drawn, textured = BITS(regs[PRIM], 4, 1), onAlpha = BITS(test, 0, 1), z = BITS(test, 16, 1) ? BITS(test, 17, 2) : 1, i;
     int depthOn = !BITS(reg(ZBUF), 32, 1), mask = 0, fail = BITS(test, 12, 2), ref = (BITS(test, 4, 8) * 255 + 64) / 128;
     float c[5][4] = {{1, 1, 0, 1 / 256.0f}, {0, 0, 1, 1}, {255, 0.5f, 1 / 255.0f, 1 / 128.0f}, {0, 0, 1, 0}, {0, 128, 16, 1 / 16.0f}};
-    int body = model && model->perVertex >= 5, bonesTo = 27, over = runsOver();
+    int body = model && model->perVertex >= 5, bonesTo = 27, over = runsOver(), counts = over && counting;
     /* alpha 0 over the picture (ALPHA 0x44): only the picture's alpha changes, which the RSX does alone */
     int nothing = !model && !textured && !alphas && BITS(reg(ALPHA), 0, 8) == 0x44 && !BITS(test, 14, 1);
-    int exact = !nothing && exactly(!!model), way = model ? 1 + body : !textured ? 4 + exact : !exact ? 0 : BITS(reg(TEX1), 5, 1) ? 3 : 6;
+    int exact = !nothing && exactly(!!model), way = counts ? 7 : model ? 1 + body : !textured ? 4 + exact : !exact ? 0 : BITS(reg(TEX1), 5, 1) ? 3 : 6;
     /* Shadow.c lays its picture over the game's: pixels with alpha 0 stay as they are */
     int shadow = exact && textured && BITS(test, 0, 16) == 0x400D && BITS(reg(ALPHA), 0, 8) == 0x44, place[4];
     gcmTexture *t = plain;
     Target *into;
 
-    int wide = area > WIDTH * HEIGHT / 8;
-    drawn = used;
+    int wide = area > WIDTH * HEIGHT / 8, whole = area >= WIDTH * HEIGHT, firstBack = backsDrawn;
+    drawn = used, backsDrawn = backs;
     area = alphas = 0;
-    if (first == used && !model) {
+    if (first == used && firstBack == backs && !model) {
         return;
     }
     if (BITS(frame, 0, 9) == 0x142 && !over) { /* Shadow.c clears it, then adds only volumes, see add() */
@@ -610,6 +627,15 @@ static void draw(const Model *model)
     }
     aim(into);
     copies[into - targets].rows = 0; /* main memory has it as it was before */
+    if (into->page == 0x142 && !over) {
+        counting = COUNT && whole && into->wide == WIDTH && !model && !textured && !BITS(regs[PRIM], 6, 1) && !*(u32 *)vertices[first].color;
+        if (counting) {
+            screenRoom();
+            rsxSetScissor(rsx, 0, 0, PICTURE_W, PICTURE_H);
+            rsxSetStencilMask(rsx, 255);
+            rsxClearSurface(rsx, GCM_CLEAR_S);
+        }
+    }
     if (BITS(test, 14, 1) && !exact) { /* what these draws write themselves to the alpha is left out until something else is drawn */
         if (!marked) {
             static gcmTexture unused;
@@ -703,6 +729,26 @@ static void draw(const Model *model)
             NOT_YET("a mask for some bits of a colour");
         }
     }
+    if (counts) {
+        counting = 2;
+        rsxSetAlphaTestEnable(rsx, GCM_FALSE);
+        rsxSetBlendEnable(rsx, GCM_FALSE);
+        rsxSetDepthWriteEnable(rsx, GCM_FALSE);
+        rsxSetColorMask(rsx, 0);
+        rsxSetStencilTestEnable(rsx, GCM_TRUE);
+        rsxSetStencilMask(rsx, 255);
+        rsxSetStencilFunc(rsx, GCM_ALWAYS, 0, 255);
+        if (first < used) {
+            rsxSetStencilOp(rsx, GCM_KEEP, GCM_KEEP, GCM_INCR_WRAP);
+            rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, first, used - first);
+        }
+        if (backs < firstBack) {
+            rsxSetStencilOp(rsx, GCM_KEEP, GCM_KEEP, GCM_DECR_WRAP);
+            rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, backs, firstBack - backs);
+        }
+        rsxSetStencilTestEnable(rsx, GCM_FALSE);
+        return;
+    }
     for (i = 0; i < (over || (onAlpha && fail) ? 2 : 1); i++) { /* second time: pixels that fail the alpha test, which still write colour or depth */
         rsxSetAlphaTestEnable(rsx, onAlpha);
         rsxSetAlphaFunc(rsx, (i ? others : alphaTests)[BITS(test, 1, 3)], ref);
@@ -728,19 +774,22 @@ static void draw(const Model *model)
 static void add(float x, float y, const Vertex *v, const Vertex *flat)
 {
     union { Vertex v; u64 parts[4]; } new = {*v};
-    volatile u64 *to = (u64 *)&vertices[used++];
+    int i, over = runsOver(), back = over && counting && flat->color[0] > 127;
+    volatile u64 *to = (u64 *)&vertices[back ? --backs : used++];
     u64 offset = reg(XYOFFSET);
-    int i;
 
     memcpy(new.v.color, flat->color, 4);
     alphas |= new.v.color[3];
-    if (runsOver()) {
+    if (over) {
         float at[2] = {x - BITS(offset, 0, 16) / 16.0f, y - BITS(offset, 32, 16) / 16.0f};
         for (i = 0; i < 2; i++) {
             shade[i] = at[i] < shade[i] ? at[i] : shade[i];
             shade[2 + i] = at[i] > shade[2 + i] ? at[i] : shade[2 + i];
         }
-        if (new.v.color[0] > 127) {
+        if (counting && new.v.color[0] != 4 && new.v.color[0] != 252) {
+            NOT_YET("a shadow count other than 1");
+        }
+        if (!counting && new.v.color[0] > 127) {
             for (i = 0; i < 3; i++) {
                 new.v.color[i] = -new.v.color[i];
             }
@@ -787,7 +836,7 @@ static void kick(u64 xyz, int f, int show)
     if (++corners < n) {
         return;
     }
-    if (show && used + 4 <= VERTICES) {
+    if (show && used + 4 <= backs) {
         last = &corner[n - 1];
         switch (prim) {
         case 0: { /* the nearest pixel */
@@ -1254,7 +1303,7 @@ static void start(void)
     }
     targets[0] = (Target){0x40, WIDTH, HEIGHT, pictureAt, 1};
     targets[1] = (Target){0, WIDTH, SHOWN, shownAt, 1};
-    for (i = 0; i < 9; i++) {
+    for (i = 0; i < 11; i++) {
         rsxFragmentProgram *fp = (rsxFragmentProgram *)programs[i];
         void *code, *to = rsxMemalign(64, 4096);
         u32 bytes;
@@ -1281,7 +1330,8 @@ int sceDmaSend(void *channel, void *list)
     screenWait(); /* the last list still uses the vertices */
     effectsNew();
     showKinds();
-    used = drawn = marked = 0;
+    used = drawn = marked = counting = 0;
+    backs = backsDrawn = VERTICES;
     target = &targets[0];
     depthCopy = 0;
     memset(&gif, 0, sizeof gif);

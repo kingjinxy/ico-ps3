@@ -905,3 +905,51 @@ Left:
 
 `tools/webman.sh` shows the PS3's state, or sends webMAN one command; it refuses to delete files. It exists so that one
 permission rule in the local settings covers it. The address comes from `PS3_HOST` or `git config ps3.host`.
+
+## DATE: 2026-12-27 09:20:47 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: shadow volumes counted in the stencil
+
+- **Before:** each side of a volume was drawn twice with colours, as the RSX's colours stop at 255 and 0. **Now** the stencil counts (`ps3/src/gs.c`, `counting`); `count.fp` makes the
+  shadow picture of it in the pass that `nonzero.fp` did. Only used after Shadow.c has cleared its whole picture; otherwise the way before.
+- **Two console runs** (user's OK), 512x448, replay of session 2, `PART=8`, old (`COUNT=0`) and new: both DONE, no new messages, game state the same in all 13,724 frames.
+- **RSX time of a frame's list,** the same 684 frames, ms:
+
+| Stage | Median before | now | Mean saved | Saved in the heaviest quarter | Over 33.3 ms |
+|---|---|---|---|---|---|
+| 40 | 25.6 | 22.5 | 4.3 | 14.2 | 22% to 1% |
+| 42 | 29.3 | 27.9 | 2.2 | 5.7 | 32% to 21% |
+| 43 | 27.2 | 26.8 | 1.9 | 3.4 | 1% to 0% |
+| 45 | 21.8 | 18.7 | 2.0 | 2.2 | 2% to 0% |
+| title | 26.2 | 26.2 | | | 23% to 10% |
+| all | 25.3 | 24.2 | | | 13% to 5% |
+
+- **Pictures:** 5044, 9526, 11686 and 13606 equal. 5526, 6806, 11046 and 12006 differ in 70, 52, 9 and 15 pixels by at most 2, all darker now, in one or two small patches. Probably counts below 0,
+  which the old way lost and the PS2 keeps (252 is not 0). Concluded from the code and the shape; not compared with the PS2.
+- **Mean saved** leaves out one frame just after a stage was loaded, whose time stamp is garbage.
+- RPCS3 skipped (user). No change under `ico2/` or `sce/`, so no PAL check. Test helpers in the scratch folder were lost in a reboot and written anew.
+- **Left:** 960x720 not measured; then rooms and mist.
+
+## DATE: 2026-12-27 09:31:54 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: shadow volumes in the stencil at 960x720
+
+- **Two more console runs** (user's OK), `BIG=1`, otherwise as before: both DONE, no new messages, game state the same in all 13,724 frames.
+- **RSX time of a frame's list,** the same 684 frames, ms:
+
+| Stage | Median before | now | Mean saved | Heaviest quarter before | now |
+|---|---|---|---|---|---|
+| title | 62.6 | 62.9 | 6.9 | 107.1 | 86.2 |
+| 41 | 47.9 | 47.9 | 0.2 | 50.7 | 50.6 |
+| 42 | 71.4 | 64.7 | 6.6 | 81.5 | 72.8 |
+| 43 | 45.5 | 42.9 | 6.8 | 68.6 | 54.0 |
+| 45 | 46.6 | 42.6 | 6.2 | 61.9 | 50.5 |
+| 40 | 65.6 | 57.1 | 14.2 | 117.8 | 78.9 |
+| 3 (played) | 31.2 | 30.7 | 0.4 | 33.2 | 33.3 |
+| all | 53.6 | 49.0 | | | |
+
+- Frames over 33.3 ms: still 89%. The mean leaves out frame 11044, which took 138 ms once in the new run and 75 in the old; cause not known.
+- **Pictures:** 5044 equal; the others differ in 625 to 15,323 of 691,200 pixels by up to 20. Nearly all are within 40 pixels of the left and right edges and brighter now. Inside, only
+  341 (5526) and 78 (9526) pixels, by 1.
+- **Why the edges:** at 960 wide, sprites do not cover the picture's first column (`add()` moves by half a game pixel, there nearly one real pixel), so the shadow picture was never cleared there. The
+  first column also shows leftovers in the black bars, in both versions, and not at 512 wide. The old way spread that column as shadow; the stencil is cleared whole. To be fixed with the 720p mode.
