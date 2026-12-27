@@ -1232,3 +1232,21 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **The seven large reads** keep the game for 0.1 ms each, before 45 to 145. Frame 11044: 58.9 to 20.4 ms, 12618: 156.1 to 17.5. While the system reads (12 frames at 12618), no frame took more than 18.7 ms; before the change 16.6.
 - **Not covered:** a small read during a large one still waits for it. It did not happen in the measured frames.
 - The normal version builds. No change under `ico2/` or `sce/`. **Not committed.**
+
+## DATE: 2026-12-27 12:25:38 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: dust drawn only where it adds something
+
+- **One console run** (user's OK) saved the dust's texture and corners of 12 frames, to look at on the PC: 100 to 200 sprites, up to 61 screens of pixels, strength 0 to 9 of 128, a texture with an alpha of at most 125.
+  Colour * alpha is rounded down, so strength 0 and 1 add nothing at all, and the others only in the middle of the picture.
+- **`sprinkle()`, `strips()`:** each texture keeps the highest alpha of 64x64 parts; each sprite is drawn in up to 12 strips with the scissor, same corners, so the same places in the texture. Up to 61 screens become 16.5.
+- **On the PC**, the same C with the saved data: 11.2 million pixels that need drawing at 512x448 and 33.7 million at 960x720, none missed, none drawn twice.
+- **Known difference:** where a sprite adds nothing over an earlier one that did, the picture's alpha stays 1 to 9 instead of 0. As far as seen the game only asks if it is 128 or more. The colours are not affected.
+- Built, the normal version too. **Not run yet, not committed.** No change under `ico2/` or `sce/`.
+
+- **First console run of it** (user's OK): DONE, but the new way was never taken: times, pictures and alphas exactly as before. `draw()`'s size of the largest sprite is 0 for these on purpose. Now measured from the corners;
+  textures that end at their edge or a region are handled too (PC: again none missed, none doubled, in three edge modes). The next test logs whether it is used.
+- **Second console run** (user's OK), 512x448, every frame from 10300 on: used; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel, alpha too.
+- **RSX time in frames 10339 to 10394:** median 41.5 to 24.4 ms, slowest 71.4 to 30.5: no dust frame over 33.3 ms any more. Frame 10386: the four draws 54 to 16 ms.
+- **PPU:** 4.3 ms more a dust frame (median), at most 6.6. Too much for 60 FPS; the user suggests an SPU. Not known yet: how much is the search for the strips, how much the 700 draw commands.
+- The dust's texture ends at its edge (CLAMP 5), it does not repeat.
