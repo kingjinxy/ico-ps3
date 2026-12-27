@@ -295,7 +295,7 @@ int __wrap_sceDmaSend(void *channel, void *list)
     if (mine) { /* the last of each PART frames once in each way (see gs.c), then as always */
         extern int rooms, roomsModels, roomsVertices;
         extern void screenWait(void);
-        enum { WAYS = 7 };
+        enum { WAYS = ROOMS > 1 ? ROOMS : 7 };
         static float built[WAYS];
         extern void screenAgain(void);
         static int frame, stage;

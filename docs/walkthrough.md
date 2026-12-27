@@ -1089,3 +1089,48 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   960x720 only one (4324, 5 ms, and 48 in an older run). One run each, so they may be chance.
 - **Left:** dropping the alpha test altogether had saved 5.8 ms on average at 960x720. The rest should be models with both kinds of pixels that write depth; those are still drawn twice.
 - No change under `ico2/` or `sce/`. Committed together with the steps above (user's OK).
+
+## DATE: 2026-12-27 11:06:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: what each full-screen draw costs, and clears without a pixel program
+
+- **Correction:** commit 1b543b402 holds only the removal of `simple.fp`, by mistake, and does not build; b7cf9bb5e has the rest of what its message says.
+- **`ROOMS` logs each sprite** with its settings, pixels and time (`ROOMS=3`: only three ways, faster). One console run (user's OK), 960x720, 172 frames, ms for each frame on average:
+
+| Draw | ms | in % of frames |
+|---|---|---|
+| fog (depth read through a palette, laid over exactly) | 3.7 | 97 |
+| Ico's shadow, three sizes in one pass | 3.1 | 77 |
+| shadow volumes, counting | 2.7 | 81 |
+| title: a 256x128 picture added over the whole screen | 1.9 | 33 |
+| brightness, fade and the like in one colour (`color.fp`) | 2.8 | 99 |
+| plain clears, and black layers that change only the picture's alpha | 2.6 | 97 |
+| black band that is blended but only overwrites (ALPHA 0x64, FIX 128) | 0.7 | 85 |
+| all sprites | 26.2 | |
+
+- **Now:** clears and alpha-only layers use the RSX's own clearing with a scissor (`sweep()`), if they are one rectangle without depth, tests or masks and with alpha 0 or at least 128. The black band is drawn without
+  blending, so it needs no copy of the picture. Expected: about 3 ms less at 960x720.
+- **PC:** the rectangle's edges for all 108,800 places in steps of 1/16 pixel, both sizes, against exact fractions: none wrong.
+- Built for both sizes and the normal version. Run and committed with the next step. No change under `ico2/` or `sce/`.
+
+## DATE: 2026-12-27 11:15:08 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: clears without a pixel program, measured
+
+- **Two console runs** (user's OK), replay of session 2, `PART=8`: DONE, game state the same in all 13,724 frames, all eight pictures equal to the pixel at both sizes.
+- **RSX time,** the same 684 frames, median, ms:
+
+| Stage | 512x448 before | now | 960x720 before | now | saved (median of each frame's) |
+|---|---|---|---|---|---|
+| title | 23.0 | 22.3 | 52.9 | 50.3 | 1.0 / 2.9 |
+| 41 | 22.5 | 21.3 | 42.0 | 39.2 | 1.0 / 2.9 |
+| 42 | 25.0 | 24.4 | 55.8 | 53.3 | 0.2 / 2.4 |
+| 43 | 27.1 | 27.3 | 39.5 | 37.0 | -0.1 / 2.4 |
+| 45 | 17.6 | 17.2 | 40.2 | 37.8 | 0.5 / 2.4 |
+| 40 | 18.5 | 17.8 | 44.9 | 42.4 | 0.8 / 2.4 |
+| 3 (played) | 11.3 | 10.7 | 27.7 | 25.9 | 0.8 / 1.9 |
+| all | 22.3 | 21.6 | 43.4 | 41.2 | 0.8 / 2.4 |
+
+- Over 33.3 ms at 512x448: 2 of 684 (84 with 34.9 ms, 11044 with 125.8); at 960x720 84%, before 87%.
+- **The slower frames of the run before did not come back** (10805, 8965, 8966), so those were chance. 11044 is slow in every run (53 to 126 ms); why is still not known.
+- No change under `ico2/` or `sce/`. Committed with the step above (user's OK).

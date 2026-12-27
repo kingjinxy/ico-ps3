@@ -344,13 +344,19 @@ static inline int runsOver(void)
     return !(regs[COLCLAMP] & 1) && BITS(regs[PRIM], 4, 3) == 4 && BITS(reg(ALPHA), 0, 8) == 0x68;
 }
 
+/* a rectangle without texture that is blended so that only its own colour counts: (Cs - Cd) * 128 / 128 + Cd */
+static int replaces(void)
+{
+    return !BITS(regs[PRIM], 4, 1) && BITS(reg(ALPHA), 0, 8) == 0x64 && BITS(reg(ALPHA), 32, 8) == 128 && !BITS(reg(TEST), 14, 1);
+}
+
 /* must exact.fp do the blend? What the RSX cannot do, and large sprites that mix with the picture: there its rounding would show */
 static int exactly(int model)
 {
     u64 a = reg(ALPHA);
     int mixes = BITS(a, 0, 2) == 1 || BITS(a, 2, 2) == 1;
 
-    return !model && BITS(regs[PRIM], 6, 1) && BITS(a, 6, 2) == 1 && BITS(regs[PRIM], 0, 3) == 6
+    return !model && !replaces() && BITS(regs[PRIM], 6, 1) && BITS(a, 6, 2) == 1 && BITS(regs[PRIM], 0, 3) == 6
         && (BITS(reg(TEST), 14, 1) || BITS(a, 4, 2) == 1 || (mixes && area > WIDTH * HEIGHT / 8));
 }
 
@@ -384,9 +390,11 @@ static void blend(float *factor, int exact)
     int src = (A == 0) - (B == 0), dst = (A == 1) - (B == 1), into;
     u32 one = fix > 127 ? 255 : (fix * 255 + 64) / 128;
 
+    int blends = BITS(regs[PRIM], 6, 1) && !(BITS(regs[PRIM], 0, 3) == 6 && replaces());
+
     factor[0] = 0, factor[1] = 128;
-    rsxSetBlendEnable(rsx, BITS(regs[PRIM], 6, 1));
-    if (!BITS(regs[PRIM], 6, 1)) {
+    rsxSetBlendEnable(rsx, blends);
+    if (!blends) {
         return;
     }
     if (regs[PABE] & 1) {
@@ -581,6 +589,41 @@ int rooms, roomsModels, roomsVertices;
 #include "effects.h"
 
 /* what waits in vertices[], or a model */
+/* One rectangle of one colour, without depth: the RSX's own clearing is much faster than a pixel program. Also for a blend that only changes the
+ * picture's alpha (nothing: see draw(); or black added to it). The pixels are those whose middle is inside, as the RSX draws them. */
+static int sweep(int nothing)
+{
+    u64 test = reg(TEST), box = reg(SCISSOR), a = reg(ALPHA);
+    u32 keep = reg(FRAME) >> 32;
+    const u8 *color = recent[0].color;
+    int wide = target->wide, dark = !color[0] && !color[1] && !color[2], alphaOnly = nothing || (dark && (BITS(a, 0, 8) & 0xCF) == 0x48), x0, x1, y0, y1;
+    float sx = ACROSS(1024, wide) / 1024.0f, sy = DOWN(448, wide) / 448.0f;
+    const float NEARLY = 0.5f + 1 / 512.0f; /* / 224 is not exact; places are at least 1/448 apart */
+
+    if (BITS(regs[PRIM], 0, 3) != 6 || (BITS(regs[PRIM], 6, 1) && !alphaOnly) || BITS(test, 0, 1) || BITS(test, 14, 1) || (BITS(test, 16, 1) && BITS(test, 17, 2) != 1)
+        || !BITS(reg(ZBUF), 32, 1) || keep || (color[3] && color[3] < 128)) { /* alphas in between: the RSX's rounding of a / 128 */
+        return 0;
+    }
+    x0 = ceilf((recent[0].x + 1) * (WIDTH / 2) * sx - NEARLY), x1 = ceilf((recent[2].x + 1) * (WIDTH / 2) * sx - NEARLY);
+    y0 = ceilf((1 - recent[0].y) * (HEIGHT / 2) * sy - NEARLY), y1 = ceilf((1 - recent[2].y) * (HEIGHT / 2) * sy - NEARLY);
+    if (x0 >= x1 || y0 >= y1) { /* from another corner */
+        return 0;
+    }
+#define INSIDE(low, high, from, to) low = low > (from) ? low : (from), high = high < (to) ? high : (to)
+    INSIDE(x0, x1, ACROSS(BITS(box, 0, 11), wide), ACROSS(BITS(box, 16, 11) + 1, wide));
+    INSIDE(y0, y1, DOWN(BITS(box, 32, 11), wide), DOWN(BITS(box, 48, 11) + 1, wide));
+    INSIDE(x0, x1, 0, ACROSS(wide, wide));
+    INSIDE(y0, y1, 0, DOWN(HEIGHT, wide));
+    if (x0 < x1 && y0 < y1) {
+        screenRoom();
+        rsxSetScissor(rsx, x0, y0, x1 - x0, y1 - y0);
+        rsxSetColorMask(rsx, GCM_COLOR_MASK_R | GCM_COLOR_MASK_G | GCM_COLOR_MASK_B | GCM_COLOR_MASK_A);
+        rsxSetClearColor(rsx, (color[3] ? 255u << 24 : 0) | color[0] << 16 | color[1] << 8 | color[2]);
+        rsxClearSurface(rsx, GCM_CLEAR_A | (BITS(regs[PRIM], 6, 1) ? 0 : GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B));
+    }
+    return 1;
+}
+
 static void draw(const Model *model)
 {
     static const u32 alphaTests[8] = {GCM_NEVER, GCM_ALWAYS, GCM_LESS, GCM_LEQUAL, GCM_EQUAL, GCM_GEQUAL, GCM_GREATER, GCM_NOTEQUAL};
@@ -633,7 +676,7 @@ static void draw(const Model *model)
     }
     effectsFlush();
     way = evenly ? 8 : way;
-    mark((way == 8 ? 5 : way) | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6 | blended << 7);
+    mark((way == 8 ? 5 : way) | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6 | blended << 7, model ? 0 : used - first);
     if (textured) {
         if (!(t = texture(tex0))) {
             return;
@@ -716,6 +759,9 @@ static void draw(const Model *model)
         rsxSetStencilOp(rsx, GCM_KEEP, GCM_KEEP, GCM_KEEP);
     } else {
         marked = 0;
+    }
+    if (!model && !textured && !over && used - first == 4 && sweep(nothing)) {
+        return;
     }
     screenRoom();
     if (modelProgram != way) {
@@ -1479,7 +1525,7 @@ int sceDmaSend(void *channel, void *list)
     }
     draw(NULL);
     effectsFlush();
-    mark(0xFF);
+    mark(0xFF, 0);
     rsxSetReferenceCommand(rsx, ++screenSent);
     rsxFlushBuffer(rsx);
     return 0;

@@ -281,14 +281,23 @@ static int effectsTake(int first, int textured, int exact, int shadow)
 enum { FIRST = 16, MARKS = 900 };
 static u8 kinds[MARKS + 1];
 static int markCount;
+static struct { u64 prim, alpha, test, frame, zbuf, tex0, tex1, texa, box; int corners; float x[2], y[2], u[2], v[2]; u8 color[4]; } sprites[MARKS]; /* with ROOMS */
 
-static void mark(int kind)
+static void mark(int kind, int corners)
 {
-    if ((effectsMode == 2 || rooms == ROOMS_KINDS) && markCount < MARKS && (!markCount || kinds[markCount - 1] != kind)) {
+    if ((effectsMode == 2 || rooms == ROOMS_KINDS) && markCount < MARKS && (!markCount || kinds[markCount - 1] != kind || (rooms && corners))) {
         screenRoom();
         rsxSetWaitForIdle(rsx);
         *rsx->current++ = 0x00041800;
         *rsx->current++ = 0x01000000 | (FIRST + markCount) * 16; /* with the number of pixels that passed the depth test */
+        if ((sprites[markCount].corners = corners)) {
+            const Vertex *v = recent;
+            memcpy(&sprites[markCount].prim, (u64[]){regs[PRIM], reg(ALPHA), reg(TEST), reg(FRAME), reg(ZBUF), reg(TEX0), reg(TEX1), regs[TEXA], reg(SCISSOR)}, 72);
+            for (int i = 0; i < 2; i++) {
+                sprites[markCount].x[i] = v[2 * i].x, sprites[markCount].y[i] = v[2 * i].y, sprites[markCount].u[i] = v[2 * i].u, sprites[markCount].v[i] = v[2 * i].v;
+            }
+            memcpy(sprites[markCount].color, v[2].color, 4);
+        }
         kinds[markCount++] = kind;
     }
 }
@@ -304,6 +313,15 @@ static void showKinds(void)
 
     if (markCount > 1 && lock_execIcoMisc % 80 >= 4) {
         for (i = 0; i + 1 < markCount; i++) {
+            if (rooms && sprites[i].corners) { /* one line for each sprite or group of them */
+                n = sprintf(s, "SPRITE %d stage %d: %02x %d corners %.3f ms %u pixels, prim %lx alpha %lx test %lx frame %lx zbuf %lx tex0 %lx tex1 %lx texa %lx box %lx, "
+                            "%.4f %.4f to %.4f %.4f from %.4f %.4f to %.4f %.4f color %02x%02x%02x%02x\n", lock_execIcoMisc - 1, stage_no, kinds[i], sprites[i].corners,
+                            (gcmGetTimeStamp(FIRST + i + 1) - gcmGetTimeStamp(FIRST + i)) / 1e6, gcmGetReportDataAddress(FIRST + i + 1)->value - gcmGetReportDataAddress(FIRST + i)->value,
+                            sprites[i].prim, sprites[i].alpha, sprites[i].test, sprites[i].frame, sprites[i].zbuf, sprites[i].tex0, sprites[i].tex1, sprites[i].texa, sprites[i].box,
+                            sprites[i].x[0], sprites[i].y[0], sprites[i].x[1], sprites[i].y[1], sprites[i].u[0], sprites[i].v[0], sprites[i].u[1], sprites[i].v[1],
+                            sprites[i].color[0], sprites[i].color[1], sprites[i].color[2], sprites[i].color[3]);
+                write(1, s, n);
+            }
             sum[kinds[i]] += gcmGetTimeStamp(FIRST + i + 1) - gcmGetTimeStamp(FIRST + i), count[kinds[i]]++;
             pixels[kinds[i]] += gcmGetReportDataAddress(FIRST + i + 1)->value - gcmGetReportDataAddress(FIRST + i)->value;
         }

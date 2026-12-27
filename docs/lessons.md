@@ -605,6 +605,8 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **Before making a slow program shorter, count how often it draws.** The mist was slow because each model was drawn twice, for the PS2's alpha test whose failing pixels still write
   colour. Shorter programs, smaller textures and less smoothing saved almost nothing. Knowing the lowest and highest alpha of a texture and a model often shows that one draw is enough.
 - **The RSX's pixel counter stops at 2^32.** Set it to 0 (method 0x17C8, value 1) before each measurement.
+- **Log each full-screen draw with its settings and time.** Totals by kind hid that several were plain clears, or black layers that change only the alpha: 0.76 ms each at 960x720 with a
+  pixel program, next to nothing with `rsxClearSurface()` and a scissor (it can also clear the alpha alone).
 - **Join layers that always follow each other:** Ico's three shadow layers in one program need the picture, its copy and its test once.
 
 ## Full-screen effects on the SPUs, and 720p (2026-12-24)
