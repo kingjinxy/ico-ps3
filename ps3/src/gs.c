@@ -698,6 +698,34 @@ static int sprinkle(int first, int count, int way, int edge[2][3], const int *sc
     return 1;
 }
 
+/* Ico's shadow (shadow.fp): the SPU looks where its three pictures have one, a fifth of the box around it, and has only that drawn. 0: see sprinkle() */
+static int shadowParts(int first, const int *place, int repeats)
+{
+    Slot *slot = &slots[(stripsGate.posted + 1) % SLOTS];
+    u32 draws = slotsAt + (u32)((u8 *)slot - (u8 *)slots) + offsetof(Slot, draws), number = stripsGate.posted + 1, at = 0;
+    int i;
+
+    if (effectsOn <= 0 || !slots || slot->list == screenSent + 1) {
+        return 0;
+    }
+    slot->list = screenSent + 1;
+    slot->job = (Job){.first = first, .scissor = {place[0], place[1], place[0] + place[2], place[1] + place[3]}, .pictures = shadowMain,
+                      .label = (u32)(u64)gcmGetLabelAddress(LABEL_SHADOW), .number = number, .repeats = repeats};
+    slot->draws[0] = JUMP | draws;
+    __atomic_store_n(&stripsGate.posted, number, __ATOMIC_SEQ_CST);
+    for (i = 0; i < 3; i++) { /* shadows[0] is the smallest */
+        int side = 256 >> i;
+        copyPixels(shadows[2 - i].t.offset, shadowAt + at, side, side, 0);
+        at += side * side * 4;
+    }
+    screenRoom();
+    rsxSetWaitForIdle(rsx);
+    rsxSetWriteBackendLabel(rsx, LABEL_SHADOW, number);
+    rsxFlushBuffer(rsx); /* let it begin */
+    *rsx->current++ = draws | CALL;
+    return 1;
+}
+
 static void draw(const Model *model)
 {
     static const u32 alphaTests[8] = {GCM_NEVER, GCM_ALWAYS, GCM_LESS, GCM_LEQUAL, GCM_EQUAL, GCM_GEQUAL, GCM_GREATER, GCM_NOTEQUAL};
@@ -1003,7 +1031,7 @@ static void draw(const Model *model)
         if (model) {
             roomsModels++, roomsVertices += model->count;
             rsxDrawIndexArray(rsx, GCM_TYPE_TRIANGLES, model->indices, model->count, GCM_INDEX_TYPE_16B, GCM_LOCATION_RSX);
-        } else {
+        } else if (!together || !shadowParts(first, place, !(clamp & 1))) {
             rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, first, used - first);
         }
     }

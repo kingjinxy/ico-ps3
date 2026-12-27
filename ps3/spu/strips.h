@@ -1,12 +1,13 @@
-/* Where dust adds something: what the PPU (sprinkle() in src/gs.c) hands to spu/strips.c, and the search itself. After src/size.h. */
+/* Where dust and Ico's shadow change something: what the PPU (sprinkle() and shadowParts() in src/gs.c) hands to spu/strips.c, and the search for dust. After src/size.h. */
 #ifndef STRIPS_H
 #define STRIPS_H
 #include <math.h>
 enum { PARTS = 64, STRIPS = 12, SPRITES = 256, SLOTS = 16, DRAW = 10, CUT = 3 }; /* DRAW, CUT: the commands of a draw and of a scissor */
-enum { JUMP = 0x20000000, CALL = 2, RETURN = 0x20000 }; /* the RSX's, with a place in its commands */
+enum { JUMP = 0x20000000, CALL = 2, RETURN = 0x20000, LABEL_SHADOW = 66, SHADOW_BYTES = (256 * 256 + 128 * 128 + 64 * 64) * 4 }; /* the RSX's, with a place in its commands */
 
 typedef struct { float x, y, z, u, v, q; unsigned char color[4]; unsigned int none; } __attribute__((aligned(8))) Vertex; /* 32 bytes, see add() */
-typedef struct { int first, count, w, h, edge[2][3], scissor[4]; } __attribute__((aligned(128))) Job;
+/* pictures: 0 for dust, else where main memory gets Shadow.c's three, 256, 128 and 64 wide and high, as soon as *label is number; repeats: at their edges */
+typedef struct { int first, count, w, h, edge[2][3], scissor[4]; unsigned int pictures, label, number, repeats; } __attribute__((aligned(128))) Job;
 typedef struct {
     Job job;
     unsigned char peaks[PARTS][PARTS];
@@ -25,7 +26,7 @@ static inline int part(int i, int parts, int size, const int *edge)
     return edge[0] ? i & (parts - 1) : i < edge[1] / size ? edge[1] / size : i > edge[2] / size ? edge[2] / size : i;
 }
 
-static int strips(Strip *out, const Vertex *v, unsigned char (*peaks)[PARTS], int w, int h, int edge[2][3])
+static inline int strips(Strip *out, const Vertex *v, unsigned char (*peaks)[PARTS], int w, int h, int edge[2][3])
 {
     float x0 = (v[0].x + 1) * (PICTURE_W / 2), x1 = (v[2].x + 1) * (PICTURE_W / 2), y0 = (1 - v[0].y) * (PICTURE_H / 2), y1 = (1 - v[2].y) * (PICTURE_H / 2);
     float u0 = v[0].u / v[0].q, v0 = v[0].v / v[0].q, u = (v[2].u / v[2].q - u0) / (x1 - x0), down = (v[2].v / v[2].q - v0) / (y1 - y0); /* texels for each pixel */

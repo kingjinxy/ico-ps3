@@ -25,7 +25,7 @@ static Gate gate;
 static Setup setup;
 static StripsGate stripsGate; /* for sprinkle() in gs.c */
 static Slot *slots;
-static u32 slotsAt; /* for the RSX */
+static u32 slotsAt, shadowMain, shadowAt; /* for the RSX; where it puts Shadow.c's pictures */
 static u32 *readyAt, *doneAt, chainSeq, listSeq, room, roomAt, roomLeft;
 static int opCount, chainFirst, effectsOn; /* the chain now begins with ops[chainFirst] */
 static struct { u32 main, at; int rows, changed; } copies[TARGETS]; /* rows: how many lines main memory has as they are now; changed: newer than the RSX's */
@@ -63,6 +63,9 @@ static void effectsStart(void)
     setup = (Setup){(u32)(u64)chains, (u32)(u64)&gate, (u32)(u64)readyAt, (u32)(u64)doneAt};
     slotsAt = roomAt, stripsGate.slots = room;
     room += SLOTS * sizeof(Slot), roomAt += SLOTS * sizeof(Slot), roomLeft -= SLOTS * sizeof(Slot);
+    shadowMain = room, shadowAt = roomAt;
+    room += SHADOW_BYTES, roomAt += SHADOW_BYTES, roomLeft -= SHADOW_BYTES;
+    *(volatile u32 *)gcmGetLabelAddress(LABEL_SHADOW) = 0;
     __asm__ volatile("sync");
     sysSpuInitialize(6, 0);
     e = e ? e : startSpus(effects_elf, SPUS, &setup);
@@ -105,19 +108,23 @@ static void effectsNew(void)
     }
 }
 
-static void copyPicture(int n, int rows, int back)
+static void copyPixels(u32 from, u32 to, int pitch, int rows, int back) /* pitch: in pixels; back: to the RSX's memory */
 {
-    int pitch = ACROSS(targets[n].wide, targets[n].wide);
     gcmTransferScale a = {.conversion = GCM_TRANSFER_CONVERSION_TRUNCATE, .format = GCM_TRANSFER_SCALE_FORMAT_A8R8G8B8, .operation = GCM_TRANSFER_OPERATION_SRCCOPY,
                           .clipW = pitch, .clipH = rows, .outW = pitch, .outH = rows, .ratioX = 1 << 20, .ratioY = 1 << 20,
                           .inW = pitch, .inH = rows, .pitch = pitch * 4, .origin = GCM_TRANSFER_ORIGIN_CORNER,
-                          .interp = GCM_TRANSFER_INTERPOLATOR_NEAREST, .offset = back ? copies[n].at : targets[n].at};
-    gcmTransferSurface b = {.format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8, .pitch = pitch * 4, .offset = back ? targets[n].at : copies[n].at};
+                          .interp = GCM_TRANSFER_INTERPOLATOR_NEAREST, .offset = from};
+    gcmTransferSurface b = {.format = GCM_TRANSFER_SURFACE_FORMAT_A8R8G8B8, .pitch = pitch * 4, .offset = to};
 
     screenRoom();
     rsxSetWaitForIdle(rsx);
     rsxSetTransferScaleMode(rsx, back ? GCM_TRANSFER_MAIN_TO_LOCAL : GCM_TRANSFER_LOCAL_TO_MAIN, GCM_TRANSFER_SURFACE);
     rsxSetTransferScaleSurface(rsx, &a, &b);
+}
+
+static void copyPicture(int n, int rows, int back)
+{
+    copyPixels(back ? copies[n].at : targets[n].at, back ? targets[n].at : copies[n].at, ACROSS(targets[n].wide, targets[n].wide), rows, back);
 }
 
 /* before anything else is drawn: the collected sprites, now */

@@ -1273,3 +1273,16 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **RSX in frames 10339 to 10394:** median 115.3 to 61.2 ms, slowest 205.1 to 87.3. The PPU's median is the same, 8.4 ms. Still far over 33.3.
 - **After the dust** (36 logged frames, stages 3 and 40) the RSX's time at 960x720 goes to: blended room models (mist) 11.8 ms a frame, solid ones 7.1, Ico's shadow 6.5, small effects 5.1, shadow volumes 4.6.
 - **Room-load pauses** (512x448 logs): 100 to 400 ms while almost nothing is drawn, the longest just after a room's last file is read; and single small reads that take 90 to 130 ms instead of 1. Left for later.
+
+## DATE: 2026-12-27 13:39:30 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: Ico's shadow drawn only where there is one
+
+- **One console run** (user's OK) saved Shadow.c's three pictures every 240 frames of the whole recording: 46 with a box to draw in. On average 17% of the box can change anything (`shadow.fp`, 173 instructions, ran over all of it).
+- **`shadowParts()` in `gs.c`, `shadow()` in `spu/strips.c`:** the RSX copies the three pictures to main memory and writes a label; the SPU marks the squares of 16 game pixels with an alpha other than 0 (or smoothed with one)
+  and writes commands that draw only those. The same SPU and the same waiting as for the dust.
+- **On the PC**, the real SPU program with the 46 saved shadows, at both sizes: nothing missed, nothing doubled, 27% of the box drawn, 12.5 pieces on average, 54 at most. The dust's test passes as before.
+- Built, the normal version too. **Not run yet, not committed.** No change under `ico2/` or `sce/`.
+- **One console run at 960x720** (user's OK): DONE, no freeze; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel, alpha too. PPU: no change (median).
+- **Ico's shadow:** stage 40 9.0 to 4.1 ms (mean), stage 3 1.4 to 1.0. **Stage 45 unchanged, 3.2 ms:** its shadow has strength 128, which `shadow.fp` does not do, so three single draws as before.
+- **After the dust** the median frame of the RSX takes 34.5 ms, before 35.4; over 33.3 ms: 1824 of 3335, before 1902.

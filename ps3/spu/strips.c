@@ -1,8 +1,10 @@
 /*
- * Dust: for each job of the PPU (sprinkle() in src/gs.c), the RSX's commands that draw its sprites only where they add something. One SPU.
+ * For each job of the PPU, the RSX's commands that draw something only where it changes the picture: dust (sprinkle() in src/gs.c), and Ico's shadow
+ * (shadowParts()). One SPU.
  * The first line of the commands is written last: until then their first word is a jump to itself, and the RSX waits there.
  */
 #include <stddef.h>
+#include <string.h>
 #include <spu_mfcio.h>
 #include "../src/size.h"
 #include "strips.h"
@@ -60,6 +62,21 @@ static void quad(int first)
     }
 }
 
+/* the same, only in this part of the screen and of the job's */
+static void piece(int left, int top, int right, int bottom, int first)
+{
+    const int *box = in.job.scissor;
+
+    left = left > box[0] ? left : box[0], top = top > box[1] ? top : box[1];
+    right = right < box[2] ? right : box[2], bottom = bottom < box[3] ? bottom : box[3];
+    if (left < right && top < bottom) {
+        word(0x000808C0); /* the scissor */
+        word((right - left) << 16 | left);
+        word((bottom - top) << 16 | top);
+        quad(first);
+    }
+}
+
 static void covers(void)
 {
     static Strip whole[SPRITES];
@@ -94,22 +111,78 @@ static void covers(void)
 
 static void draws(void)
 {
-    const int *box = in.job.scissor;
     Strip parts[STRIPS + 1];
     int i, j, n;
 
     for (i = 0; i < in.job.count; i++) {
         n = strips(parts, &in.corners[4 * i], in.peaks, in.job.w, in.job.h, in.job.edge);
         for (j = 0; j < n; j++) {
-            int left = parts[j].left > box[0] ? parts[j].left : box[0], top = parts[j].top > box[1] ? parts[j].top : box[1];
-            int right = parts[j].right < box[2] ? parts[j].right : box[2], bottom = parts[j].bottom < box[3] ? parts[j].bottom : box[3];
-            if (left < right && top < bottom) {
-                word(0x000808C0); /* the scissor */
-                word((right - left) << 16 | left);
-                word((bottom - top) << 16 | top);
-                quad(in.job.first + 4 * i);
+            piece(parts[j].left, parts[j].top, parts[j].right, parts[j].bottom, in.job.first + 4 * i);
+        }
+    }
+}
+
+/* The screen in squares of 16 of the game's pixels: 1 where one of the shadow's pictures has an alpha other than 0, or is smoothed with such a place. */
+enum { SQUARE = 16, ROWS = 448 / SQUARE, COLUMNS = 512 / SQUARE };
+static unsigned char live[ROWS + 1][COLUMNS]; /* one row more: ends the last piece */
+
+static void find(unsigned int from, int side)
+{
+    static unsigned int block[4096] __attribute__((aligned(128)));
+    int wide = 512 / side, rows = 448 / wide + 1, step = side > 64 ? 4 : 1, high = 4096 / side, x, y, i, j; /* wide: the game's pixels for one of these */
+
+    for (y = 0; y < rows; y++) {
+        const unsigned int *line = &block[y % high * side];
+        if (y % high == 0) {
+            mfc_get(block, from + y * side * 4, sizeof block, 0, 0, 0);
+            done();
+        }
+        for (x = 0; x < side; x += step) {
+            unsigned int any = step == 1 ? line[x] : line[x] | line[x + 1] | line[x + 2] | line[x + 3];
+            if (any >> 24) {
+                int left = (x - 1) * wide, right = (x + step + 1) * wide - 1, top = (y - 1) * wide, bottom = (y + 2) * wide - 1;
+                left = left < 0 ? 0 : left / SQUARE, top = top < 0 ? 0 : top / SQUARE;
+                right = right > 511 ? COLUMNS - 1 : right / SQUARE, bottom = bottom > 447 ? ROWS - 1 : bottom / SQUARE;
+                for (i = top; i <= bottom; i++) {
+                    for (j = left; j <= right; j++) {
+                        live[i][j] = 1;
+                    }
+                }
             }
         }
+    }
+}
+
+static void shadow(void)
+{
+    static unsigned int label[4] __attribute__((aligned(16)));
+    int i, j, k, top = 0;
+
+    do { /* until the RSX has copied them */
+        mfc_get(label, in.job.label, 16, 0, 0, 0);
+        done();
+    } while ((int)(label[0] - in.job.number) < 0);
+    memset(live, 0, sizeof live);
+    find(in.job.pictures, 256);
+    find(in.job.pictures + 256 * 256 * 4, 128);
+    find(in.job.pictures + (256 * 256 + 128 * 128) * 4, 64);
+    for (i = 0; in.job.repeats && i < ROWS; i++) { /* the other side counts too */
+        for (j = 0; j < COLUMNS; j++) {
+            live[i][j] |= !i || !j || j == COLUMNS - 1;
+        }
+    }
+    for (i = 1; i <= ROWS; i++) {
+        if (i < ROWS && !memcmp(live[i], live[top], COLUMNS)) {
+            continue; /* rows that are the same are drawn as one */
+        }
+        for (j = 0; j < COLUMNS; j = k) {
+            for (k = j + 1; k < COLUMNS && live[top][k] == live[top][j]; k++) {
+            }
+            if (live[top][j]) {
+                piece(ACROSS(j * SQUARE, 512), DOWN(top * SQUARE, 512), ACROSS(k * SQUARE, 512), DOWN(i * SQUARE, 512), in.job.first);
+            }
+        }
+        top = i;
     }
 }
 
@@ -136,11 +209,17 @@ int main(unsigned long long where)
             mfc_get(&in.corners[count], slot + offsetof(Slot, corners) + count * sizeof(Vertex), 512 * sizeof(Vertex), 0, 0, 0);
         }
         done();
-        begin(slot + offsetof(Slot, cover));
-        covers();
-        end(slot + offsetof(Slot, cover));
+        if (!in.job.pictures) {
+            begin(slot + offsetof(Slot, cover));
+            covers();
+            end(slot + offsetof(Slot, cover));
+        }
         begin(slot + offsetof(Slot, draws));
-        draws();
+        if (in.job.pictures) {
+            shadow();
+        } else {
+            draws();
+        }
         end(slot + offsetof(Slot, draws));
     }
 }
