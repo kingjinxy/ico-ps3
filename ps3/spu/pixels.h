@@ -27,27 +27,82 @@ static inline Two widen(Words w, int second)
 #define INLINE static inline __attribute__((always_inline))
 enum { GROUP = 8 }; /* pixels at a time: enough that the SPU need not wait for its own results */
 
+/* For two pixels of the target: which bytes of 8 texels make their first and second texels, widened, and the second's weights.
+ * at: where those 8 begin; far: pairs whose texels lie further apart, as where the texture begins anew */
+typedef struct {
+    struct { Bytes a, b; Two w; } two[WIDEST / 2];
+    unsigned short at[WIDEST / 2] __attribute__((aligned(16))), far[WIDEST / 2];
+    int fars;
+} Pairs;
+
+static void pairs(const Places *p, int from, int to, Pairs *out)
+{
+    int x, i, c;
+    for (out->fars = 0, x = from; x < to; x += 2) {
+        const unsigned short *a = p->a + x, *b = p->b + x;
+        int low = a[0] < a[1] ? a[0] : a[1], high = a[0] < a[1] ? a[1] : a[0], least = b[0] < b[1] ? b[0] : b[1], most = b[0] < b[1] ? b[1] : b[0];
+        unsigned char first[16], second[16];
+
+        low = low < least ? low : least, high = high > most ? high : most;
+        low = low > WIDEST - 8 ? WIDEST - 8 : low & ~3;
+        if (high - low > 7) {
+            out->far[out->fars++] = x;
+            low = 0;
+        }
+        for (i = 0; i < 2; i++) {
+            for (c = 0; c < 4; c++) { /* 128: a zero */
+                first[8 * i + 2 * c] = second[8 * i + 2 * c] = 128;
+                first[8 * i + 2 * c + 1] = ((a[i] - low) & 7) * 4 + c, second[8 * i + 2 * c + 1] = ((b[i] - low) & 7) * 4 + c;
+            }
+        }
+        out->at[x / 2] = low * 4;
+        __builtin_memcpy(&out->two[x / 2].a, first, 16);
+        __builtin_memcpy(&out->two[x / 2].b, second, 16);
+        out->two[x / 2].w = EACH(p->w[x], p->w[x + 1]);
+    }
+}
+
+INLINE Two pick(Bytes first, Bytes second, Bytes which)
+{
+#ifdef __SPU__
+    return (Two)spu_shuffle((vec_uchar16)first, (vec_uchar16)second, (vec_uchar16)which);
+#else
+    Two two;
+    for (int i = 0; i < 8; i++) {
+        int n = which[2 * i + 1];
+        two[i] = n < 16 ? first[n] : second[n - 16];
+    }
+    return two;
+#endif
+}
+
 /* a line of the texture, smoothed sideways: one for all lines of the target that read it */
-static void sideways(const unsigned int *line, const Places *at, int from, int to, Two *out)
+static void sideways(const unsigned int *line, const Places *at, const Pairs *p, int from, int to, Two *out)
 {
     int x, i;
     for (x = from; x < to; x += GROUP) {
-        Words w[GROUP / 2];
-        Two new[GROUP / 2];
+        Two a[GROUP / 2], b[GROUP / 2], new[GROUP / 2];
 #pragma GCC unroll 4
         for (i = 0; i < GROUP / 2; i++) {
-            const unsigned short *a = at->a + x + 2 * i, *b = at->b + x + 2 * i;
-            w[i] = (Words){line[a[0]], line[a[1]], line[b[0]], line[b[1]]};
+            const Bytes *from = (const Bytes *)((const char *)line + p->at[x / 2 + i]);
+            Bytes first = from[0], second = from[1];
+            a[i] = pick(first, second, p->two[x / 2 + i].a), b[i] = pick(first, second, p->two[x / 2 + i].b);
         }
 #pragma GCC unroll 4
         for (i = 0; i < GROUP / 2; i++) {
-            Two a = widen(w[i], 0), b = widen(w[i], 1);
-            new[i] = a + (((b - a) * EACH(at->w[x + 2 * i], at->w[x + 2 * i + 1])) >> 4);
+            new[i] = a[i] + (((b[i] - a[i]) * p->two[x / 2 + i].w) >> 4);
         }
 #pragma GCC unroll 4
         for (i = 0; i < GROUP / 2; i++) {
             out[x / 2 + i] = new[i];
         }
+    }
+    for (i = 0; i < p->fars; i++) {
+        const unsigned short *a, *b;
+        x = p->far[i], a = at->a + x, b = at->b + x;
+        Words w = {line[a[0]], line[a[1]], line[b[0]], line[b[1]]};
+        Two one = widen(w, 0), two = widen(w, 1);
+        out[x / 2] = one + (((two - one) * p->two[x / 2].w) >> 4);
     }
 }
 

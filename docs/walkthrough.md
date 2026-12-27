@@ -1418,3 +1418,20 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Decided by the user:** motion blur keeps its strength per frame at 60 FPS, so it gets weaker; open to changing it later or a slider.
 - No change under `ico2/` or `sce/`.
 - **Left:** a commit; the 6.0 ms that remain: about 4.4 SPU work, 1.6 copies.
+
+## DATE: 2026-12-27 17:04:18 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the SPUs pick texels by table; writing to the RSX's memory themselves is slower
+
+- **Smoothing sideways** (`pairs()`, `sideways()` in `spu/pixels.h`): a table for each sprite says which bytes of 8 texels make two pixels, instead of a lookup for each texel. Pairs whose texels lie further apart are done one by one afterwards.
+- **No copy back:** the SPUs write each result to main memory and to the RSX's memory (`Op.also`; only the last sprite of a trip that covers those lines). Each SPU then reads 128 bytes back from there, so that DONE cannot overtake the pixels.
+- **Checked on this PC:** `ps3/tests/pixels.c`, now also with texels in order as the game has them: 41 million pixels, none wrong. The writes to the RSX's memory cannot be checked there.
+- **Two console runs with both** (user's OK): DONE, game state and pictures the same, but slower: the trips 6.0 to 7.5 ms at 960x720 and 2.2 to 3.6 at 512x448, RSX median 21.7 to 23.4 and 9.8 to 11.4.
+  The SPUs' own time rose by 0.4 to 1.0 ms a trip. Not separated: the writes themselves, or reading back at the end.
+- **Direct writes taken out again**, the RSX copies back as before. The tables stay. No change under `ico2/` or `sce/`.
+- **Two console runs with the tables alone** (user's OK): DONE; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel at both sizes.
+- **A small gain:** motion blur 0.95 to 0.86 ms, glow 1.30 to 1.26, softening 2.12 to 1.98 (960x720); 0.37 to 0.32, 0.47 to 0.45, 0.82 to 0.76 (512x448). The trips in all 6.0 to 5.7 and 2.2 to 2.1 ms.
+  RSX median after the dust 21.7 to 21.4 ms (over 33.3 ms: 333 to 326 of 3335 frames) and 9.84 to 9.73.
+- **For 1440x1080** in a straight line: 43 ms (median) after the dust, before today's character and SPU changes 47. An estimate.
+- **Mistake:** both ideas went into one test, so it took two more runs to tell them apart.
+- **Left:** largest now at 960x720, besides the dust: models that blend in stage 40 (mist), 8.2 ms a frame there.

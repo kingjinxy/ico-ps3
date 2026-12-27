@@ -12,6 +12,7 @@ static Chain chain;
 static Gate gate;
 static Op ops[OPS];
 static Places across, down;
+static Pairs two;
 static unsigned short alphas[256] __attribute__((aligned(128)));
 static unsigned int block[3][LINES * WIDEST] __attribute__((aligned(128)));
 static unsigned int texture[KEPT][WIDEST] __attribute__((aligned(128)));
@@ -81,7 +82,7 @@ static const Two *smoothed(const Op *op, int n, int other)
     int i = smoothOf[0] == n ? 0 : smoothOf[1] == n ? 1 : -1;
     if (i < 0) {
         i = smoothOf[0] == other; /* not over the one the other line needs */
-        sideways(fetch(op, n, 1), &across, op->x0 & ~(GROUP - 1), (op->x1 + GROUP - 1) & ~(GROUP - 1), smooth[i]);
+        sideways(fetch(op, n, 1), &across, &two, op->x0 & ~(GROUP - 1), (op->x1 + GROUP - 1) & ~(GROUP - 1), smooth[i]);
         smoothOf[i] = n;
     }
     return smooth[i];
@@ -96,6 +97,7 @@ static void sprite(const Op *op)
         kept[i] = -1;
     }
     smoothOf[0] = smoothOf[1] = -1;
+    pairs(&across, op->x0 & ~(GROUP - 1), (op->x1 + GROUP - 1) & ~(GROUP - 1), &two);
     if (reads && y < end) {
         n = end - y < LINES ? end - y : LINES;
         get(block[0], op->to + y * op->toPitch, n * op->toPitch, 0);

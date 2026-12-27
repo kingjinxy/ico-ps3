@@ -33,11 +33,12 @@ static void wanted(const Op *op, const Places *at, int x, int weight, const unsi
 
 int main(void)
 {
-    static unsigned int upper[WIDE], lower[WIDE], before[WIDE] __attribute__((aligned(16))), after[WIDE] __attribute__((aligned(16)));
+    static unsigned int upper[WIDE] __attribute__((aligned(16))), lower[WIDE] __attribute__((aligned(16))), before[WIDE] __attribute__((aligned(16))), after[WIDE] __attribute__((aligned(16)));
     static unsigned short alphas[256];
     static Places at;
+    static Pairs two;
     static Two smoothUpper[WIDE / 2], smoothLower[WIDE / 2];
-    long wrong = 0, other = 0, far = 0;
+    long fars = 0, all = 0, wrong = 0, other = 0, far = 0;
     int k, i, c;
 
     for (k = 0; k < LINES; k++) {
@@ -71,9 +72,17 @@ int main(void)
             *(unsigned char *)&before[i] = a > 127 ? 255 : (a * 255 + 64) / 128;
             at.a[i] = rand() % WIDE, at.b[i] = rand() % WIDE, at.w[i] = rand() % 16;
         }
+        if (k % 8 < 6) { /* in order, as the game has them: texels of 1 to 2 pixels, some of them from where the texture begins anew */
+            float step = (rand() % 1000 + 1) / 1000.0f, wide = 1 + rand() % 1000 / 1000.0f, start = rand() % 300 - 20;
+            for (i = 0; i < WIDE; i++) {
+                int n = floorf(start + i * step);
+                at.a[i] = (int)(n * wide + WIDE) % WIDE, at.b[i] = (int)((n + 1) * wide + WIDE) % WIDE;
+            }
+        }
+        pairs(&at, op.x0 & ~(GROUP - 1), (op.x1 + GROUP - 1) & ~(GROUP - 1), &two), fars += two.fars, all += (op.x1 - op.x0) / 2;
         memcpy(after, before, sizeof after);
-        sideways(upper, &at, op.x0 & ~(GROUP - 1), (op.x1 + GROUP - 1) & ~(GROUP - 1), smoothUpper);
-        sideways(lower, &at, op.x0 & ~(GROUP - 1), (op.x1 + GROUP - 1) & ~(GROUP - 1), smoothLower);
+        sideways(upper, &at, &two, op.x0 & ~(GROUP - 1), (op.x1 + GROUP - 1) & ~(GROUP - 1), smoothUpper);
+        sideways(lower, &at, &two, op.x0 & ~(GROUP - 1), (op.x1 + GROUP - 1) & ~(GROUP - 1), smoothLower);
         line(&op, alphas, smoothUpper, smoothLower, weight, after);
         for (i = 0; i < WIDE; i++) {
             unsigned char want[4], *got = (unsigned char *)&after[i];
@@ -92,6 +101,7 @@ int main(void)
             }
         }
     }
+    printf("pairs looked up one by one: %ld of %ld\n", fars, all);
     printf("%d pixels, wrong: %ld; by the picture's alpha: %ld differ, %ld by more than 1\n", LINES * WIDE, wrong, other, far);
     return wrong || far;
 }
