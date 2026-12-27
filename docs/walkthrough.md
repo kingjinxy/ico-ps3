@@ -978,3 +978,28 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   other plain colours 2 to 4, title's large sprites 8.
 - The pixel counter stopped partway through both runs (0 from then on), so no pixel numbers are used. Why the short program saves so little is open: probably reading the textures, not shown.
 - **Not committed.**
+
+## DATE: 2026-12-27 10:02:44 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: single-colour layers and Ico's shadow, the same pixels in less time
+
+- **`color.fp`:** the fog's base colour, the fade and the brightness lay one colour with one alpha over the picture; 10 instructions, before 38 (`flatexact.fp`, still used for the rest).
+- **`shadow.fp`:** Shadow.c's three sizes in one pass, 173 instructions, before 3 x 91 and three copies of the picture. `gs.c` collects the three; any other order or setting takes the way before.
+- **PC:** `ps3/tests/programs.py` (needs numpy, the system's Python): old and new on 8.3 million random pixels each, none different; three planted faults caught.
+- **Two console runs** (user's OK), replay of session 2, `PART=8`, against the runs of b688aa915: DONE, game state the same in all 13,724 frames, all eight pictures equal to the pixel at both sizes.
+- **RSX time,** the same 684 frames, median, ms:
+
+| Stage | 512x448 before | now | 960x720 before | now | saved (median of each frame's) |
+|---|---|---|---|---|---|
+| title | 26.2 | 25.5 | 62.9 | 60.5 | 0.7 / 2.9 |
+| 41 | 24.2 | 23.5 | 47.9 | 45.2 | 0.7 / 2.1 |
+| 42 | 27.9 | 27.4 | 64.7 | 60.7 | 1.1 / 3.2 |
+| 43 | 26.8 | 26.9 | 42.9 | 39.3 | 0.0 / 3.9 |
+| 45 | 18.7 | 18.0 | 42.6 | 40.5 | 0.6 / 2.1 |
+| 40 | 22.5 | 21.8 | 57.1 | 55.0 | 0.9 / 2.8 |
+| 3 (played) | 12.7 | 11.3 | 30.7 | 27.9 | 1.1 / 2.9 |
+| all | 24.2 | 23.6 | 49.0 | 46.7 | 0.7 / 2.3 |
+
+- Over 33.3 ms: 5% to 3%, and 89% to 87%. Less than my estimate for 960x720 (4 to 8 ms where both are used). Only two frames were over 8 ms slower: 7365, just after a stage was loaded (garbage time stamp, as before), and 11044, slow and
+  uneven in every run; why is not known.
+- No change under `ico2/` or `sce/`. **Not committed.** Idea: the other programs copy their inputs into registers first (`mesh.fp` 6 of 28 instructions, `gs.fp` 11 of 71); without that they may be faster.

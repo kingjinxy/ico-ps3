@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Runs pixel programs (ps3/src/*.fp) on this PC, to compare a new one with the one it replaces on random pixels:
+color.fp with flatexact.fp, shadow.fp with exact.fp three times. The arithmetic is 32-bit floats, as the RSX's registers; its rounding may differ in the last bit.
+programs.py [ROUNDS SEED]; SRC: another folder with the programs."""
+import os, re, sys
+import numpy as np
+
+ROUNDS, SEED = [int(x) for x in sys.argv[1:3]] if len(sys.argv) > 2 else (24, 1)
+SRC = os.environ.get('SRC') or os.path.join(os.path.dirname(os.path.abspath(__file__)), '../src')
+F = np.float32
+
+
+def run(name, tc, color, textures, n):
+    """tc: {index: (n, 4)}; textures: {unit: (h, w, 4) in 0..255}; returns (n, 4)"""
+    reg = {}
+
+    def value(s):
+        s = s.strip()
+        sign = -1 if s[0] == '-' else 1
+        s = s.lstrip('-')
+        m = re.match(r'(fragment\.texcoord\[(\d)\]|fragment\.color|R\d)(?:\.([xyzw]+))?$', s)
+        v = tc[int(m[2])] if m[2] else color if 'color' in m[1] else reg[m[1]]
+        sw = m[3] or 'xyzw'
+        sw = sw * 4 if len(sw) == 1 else sw
+        return F(sign) * v[:, ['xyzw'.index(c) for c in sw]]
+
+    for l in open(os.path.join(SRC, name)):
+        l = l.split('#')[0].strip().rstrip(';')
+        if not l or l.startswith(('!!', 'TEMP', 'END')):
+            continue
+        op, rest = l.split(None, 1)
+        dst, *args = [a.strip() for a in rest.split(',')]
+        assert len({a.lstrip('-').split('.x')[0].split('.y')[0].split('.z')[0].split('.w')[0] for a in args if 'fragment' in a}) < 2, l  # one input for each instruction
+        if op == 'TEX':
+            at, t = value(args[0]), textures[int(args[1][8])]
+            h, w = t.shape[:2]
+            x = np.clip(np.floor(at[:, 0] * w), 0, w - 1).astype(int)
+            y = np.clip(np.floor(at[:, 1] * h), 0, h - 1).astype(int)
+            r = t[y, x].astype(F) / F(255)
+        else:
+            a = [value(x) for x in args]
+            r = {'MOV': lambda: a[0], 'MAD': lambda: a[0] * a[1] + a[2], 'MUL': lambda: a[0] * a[1], 'ADD': lambda: a[0] + a[1], 'FLR': lambda: np.floor(a[0]),
+                 'FRC': lambda: a[0] - np.floor(a[0]), 'MIN': lambda: np.minimum(a[0], a[1]), 'MAX': lambda: np.maximum(a[0], a[1]), 'RCP': lambda: F(1) / a[0][:, [0] * 4],
+                 'SGE': lambda: (a[0] >= a[1]).astype(F), 'SLT': lambda: (a[0] < a[1]).astype(F)}[op]()
+        dst, _, mask = dst.partition('.') if dst[0] == 'R' else (dst, '', '')
+        old = reg.setdefault(dst, np.full((n, 4), np.nan, F)).copy()
+        for i, c in enumerate('xyzw'):
+            if not mask or c in mask:
+                old[:, i] = r[:, i]
+        reg[dst] = old
+    return reg['result.color']
+
+
+def store(under, out, alpha_test):
+    out = np.floor(np.clip(out, 0, 1) * 255 + 0.5)
+    return np.where(out[:, 3:] > 0, out, under) if alpha_test else out
+
+
+def main():
+    rnd = np.random.default_rng(SEED)
+    W, H, bad = 512, 448, 0
+    n = W * H
+    y, x = [a.ravel() for a in np.mgrid[0:H, 0:W]]
+    e = F(1 / 256)
+    K = lambda *v: np.tile(np.array(v, F), (n, 1))
+    place = lambda z, w: np.stack([(x + .5) / W * 2 - 1, 1 - (y + .5) / H * 2, 0 * x + z, 0 * x + w], 1).astype(F)
+
+    def exact(name, under, tex, size, color, uv, date, repeat):
+        flat = tex is None
+        tc = {0: np.concatenate([uv, K(1, 1)[:, :2]], 1).astype(F), 1: K(*[c / 255 for c in color]), 2: K(1 / size, 1 / size, 1, e),
+              3: K(.5 / size, .5 / size, (size - .5) / size, (size - .5) / size), 4: K(255, .5, 1 / 255, 1 / 128),
+              5: K(repeat, repeat, 0 if flat else 128 / 255, 128 if flat else e), 6: K(1, 0, 16, 1 / 16), 7: place(1, -1)}
+        tc[6][:, 3] = .5 if flat else 1 / 16
+        if flat:
+            tc[6][:, 3] = 1 / 16
+        out = run(name, tc, K(date, 0, 0, 0), {0: tex, 1: under.reshape(H, W, 4)}, n)
+        return store(under, out, date)
+
+    for k in range(ROUNDS):
+        a = rnd.integers(0, 129, n)
+        under = rnd.integers(0, 256, (n, 4)).astype(F)
+        under[:, 3] = np.where(a > 127, 255, (a * 255 + 64) // 128)
+        color = [int(c) for c in rnd.integers(0, 256, 3)] + [int(rnd.integers(1, 129))]
+        A = color[3] / 128
+        old = exact('flatexact.fp', under, None, 1, color, np.zeros((n, 2)), 0, 0)
+        new = store(under, run('color.fp', {2: K(.5, -.5, e, 0), 3: K(*[c * A + 1 / 256 for c in color[:3]], 1 - A), 4: K(255, .5, 1 / 255, 1 / 128), 5: K(A, 0, 0, 0), 7: place(0, 0)},
+                               None, {1: under.reshape(H, W, 4)}, n), 0)
+        flat = int((old != new).any(1).sum())
+        # the shadow: sizes 64, 128, 256; many pixels without shadow
+        tint = [int(c) for c in rnd.integers(0, 256 if k % 2 else 129, 3)]
+        by = [int(c) for c in rnd.integers(0, 128, 3)]
+        repeat, tex, old = k % 3 > 0, [], under
+        for i in range(3):
+            s = 64 << i
+            t = rnd.integers(0, 256, (s, s, 4))
+            a = rnd.integers(0, 129, (s, s)) * (rnd.random((s, s)) < .5)
+            t[..., 3] = np.where(a > 127, 255, (a * 255 + 64) // 128)
+            tex.append(t)
+            uv = np.stack([x * s / 512 - .25, y * s / 512 - .25], 1)
+            old = exact('exact.fp', old, t, s, tint + [by[i]], uv, 1, repeat)
+        new = store(under, run('shadow.fp', {0: np.concatenate([uv, K(1, 1)[:, :2]], 1).astype(F), 2: K(.5, -.5, e, 128 / 255), 3: K(*[c / 128 for c in tint], 16),
+                                             4: K(255, .5, 1 / 255, 1 / 128), 5: K(*[b / 128 for b in by], 1 / 16), 6: K(4, -3 + 1 / 256, 8, -2 + 1 / 256), 7: place(1 / 64, repeat)},
+                               None, {0: tex[2], 1: under.reshape(H, W, 4), 2: tex[0], 3: tex[1]}, n), 1)
+        shadow = int((old != new).any(1).sum())
+        if flat or shadow:
+            print('round', k, 'different: color', flat, 'shadow', shadow, 'most', np.abs(old - new).max())
+        bad += flat + shadow
+    print(ROUNDS * n, 'pixels each, different:', bad)
+    return bad > 0
+
+
+sys.exit(main())

@@ -48,13 +48,13 @@ static Upload uploads[1 << 14]; /* by place in the GS's memory */
 static Texture textures[TEXTURES];
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[12];
+static u32 verticesAt, programAt[14];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[12] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
-                                             nothing_fp, count_fp, simple_fp};
+static unsigned char *const programs[14] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
+                                             nothing_fp, color_fp, shadow_fp, count_fp, simple_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -64,6 +64,8 @@ static float shade[4] = {0, 0, WIDTH, HEIGHT}; /* where Shadow.c's own picture c
 #define COUNT 1 /* 0: the way before, two rounds that add and take off colours; to compare */
 #endif
 static int counting; /* the stencil counts for Shadow.c: 1 cleared, 2 has counted */
+static struct { gcmTexture t; u8 color[4]; } shadows[3]; /* Shadow.c's three sizes, drawn together when the last comes, see shadow.fp */
+static int shadowCount;
 static u32 depthCopy; /* where the GS's memory has a copy of the depth */
 static int used, drawn, corners;
 static int backs = VERTICES, backsDrawn = VERTICES; /* the sides that count down are stored from the end of vertices[] */
@@ -72,7 +74,7 @@ static u32 spare[12]; /* for whole pictures, taken before the textures fill the 
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp; does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -233,7 +235,7 @@ static gcmTexture *texture(u64 tex0)
             }
             if (counting == 2 && from->page == 0x142) {
                 drawnTexture.offset = depthAt;
-                redraw(10, &drawnTexture, NULL, &result);
+                redraw(12, &drawnTexture, NULL, &result);
             } else {
                 redraw(4, &drawnTexture, NULL, &result);
             }
@@ -554,10 +556,12 @@ static void draw(const Model *model)
     int nothing = !model && !textured && !alphas && BITS(reg(ALPHA), 0, 8) == 0x44 && !BITS(test, 14, 1);
     int exact = !nothing && exactly(!!model), way = counts ? 7 : model ? 1 + body : !textured ? 4 + exact : !exact ? 0 : BITS(reg(TEX1), 5, 1) ? 3 : 6;
     /* Shadow.c lays its picture over the game's: pixels with alpha 0 stay as they are */
-    int shadow = exact && textured && BITS(test, 0, 16) == 0x400D && BITS(reg(ALPHA), 0, 8) == 0x44, place[4];
+    int shadow = exact && textured && BITS(test, 0, 16) == 0x400D && BITS(reg(ALPHA), 0, 8) == 0x44, together = 0, place[4];
     gcmTexture *t = plain;
     Target *into;
 
+    /* one colour with one alpha, all over: what color.fp can do */
+    int evenly = exact && !textured && BITS(reg(ALPHA), 0, 8) == 0x44 && !BITS(test, 14, 1) && used - first == 4 && recent[0].color[3] <= 128;
     int blended = model && BITS(regs[PRIM], 6, 1), wide = area > WIDTH * HEIGHT / 8, whole = area >= WIDTH * HEIGHT, firstBack = backsDrawn;
     drawn = used, backsDrawn = backs;
     area = alphas = 0;
@@ -592,7 +596,8 @@ static void draw(const Model *model)
         return;
     }
     effectsFlush();
-    mark(way | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6 | blended << 7);
+    way = evenly ? 8 : way;
+    mark((way == 8 ? 5 : way) | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6 | blended << 7);
     if (textured) {
         if (!(t = texture(tex0))) {
             return;
@@ -614,6 +619,22 @@ static void draw(const Model *model)
             c[3][2] = 0, c[3][3] = BITS(regs[TEXA], 0, 8);
         } else if (t->format & GCM_TEXTURE_FORMAT_LIN && BITS(tex0, 20, 6) < 2) { /* drawn: 255 for 128 */
             c[3][2] = 128 / 255.0f, c[3][3] = 1 / 256.0f;
+        }
+        if (shadow) {
+            static const u16 from[3] = {0x3D40, 0x3C40, 0x3840}; /* 64, 128 and 256 wide */
+            i = shadowCount;
+            if (BITS(tex0, 0, 14) == from[i] && seenW == 64 << i && seenH == 64 << i && !BITS(tex0, 20, 6) && BITS(tex0, 34, 3) == 1 && BITS(reg(TEX1), 5, 1)
+                && !(clamp & 10) && recent[0].color[3] < 128 && used - first == 4) {
+                shadows[i].t = *t;
+                memcpy(shadows[i].color, recent[0].color, 4);
+                if (++shadowCount < 3) {
+                    return;
+                }
+                together = 1, way = 9;
+            } else if (i) {
+                NOT_YET("Ico's shadow in another order");
+            }
+            shadowCount = 0;
         }
         if (BITS(tex0, 35, 2) > 1 && !exact && regs[RGBAQ] >> 24 & 255) { /* with alpha 0 as the other one, see kick() */
             NOT_YET("highlights (TFX)");
@@ -703,6 +724,21 @@ static void draw(const Model *model)
             ;
     }
     blend(c[4], exact);
+    if (way == 8) {
+        const u8 *color = recent[0].color;
+        float a = color[3] / 128.0f, new[4][4] = {{0.5f, -0.5f, 1 / 256.0f, 0}, {color[0] * a + 1 / 256.0f, color[1] * a + 1 / 256.0f, color[2] * a + 1 / 256.0f, 1 - a},
+                                                  {255, 0.5f, 1 / 255.0f, 1 / 128.0f}, {a, 0, 0, 0}};
+        memcpy(c, new, sizeof new);
+    } else if (together) {
+        const u8 *color = shadows[2].color;
+        float new[5][4] = {{0.5f, -0.5f, 1 / 256.0f, 128 / 255.0f}, {color[0] / 128.0f, color[1] / 128.0f, color[2] / 128.0f, 16}, {255, 0.5f, 1 / 255.0f, 1 / 128.0f},
+                           {shadows[0].color[3] / 128.0f, shadows[1].color[3] / 128.0f, color[3] / 128.0f, 1 / 16.0f}, {4, -3 + 1 / 256.0f, 8, -2 + 1 / 256.0f}};
+        float place[4] = {1 / 64.0f, !(clamp & 1), 0, 0};
+        memcpy(c, new, sizeof new);
+        rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX7, place);
+        setTexture(2, &shadows[0].t);
+        setTexture(3, &shadows[1].t);
+    }
     for (i = 0; i < 5; i++) {
         rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX2 + i, c[i]);
     }
@@ -728,7 +764,7 @@ static void draw(const Model *model)
     if (model && rooms == ROOMS_NO_PIXELS) {
         rsxSetScissor(rsx, 0, 0, 1, 1);
     } else if (model && rooms >= ROOMS_NO_PROGRAM) {
-        i = rooms == ROOMS_SIMPLE ? 11 : 9;
+        i = rooms == ROOMS_SIMPLE ? 13 : 9;
         rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)programs[i], programAt[i], GCM_LOCATION_RSX);
         modelProgram = -1;
     }
@@ -1318,7 +1354,7 @@ static void start(void)
     }
     targets[0] = (Target){0x40, WIDTH, HEIGHT, pictureAt, 1};
     targets[1] = (Target){0, WIDTH, SHOWN, shownAt, 1};
-    for (i = 0; i < 12; i++) {
+    for (i = 0; i < 14; i++) {
         rsxFragmentProgram *fp = (rsxFragmentProgram *)programs[i];
         void *code, *to = rsxMemalign(64, 4096);
         u32 bytes;
@@ -1345,7 +1381,7 @@ int sceDmaSend(void *channel, void *list)
     screenWait(); /* the last list still uses the vertices */
     effectsNew();
     showKinds();
-    used = drawn = marked = counting = 0;
+    used = drawn = marked = counting = shadowCount = 0;
     backs = backsDrawn = VERTICES;
     target = &targets[0];
     depthCopy = 0;

@@ -596,6 +596,11 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **Two rounds with colours lose counts below 0,** a few pixels in half of the pictures compared; the stencil keeps them, as the PS2 does.
 - **Set the stencil's write mask to 255 before clearing it,** if another user of the stencil sets fewer bits. (Taken from the GL rule; not tested on its own.)
 
+- **Test pixel programs on the PC** (`ps3/tests/programs.py`): a small interpreter runs the old and the new program on the same random pixels. It found nothing wrong here, caught three planted
+  faults, and the console then gave the same pictures to the pixel. It cannot show the RSX's own rounding.
+- **A program can use its inputs (`fragment.texcoord[n].x`) directly,** also two parts of the same one in an instruction, but not two different ones. No copy into a register is needed.
+- **Join layers that always follow each other:** Ico's three shadow layers in one program need the picture, its copy and its test once.
+
 ## Full-screen effects on the SPUs, and 720p (2026-12-24)
 
 - **Leave the game at its own size and scale only in the drawing code** (`ps3/src/size.h`). ICO's cutscene cameras multiply the picture's width in twice, GS addresses are fixed, and five

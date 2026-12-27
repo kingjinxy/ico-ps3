@@ -83,6 +83,7 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
       where its many small passes are cheaper. **Division of work (user, 2026-12-24):** the SPUs do what must be exact, the RSX what is less particular to the PS2.
       Shadow volumes: counted in the stencil since 2026-12-27, each side drawn once: 2 to 4 ms less in stages 40, 42, 43 and 45 (mean, 512x448), 14 in the
       heaviest frames of stage 40. At 960x720 6 to 7 ms, stage 40 14 (mean); its heaviest quarter of frames 118 to 79 ms. `COUNT=0` with `ps3/tests/console.sh` builds the way before.
+      Single-colour layers and Ico's shadow in programs of their own since 2026-12-27, the same pixels: 0.7 ms less at 512x448, 2.3 at 960x720 (median).
       For the 720p mode: sprites leave out the picture's first column at 960 wide, as `add()` moves everything by half a game pixel, not half a real one.
       Left: rooms with mist, on the RSX. They decide the title and stages 40 and 42, some of whose frames take over 33.3 ms at 512x448, and whether 720p is possible there.
 
