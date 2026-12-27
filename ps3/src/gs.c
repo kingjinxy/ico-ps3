@@ -74,6 +74,7 @@ static u32 depthCopy; /* where the GS's memory has a copy of the depth */
 static int used, drawn, corners;
 static int backs = VERTICES, backsDrawn = VERTICES; /* the sides that count down are stored from the end of vertices[] */
 static int seenW, seenH; /* the size of the texture now, in the game's pixels */
+static int sprinkled; /* the last draw was dust, and its alphas became 0 first */
 static u32 largeAt; /* for enlarged() */
 static u32 spare[12]; /* for whole pictures, taken before the textures fill the memory */
 static Model models[MODELS]; /* by address of the vertices */
@@ -672,8 +673,9 @@ static int inPlace(void)
  * is a jump to itself. 0: no room or no SPU, so draw() does it as usual, with the same colours.
  * First alpha 0 for all of them, except those behind and inside another; then what is left of each. scissor: left, top, right, bottom.
  * Different from the PS2: where a sprite adds nothing over one before it that did, the picture's alpha stays 1 to 9 instead of 0. As far as seen the game only asks if it is 128 or more. */
-static int sprinkle(int first, int count, int way, int edge[2][3], const int *scissor, u32 mask, gcmTexture *copy)
+static int sprinkle(int first, int count, int way, int edge[2][3], const int *scissor, u32 mask, gcmTexture *copy, int follows)
 {
+    static int last[4];
     Slot *slot = &slots[(stripsGate.posted + 1) % SLOTS];
     u32 at = slotsAt + (u32)((u8 *)slot - (u8 *)slots), covers = at + offsetof(Slot, cover), draws = at + offsetof(Slot, draws);
 
@@ -681,7 +683,9 @@ static int sprinkle(int first, int count, int way, int edge[2][3], const int *sc
         return 0;
     }
     slot->list = screenSent + 1; /* the RSX is done with all but this list's */
-    slot->job = (Job){first, count, seenW, seenH, {{edge[0][0], edge[0][1], edge[0][2]}, {edge[1][0], edge[1][1], edge[1][2]}}, {scissor[0], scissor[1], scissor[2], scissor[3]}};
+    slot->job = (Job){first, count, seenW, seenH, {{edge[0][0], edge[0][1], edge[0][2]}, {edge[1][0], edge[1][1], edge[1][2]}}, {scissor[0], scissor[1], scissor[2], scissor[3]},
+                      .follows = follows && !memcmp(last, scissor, sizeof last)};
+    memcpy(last, scissor, sizeof last);
     memcpy(slot->peaks, seenPeaks, sizeof slot->peaks);
     memcpy(slot->corners, kept, 4 * count * sizeof *kept);
     slot->cover[0] = JUMP | covers, slot->draws[0] = JUMP | draws;
@@ -697,6 +701,7 @@ static int sprinkle(int first, int count, int way, int edge[2][3], const int *sc
         *rsx->current++ = covers | CALL;
         rsxSetBlendFunc(rsx, GCM_ONE, GCM_ONE, GCM_ONE, GCM_ZERO);
         mode(way);
+        sprinkled = 1;
     }
     if (copy) {
         static const float numbers[3][4] = {{16, 1 / 256.0f, 1 / 1024.0f, 0.5f / 1024}, {255, 128, 0.5f, 1 / 128.0f}, {255 / 128.0f, 1 / 255.0f, 0, 0}};
@@ -714,7 +719,8 @@ static int sprinkle(int first, int count, int way, int edge[2][3], const int *sc
 }
 
 /* For dust.fp: the first 64x64 texels of a texture 16 times as large, smoothed by gs.fp as the PS2 does it, in steps of 1/16. Made anew only when the texture
- * is another. NULL where dust.fp cannot do what gs.fp does. In parts, as the depth, always set though not used, is only as large as the picture. */
+ * is another, one of 8 parts a list, as all at once took 25 ms. NULL until then, and where dust.fp cannot do what gs.fp does. The parts are no larger than
+ * the depth, which is always set though not used. In lines: swizzled, the dust took 15% longer. */
 static gcmTexture *enlarged(gcmTexture *t, int count, u64 clamp)
 {
     enum { ALL = 1024, W = 512, H = 256, FROM = 32 };
@@ -722,7 +728,8 @@ static gcmTexture *enlarged(gcmTexture *t, int count, u64 clamp)
     static struct { u32 image, palette, sum, look, texa; } made;
     static gcmTexture copy;
     static Vertex *v;
-    static u32 vAt;
+    static u32 vAt, last;
+    static int parts; /* 4 corners each */
     const Texture *of = (Texture *)((u8 *)t - offsetof(Texture, t));
     float size[4] = {1.0f / seenW, 1.0f / seenH, 1, 1 / 256.0f}, edges[4] = {0.5f / seenW, 0.5f / seenH, (seenW - 0.5f) / seenW, (seenH - 0.5f) / seenH};
     int i, j;
@@ -736,10 +743,15 @@ static gcmTexture *enlarged(gcmTexture *t, int count, u64 clamp)
             return NULL;
         }
     }
-    if (made.image == of->image && made.palette == of->palette && made.sum == of->sum && made.look == of->look && made.texa == of->texa) {
+    if (made.image != of->image || made.palette != of->palette || made.sum != of->sum || made.look != of->look || made.texa != of->texa) {
+        made.image = of->image, made.palette = of->palette, made.sum = of->sum, made.look = of->look, made.texa = of->texa;
+        parts = 0;
+    } else if (parts == FROM) {
         return &copy;
+    } else if (last == screenSent) {
+        return NULL;
     }
-    made.image = of->image, made.palette = of->palette, made.sum = of->sum, made.look = of->look, made.texa = of->texa;
+    last = screenSent;
     if (!v) {
         copy = plainTexture(ALL, ALL, largeAt);
         v = rsxMemalign(128, FROM * sizeof *v);
@@ -768,18 +780,15 @@ static gcmTexture *enlarged(gcmTexture *t, int count, u64 clamp)
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_POS, 0, vAt, sizeof(Vertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX0, 0, vAt + 12, sizeof(Vertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX1, 0, vAt + 24, sizeof(Vertex), 4, GCM_VERTEX_DATA_TYPE_U8, GCM_LOCATION_RSX);
-    for (i = 0; i < FROM; i += 4) {
-        screenRoom();
-        rsxSetWaitForIdle(rsx);
-        screenPart(largeAt + i / 8 * H * ALL * 4 + i / 4 % 2 * W * 4, ALL * 4, W, H, W);
-        rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, i, 4);
-    }
+    screenPart(largeAt + parts / 8 * H * ALL * 4 + parts / 4 % 2 * W * 4, ALL * 4, W, H, W);
+    rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, parts, 4);
+    parts += 4;
     rsxSetWaitForIdle(rsx);
     rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
     screenRoom();
     screenTarget(target->at, target->wide, HEIGHT);
     modelProgram = -1;
-    return &copy;
+    return parts == FROM ? &copy : NULL;
 }
 
 /* Ico's shadow (shadow.fp): the SPU looks where its three pictures have one, a fifth of the box around it, and has only that drawn. 0: see sprinkle() */
@@ -827,7 +836,7 @@ static void draw(const Model *model)
     int shadow = exact && textured && BITS(test, 0, 16) == 0x400D && BITS(reg(ALPHA), 0, 8) == 0x44, together = 0, even = 0, place[4];
     gcmTexture *t = plain, *copy;
     Target *into;
-    int dust;
+    int dust, follows = sprinkled;
 
     /* one colour with one alpha, all over: what color.fp can do */
     int evenly = exact && !textured && BITS(reg(ALPHA), 0, 8) == 0x44 && !BITS(test, 14, 1) && used - first == 4 && recent[0].color[3] <= 128;
@@ -841,6 +850,7 @@ static void draw(const Model *model)
     if (first == used && firstBack == backs && !model) {
         return;
     }
+    sprinkled = 0;
     if (BITS(frame, 0, 9) == 0x142 && !over) { /* Shadow.c clears it, then adds only volumes, see add() */
         int black = !model && !textured && !*(u32 *)vertices[first].color;
         shade[0] = shade[1] = black ? 1e9f : 0;
@@ -1106,7 +1116,7 @@ static void draw(const Model *model)
             edge[i][1] = kind == 2 ? BITS(clamp, 4 + 20 * i, 10) : 0;
             edge[i][2] = kind == 2 && (int)BITS(clamp, 14 + 20 * i, 10) < size ? (int)BITS(clamp, 14 + 20 * i, 10) : size - 1;
         }
-        if (all > 1 && sprinkle(first, (used - first) / 4, way, edge, scissor, mask, copy)) { /* else not worth it */
+        if (all > 1 && sprinkle(first, (used - first) / 4, way, edge, scissor, mask, copy, follows)) { /* else not worth it */
             return;
         }
     }
@@ -1705,7 +1715,7 @@ int sceDmaSend(void *channel, void *list)
     gsWork.wait = ticks() - gsWork.wait;
     effectsNew();
     showKinds();
-    used = drawn = marked = counting = shadowCount = 0;
+    used = drawn = sprinkled = marked = counting = shadowCount = 0;
     backs = backsDrawn = VERTICES;
     target = &targets[0];
     depthCopy = 0;

@@ -1348,3 +1348,24 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Less than the instructions promise** (71 to 16): something else now decides, not looked at yet. Perhaps writing and blending the many layers, or the first pass that only stores alpha.
 - **For 1440x1080**, in a straight line from the two sizes: about 85 ms (median) in the thick dust. An estimate.
 - **Making the copy** costs one frame (10331, as the dust begins) 25 ms more at 960x720 (33.8 to 58.9) and 5 at 512x448 (13.7 to 18.8), for the same 1024x1024 pixels; why so different is not known. To do: one of the 8 parts a frame, with `gs.fp` until it is whole.
+
+## DATE: 2026-12-27 15:41:39 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: what limits the dust; its first pass once, its texture in small blocks
+
+- **One console run at 960x720** (user's OK), the copy made in 8 parts, one a frame: DONE; game state the same in all 13,724 frames, pictures 10360, 11046 and 13606 equal. Frame 10331 34.4 ms instead of 58.9, each of the 8 about 0.5 more.
+- **Frames 10380 to 10387, each with one thing changed**, the RSX's ms for the four groups of dust: first pass (only makes the stored alpha 0) 5.1 to 6.2, the dust 18.8 to 21.6. The dust without its program and texture 8.5,
+  without blending 13.7, reading always the same texel 13.3. The first pass without blending: no gain. The PPU waiting for the SPU first: no gain, so the RSX does not wait for the SPU.
+- **On the PC:** at 960x720 the first pass draws 8.4 million pixels in frame 10384, the dust 8.6. Half of the dust's add something. Finer strips or looking at the colours too would save only 5%.
+- **First pass:** the SPU remembers which sprites have made the alpha 0 and leaves out those behind and inside one of them, also from the groups of dust drawn just before (`follows`). On the PC with the saved dust: 62.4 to 29.3 million pixels, none missed.
+  **Known difference,** as before but in more places: the alpha under dust may stay 1 to 9 (of 128) where the PS2 has another number from 0 to 9. As far as seen, only 128 or more is asked for.
+- **The copy** is now stored swizzled, in 16 parts of 256x256, 4 a frame, each drawn beside it and moved by the RSX's transfer.
+- **Two console runs with both** (user's OK), 960x720 and 512x448: DONE; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel, alpha too.
+- **First pass** in frames 10380 to 10387: 5.1 to 6.2 ms, now 0.9 at 960x720; 0.26 at 512x448.
+- **The swizzled copy is slower:** the dust alone 18.8 ms in lines, 21.7 swizzled (frame 10380, 960x720). Why is not known. Taken out again: in lines, 8 parts, one a frame.
+- Together therefore little gained: frames 10339 to 10394 40.3 to 39.6 ms (median) at 960x720, and 16.4 to 17.9 at 512x448. With the copy in lines not run yet.
+- **Two console runs with the copy in lines** (user's OK), 960x720 and 512x448: DONE; game state the same in all 13,724 frames, the four pictures equal to the pixel, alpha too. After the dust nothing changes.
+- **Frames 10339 to 10394,** the RSX's median: 36.7 ms at 960x720 (40.3 before the first-pass change, 53.3 before `dust.fp`), highest 60.9 (73.8); 36 of 54 over 33.3. At 512x448 15.8 (16.4, 20.6), highest 23.1 (27.2). Frames 10300 to 10394: 32.5 and 13.8.
+- **Frame 10380 at 960x720:** first pass 0.9 ms, dust 18.6, the rest 16.5.
+- **One long frame in each run** (10381, 112.6 and 77.5 ms, neither the RSX nor the list) is the test's own: the 40th line of `ico_log.txt.first` goes to the disc there.
+- **For 1440x1080** in a straight line: about 76 ms (median) in the thick dust. An estimate.

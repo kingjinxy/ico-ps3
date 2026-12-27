@@ -6,8 +6,9 @@ enum { PARTS = 64, STRIPS = 12, SPRITES = 256, SLOTS = 16, DRAW = 10, CUT = 3 };
 enum { JUMP = 0x20000000, CALL = 2, RETURN = 0x20000, LABEL_SHADOW = 66, SHADOW_BYTES = (256 * 256 + 128 * 128 + 64 * 64) * 4 }; /* the RSX's, with a place in its commands */
 
 typedef struct { float x, y, z, u, v, q; unsigned char color[4]; unsigned int none; } __attribute__((aligned(8))) Vertex; /* 32 bytes, see add() */
-/* pictures: 0 for dust, else where main memory gets Shadow.c's three, 256, 128 and 64 wide and high, as soon as *label is number; repeats: at their edges */
-typedef struct { int first, count, w, h, edge[2][3], scissor[4]; unsigned int pictures, label, number, repeats; } __attribute__((aligned(128))) Job;
+/* pictures: 0 for dust, else where main memory gets Shadow.c's three, 256, 128 and 64 wide and high, as soon as *label is number; repeats: at their edges
+ * follows: right after the last job's dust, in the same part of the screen */
+typedef struct { int first, count, w, h, edge[2][3], scissor[4]; unsigned int pictures, label, number, repeats, follows; } __attribute__((aligned(128))) Job;
 typedef struct {
     Job job;
     unsigned char peaks[PARTS][PARTS];

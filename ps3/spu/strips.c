@@ -77,16 +77,26 @@ static void piece(int left, int top, int right, int bottom, int first)
     }
 }
 
+/* is b, with depth other, nowhere behind a and at least as large? By more than a pixel, or both reach past the picture */
+static int hides(const Strip *b, float other, const Strip *a, float z)
+{
+    return other >= z && (b->left < a->left || !b->left) && (b->top < a->top || !b->top) && (b->right > a->right || b->right == PICTURE_W)
+        && (b->bottom > a->bottom || b->bottom == PICTURE_H);
+}
+
+/* The dust's alphas first become 0. Not again where the dust just before has done so: what that dust has stored since is small. */
 static void covers(void)
 {
-    static Strip whole[SPRITES];
-    int i, j;
+    static Strip whole[SPRITES], before[SPRITES];
+    static float depth[SPRITES];
+    static int had;
+    int i, j, old = had = in.job.follows ? had : 0;
 
     for (i = 0; i < in.job.count; i++) {
         const Vertex *v = &in.corners[4 * i];
         float x0 = (v[0].x + 1) * (PICTURE_W / 2), x1 = (v[2].x + 1) * (PICTURE_W / 2), y0 = (1 - v[0].y) * (PICTURE_H / 2), y1 = (1 - v[2].y) * (PICTURE_H / 2);
         float edges[4] = {x0 < x1 ? x0 : x1, y0 < y1 ? y0 : y1, x0 < x1 ? x1 : x0, y0 < y1 ? y1 : y0};
-        for (j = 0; j < 4; j++) { /* one inside the other only if by a pixel, or by both reaching past the picture */
+        for (j = 0; j < 4; j++) {
             float most = j & 1 ? PICTURE_H : PICTURE_W;
             edges[j] = edges[j] < 0 ? 0 : edges[j] > most ? most : edges[j];
         }
@@ -98,13 +108,20 @@ static void covers(void)
         for (j = 0; j < in.job.count; j++) {
             const Strip *b = &whole[j];
             float other = in.corners[4 * j].z;
-            if (j != i && other >= z && (other > z || j < i) && (b->left < a->left || !b->left) && (b->top < a->top || !b->top)
-                && (b->right > a->right || b->right == PICTURE_W) && (b->bottom > a->bottom || b->bottom == PICTURE_H)) {
+            if (j != i && (other > z || j < i) && hides(b, other, a, z)) {
                 break;
             }
         }
-        if (j == in.job.count) {
+        if (j < in.job.count) {
+            continue;
+        }
+        for (j = 0; j < old && !hides(&before[j], depth[j], a, z); j++) {
+        }
+        if (j == old) {
             quad(in.job.first + 4 * i);
+            if (had < SPRITES) {
+                before[had] = *a, depth[had++] = z;
+            }
         }
     }
 }
