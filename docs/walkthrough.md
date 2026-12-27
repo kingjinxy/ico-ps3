@@ -1369,3 +1369,22 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Frame 10380 at 960x720:** first pass 0.9 ms, dust 18.6, the rest 16.5.
 - **One long frame in each run** (10381, 112.6 and 77.5 ms, neither the RSX nor the list) is the test's own: the 40th line of `ico_log.txt.first` goes to the disc there.
 - **For 1440x1080** in a straight line: about 76 ms (median) in the thick dust. An estimate.
+
+## DATE: 2026-12-27 16:12:03 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: solid rooms were drawn twice too, the second time without a single pixel
+
+- **One console run at 960x720** (user's OK) with each model's passes timed and counted in six groups of 8 frames: DONE; game state the same in all 13,724 frames, pictures 10360, 11046 and 13606 equal.
+- **Solid rooms:** the second pass, for pixels that fail the alpha test, takes 2.6 to 4.9 ms a frame and draws 0 pixels. **Cause:** `evenAlpha()` only knew the test "at least" (5); all 639 logged model draws ask for "more than" (6),
+  so for models that write depth it never applied. The entry "mist drawn once where that is the same" gained only from models that do not write depth.
+- **Now** it knows both. The triangles' alphas (127 x 128 / 128 for nearly all) are well above 96. A split by triangle, the idea before, is not needed: no large model has some triangles below and others above.
+- **Mist, second pass:** 0.3 to 3.6 ms a frame, part of it for the same reason. The rest of the mist (8 to 12 ms in stage 40) is drawn once already.
+- **Next to look at:** a mist model in stage 40 with 864 corners takes 3 ms with 0 visible pixels in some frames, so Zcull does not reject them there.
+- Characters (`body.vp`) are still drawn twice.
+- Built, the normal version too. No change under `ico2/` or `sce/`.
+- **Two console runs** (user's OK), 960x720 and 512x448: DONE; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel, alpha too.
+- **After the dust** the RSX's median 26.7 to 23.3 ms at 960x720, over 33.3 ms: 421 of 3335 frames, before 683; whole frame 29.4 to 26.0. Stage 45 25.9 to 21.9, stage 40 30.1 to 26.9, stage 3 21.7 to 18.7.
+  At 512x448 11.8 to 10.6, over 16.7 ms: 282 of 3335, before 361; the whole frame stays at 16.7 and the PPU's part is 0.3 ms longer (median), not explained.
+- **In the dust** (10300 to 10394) 32.5 to 28.9 at 960x720 and 13.8 to 13.0 at 512x448.
+- **For 1440x1080** in a straight line: 47 ms (median) after the dust, before 55. An estimate.
+- **Zcull is on** for all models, also for the mist model that takes 3 ms with 0 visible pixels; it goes off only at the end of the frame (draw 229 of 230 or so, 432 in frame 12373). Why it does not reject that model is open.
