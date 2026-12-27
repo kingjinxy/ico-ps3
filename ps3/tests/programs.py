@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Runs pixel programs (ps3/src/*.fp) on this PC, to compare a new one with the one it replaces on random pixels:
 color.fp with flatexact.fp, shadow.fp with exact.fp three times. The arithmetic is 32-bit floats, as the RSX's registers; its rounding may differ in the last bit.
-programs.py [ROUNDS SEED]; SRC: another folder with the programs."""
+programs.py [ROUNDS SEED [OLD mesh.fp]]; SRC: another folder with the programs."""
 import os, re, sys
 import numpy as np
 
@@ -31,7 +31,12 @@ def run(name, tc, color, textures, n):
         op, rest = l.split(None, 1)
         dst, *args = [a.strip() for a in rest.split(',')]
         assert len({a.lstrip('-').split('.x')[0].split('.y')[0].split('.z')[0].split('.w')[0] for a in args if 'fragment' in a}) < 2, l  # one input for each instruction
-        if op == 'TEX':
+        assert name in ('color.fp', 'shadow.fp') or op != 'MUL' or 'texcoord' not in rest, 'cgcomp turns off the correction for the distance: ' + l  # those two are flat
+        if op == 'TXL':  # not the RSX's smoothing, only something that depends on the place and the size chosen
+            at, t = value(args[0]), textures[int(args[1][8])]
+            t = t[(np.floor(at[:, 3]).astype(int)) % len(t), (np.floor(at[:, 1] * 64).astype(int)) % 64, (np.floor(at[:, 0] * 64).astype(int)) % 64]
+            r = t.astype(F) / F(255)
+        elif op == 'TEX':
             at, t = value(args[0]), textures[int(args[1][8])]
             h, w = t.shape[:2]
             x = np.clip(np.floor(at[:, 0] * w), 0, w - 1).astype(int)
@@ -41,7 +46,7 @@ def run(name, tc, color, textures, n):
             a = [value(x) for x in args]
             r = {'MOV': lambda: a[0], 'MAD': lambda: a[0] * a[1] + a[2], 'MUL': lambda: a[0] * a[1], 'ADD': lambda: a[0] + a[1], 'FLR': lambda: np.floor(a[0]),
                  'FRC': lambda: a[0] - np.floor(a[0]), 'MIN': lambda: np.minimum(a[0], a[1]), 'MAX': lambda: np.maximum(a[0], a[1]), 'RCP': lambda: F(1) / a[0][:, [0] * 4],
-                 'SGE': lambda: (a[0] >= a[1]).astype(F), 'SLT': lambda: (a[0] < a[1]).astype(F)}[op]()
+                 'LG2': lambda: np.log2(a[0][:, [0] * 4]), 'SGE': lambda: (a[0] >= a[1]).astype(F), 'SLT': lambda: (a[0] < a[1]).astype(F)}[op]()
         dst, _, mask = dst.partition('.') if dst[0] == 'R' else (dst, '', '')
         old = reg.setdefault(dst, np.full((n, 4), np.nan, F)).copy()
         for i, c in enumerate('xyzw'):
@@ -102,6 +107,19 @@ def main():
                                              4: K(255, .5, 1 / 255, 1 / 128), 5: K(*[b / 128 for b in by], 1 / 16), 6: K(4, -3 + 1 / 256, 8, -2 + 1 / 256), 7: place(1 / 64, repeat)},
                                None, {0: tex[2], 1: under.reshape(H, W, 4), 2: tex[0], 3: tex[1]}, n), 1)
         shadow = int((old != new).any(1).sum())
+        if len(sys.argv) > 3:  # mesh.fp against an older one
+            q = rnd.uniform(1, 500, n).astype(F)
+            color = np.floor(rnd.uniform(0, 256, (n, 4))) / 255
+            tex = {0: rnd.integers(0, 256, (4, 64, 64, 4))}
+            at = np.concatenate([rnd.uniform(-900, 900, (n, 2)), K(1, 1)[:, :1], q[:, None]], 1).astype(F)
+            has, by = k % 2, [(1, 0), (0, 128), (0, 57), (-1, 128)][k % 4]
+            tc = {0: at, 1: (color * q[:, None]).astype(F), 2: K(1 / 64, 1 / 128, -3.5, e), 4: K(255, .5, 1 / 255, 1 / 128), 5: K(1, 1, has, 0 if has else 128), 6: K(*by, 16, 1 / 16)}
+            old = run(sys.argv[3], tc, None, tex, n)
+            tc[2], tc[5], tc[6] = K(1 / 64, 1 / 128, -3.5, 0), K(1 / 128, e, has, 0 if has else 128), K(by[0] / 128, by[1] / 128, 255, 1 / 16)
+            new = run('mesh.fp', tc, None, tex, n)
+            mesh = int((store(under, old, 0) != store(under, new, 0)).any(1).sum())
+            print('mesh', mesh)
+            bad += mesh
         if flat or shadow:
             print('round', k, 'different: color', flat, 'shadow', shadow, 'most', np.abs(old - new).max())
         bad += flat + shadow

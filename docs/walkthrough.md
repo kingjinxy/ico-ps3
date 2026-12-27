@@ -1003,3 +1003,89 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - Over 33.3 ms: 5% to 3%, and 89% to 87%. Less than my estimate for 960x720 (4 to 8 ms where both are used). Only two frames were over 8 ms slower: 7365, just after a stage was loaded (garbage time stamp, as before), and 11044, slow and
   uneven in every run; why is not known.
 - No change under `ico2/` or `sce/`. **Not committed.** Idea: the other programs copy their inputs into registers first (`mesh.fp` 6 of 28 instructions, `gs.fp` 11 of 71); without that they may be faster.
+
+## DATE: 2026-12-27 10:27:08 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the models' pixel program in two registers, hardly faster
+
+- **`mesh.fp`:** 2 registers and 24 instructions, before 9 and 28, the same arithmetic. `gs.c` hands over some numbers already divided.
+- **First version wrong:** on the console all models were missing or wrong. Cause: `cgcomp -a` makes a wrong `MUL` when it reads a texcoord (see `docs/lessons.md`). RPCS3 showed the same.
+  `ps3/tests/programs.py` had missed it, because it works from the program's text; it now refuses that form.
+- **Fixed version:** PC, 2.8 million random pixels, none different. Two console runs (user's OK), replay of session 2, `PART=8`: DONE, game state the same in all 13,724 frames, all
+  eight pictures equal to the pixel at both sizes.
+- **RSX time saved,** the same 684 frames, median: **0.09 ms** at 512x448 (23.6 to 23.5) and **0.45 ms** at 960x720 (46.7 to 46.1; title 0.73, stage 40 0.88, 42 0.87). Over 33.3 ms: 3% and 87%, as before.
+- **So the guess was wrong:** registers and program length are not what makes the mist slow. The nearly empty program, which reads no texture, had saved 3.3 and 11.9 ms, so reading the
+  textures is the next suspect. Not shown yet.
+- **Built, not run:** a new set of ways for `ROOMS` in `tests/console.sh`, for see-through models only: smallest texture size, no mixing of two sizes, no smoothing, no blending, no texture,
+  the RSX's own choice of size, no colours written.
+- No change under `ico2/` or `sce/`. **Not committed.**
+
+## DATE: 2026-12-27 10:36:29 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the mist's cost is not the textures; most likely pixels that nobody sees
+
+- **One console run** (user's OK), 960x720, replay of session 2, 171 frames drawn ten times, only see-through models changed. RSX time saved, mean, ms:
+
+| Change | all | title | stage 40 | stage 42 |
+|---|---|---|---|---|
+| texture's smallest size | -0.1 | 0.0 | 0.0 | 0.1 |
+| not mixed from two sizes | 0.0 | 0.0 | 0.0 | 0.0 |
+| nor smoothed | 0.1 | 0.5 | 0.2 | 0.1 |
+| the RSX's choice of size | 0.3 | 0.5 | 0.2 | 0.1 |
+| not blended | 0.5 | 0.9 | 1.6 | 0.2 |
+| no colours written | 0.5 | 1.0 | 1.7 | 0.3 |
+| a program that does nothing | 8.5 | 17.1 | 13.8 | 10.8 |
+
+- **So** neither reading textures nor the memory costs much; working out the pixels does.
+- **The time does not follow the visible pixels.** At the start of the title the mist takes 10.9 ms and none of its pixels passes the tests; later 0.37 million take 21.6 ms and 4.25 million
+  27.4. So many are worked out and thrown away: hidden ones, or ones with alpha 0. Which, is not known yet.
+- **Not set up in the port:** the RSX's Zcull memory, which rejects hidden pixels before the program runs, and tiled memory for the depth.
+- **The pixel counter** did not break: it stops at 2^32. The test now sets it to 0 for each frame.
+- **Built, not run:** `ROOMS` now counts the mist's transparent and hidden pixels, and times it with every pixel failing the depth test. `simple.fp` is gone, as nothing uses it.
+- No change under `ico2/` or `sce/`. **Not committed.**
+
+## DATE: 2026-12-27 10:48:44 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the mist was drawn twice
+
+- **One console run** (user's OK), 960x720, 171 frames drawn seven times, only see-through models changed. RSX time saved, mean, ms:
+
+| Change | all | title | 40 | 41 | 42 | heaviest quarter |
+|---|---|---|---|---|---|---|
+| no alpha test (more pixels) | 5.8 | 11.2 | 9.2 | 5.9 | 8.9 | 12.2 |
+| no depth test either (still more) | 6.3 | 12.2 | 10.7 | 6.4 | 9.0 | 13.3 |
+| every pixel fails the depth test | 0.3 | 0.3 | 1.6 | 0.3 | 0.1 | 0.0 |
+| a program that does nothing | 8.5 | 17.1 | 13.8 | 8.0 | 10.9 | 18.8 |
+
+- **Cause:** without the alpha test the mist takes about half as long, with more pixels. The game's textures ask for: alpha 96 or more writes colour and depth, less writes colour only
+  (`Texture.c`, `toolMakeRegs`). The RSX cannot do both at once, so `gs.c` drew each such model twice, solid rooms too.
+- **Rejecting pixels by depth saves nothing here:** with all of them failing, the time is the same. So the RSX runs the program first; whether Zcull would change that is not tested.
+- **Now `gs.c` draws once** where the second time changes nothing: all pixels pass, none can, or the depth is not written anyway. It knows the lowest and highest alpha of each texture and
+  model (`evenAlpha()`), with one to spare for rounding; characters (`body.vp`) only in the last case. The rest is still drawn twice.
+- **May change a few pixels** where the depth is not written: a model's see-through triangles now come in the game's order, as on the PS2, not first those that pass and then the others.
+- Built for both sizes and the normal version. **Not run yet, not committed.** No change under `ico2/` or `sce/`.
+
+## DATE: 2026-12-27 10:57:19 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: mist drawn once where that is the same, measured
+
+- **Two console runs** (user's OK), replay of session 2, `PART=8`: DONE, game state the same in all 13,724 frames, all eight pictures equal to the pixel at both sizes (against the version with
+  the shorter `mesh.fp`). The other order of see-through triangles does not show in these eight.
+- **RSX time,** the same 684 frames, median, ms:
+
+| Stage | 512x448 before | now | 960x720 before | now | saved (median of each frame's) |
+|---|---|---|---|---|---|
+| title | 25.5 | 23.0 | 60.1 | 52.9 | 2.0 / 4.1 |
+| 41 | 23.2 | 22.5 | 44.8 | 42.0 | 1.3 / 3.9 |
+| 42 | 27.1 | 25.0 | 59.8 | 55.8 | 1.1 / 3.7 |
+| 43 | 26.8 | 27.1 | 39.2 | 39.5 | -0.3 / 0.1 |
+| 45 | 17.8 | 17.6 | 40.4 | 40.2 | 0.0 / 0.1 |
+| 40 | 21.9 | 18.5 | 53.8 | 44.9 | 3.5 / 8.2 |
+| 3 (played) | 11.5 | 11.3 | 27.8 | 27.7 | 0.0 / 0.0 |
+| all | 23.5 | 22.3 | 46.1 | 43.4 | 0.7 / 2.8 |
+
+- Over 33.3 ms: 3% to 1%, and 87% as before.
+- **Slower frames, not explained:** at 512x448, 9 of 684 are over 3 ms slower: 10805 (79 ms, a nearly empty picture that took 1.7 before), 8965 and 8966 (35 for 27), 11044 (uneven in every run). At
+  960x720 only one (4324, 5 ms, and 48 in an older run). One run each, so they may be chance.
+- **Left:** dropping the alpha test altogether had saved 5.8 ms on average at 960x720. The rest should be models with both kinds of pixels that write depth; those are still drawn twice.
+- No change under `ico2/` or `sce/`. Committed together with the steps above (user's OK).

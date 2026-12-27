@@ -599,6 +599,12 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **Test pixel programs on the PC** (`ps3/tests/programs.py`): a small interpreter runs the old and the new program on the same random pixels. It found nothing wrong here, caught three planted
   faults, and the console then gave the same pictures to the pixel. It cannot show the RSX's own rounding.
 - **A program can use its inputs (`fragment.texcoord[n].x`) directly,** also two parts of the same one in an instruction, but not two different ones. No copy into a register is needed.
+- **But never in a `MUL`:** `cgcomp -a` then sets the top bit of the instruction's last word (`bfe1...`, not `3fe1...`), which seems to turn off the correction for the
+  distance. Full-screen rectangles look right (w is 1), models are wrong, in RPCS3 and on the console alike. `MAD`, `ADD`, `MOV`, `LG2` and `RCP` are fine;
+  `ps3/tests/programs.py` refuses the bad form.
+- **Before making a slow program shorter, count how often it draws.** The mist was slow because each model was drawn twice, for the PS2's alpha test whose failing pixels still write
+  colour. Shorter programs, smaller textures and less smoothing saved almost nothing. Knowing the lowest and highest alpha of a texture and a model often shows that one draw is enough.
+- **The RSX's pixel counter stops at 2^32.** Set it to 0 (method 0x17C8, value 1) before each measurement.
 - **Join layers that always follow each other:** Ico's three shadow layers in one program need the picture, its copy and its test once.
 
 ## Full-screen effects on the SPUs, and 720p (2026-12-24)

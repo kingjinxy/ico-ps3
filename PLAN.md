@@ -85,7 +85,8 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
       heaviest frames of stage 40. At 960x720 6 to 7 ms, stage 40 14 (mean); its heaviest quarter of frames 118 to 79 ms. `COUNT=0` with `ps3/tests/console.sh` builds the way before.
       Single-colour layers and Ico's shadow in programs of their own since 2026-12-27, the same pixels: 0.7 ms less at 512x448, 2.3 at 960x720 (median).
       For the 720p mode: sprites leave out the picture's first column at 960 wide, as `add()` moves everything by half a game pixel, not half a real one.
-      Left: rooms with mist, on the RSX. They decide the title and stages 40 and 42, some of whose frames take over 33.3 ms at 512x448, and whether 720p is possible there.
+      Mist drawn once instead of twice where that is the same, since 2026-12-27: 0.7 ms less at 512x448, 2.8 at 960x720 (median), 8 in stage 40; over 33.3 ms now 1% and 87%.
+      Left: models with pixels on both sides of the alpha test are still drawn twice. At 960x720 every stage but 3 is still over 33.3 ms (median), so 720p needs much more, not only in the mist.
 
    **720p, 4:3 and 16:9 (user, 2026-12-24):** the game stays at 512x448 inside, only the drawing is scaled. In 16:9 nothing is stretched: play shows more at the sides, and cutscenes, already
    1.80:1 between their black bars, are enlarged to fill the screen. The game's own checks for what is in the picture keep their 4:3 limits; culling, fades and other full-screen layers must reach the
