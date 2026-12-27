@@ -1264,3 +1264,12 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **PPU:** 0.3 ms more a dust frame than without any of this (median), at most 0.8; on the PPU it was 4.3 and 6.6. **RSX:** 23.7 ms (median), 30.5 at most, as before: it does not visibly wait for the SPU.
 - **The same at 960x720, one run** (asked for by the user): DONE, game state the same in all 13,724 frames, the SPU used in all 180 dust frames. Dust frames 10339 to 10394: RSX 61.2 ms (median), 87.3 at most, all over 33.3.
   The four dust draws of 10386 take 48.7 ms (512x448: 16.2). After the dust 35.4 ms (median), 1903 of 3337 frames over 33.3. Pictures not compared: there is no run of the old way at this size with the dust.
+
+## DATE: 2026-12-27 13:26:03 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the dust at 960x720 before and after; room-load pauses
+
+- **One console run of the old way at 960x720** (user's OK; dust drawn whole, once): DONE, state the same. Pictures 10360, 10386, 11046 and 13606 equal to the pixel to the new way's, alpha too.
+- **RSX in frames 10339 to 10394:** median 115.3 to 61.2 ms, slowest 205.1 to 87.3. The PPU's median is the same, 8.4 ms. Still far over 33.3.
+- **After the dust** (36 logged frames, stages 3 and 40) the RSX's time at 960x720 goes to: blended room models (mist) 11.8 ms a frame, solid ones 7.1, Ico's shadow 6.5, small effects 5.1, shadow volumes 4.6.
+- **Room-load pauses** (512x448 logs): 100 to 400 ms while almost nothing is drawn, the longest just after a room's last file is read; and single small reads that take 90 to 130 ms instead of 1. Left for later.
