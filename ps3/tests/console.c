@@ -30,7 +30,11 @@
 #ifndef RECORD
 #define RECORD 0
 #endif
-#define LOG (RECORD ? "/dev_hdd0/tmp/ico_record.txt" : "/dev_hdd0/tmp/ico_log.txt")
+#if RECORD
+#define LOG "/dev_hdd0/tmp/ico_record.txt"
+#else
+#define LOG "/dev_hdd0/tmp/ico_log.txt"
+#endif
 #define GIVEN "/dev_hdd0/ico/given.raw" /* if it exists, it replaces the picture */
 #ifndef SHOT
 #define SHOT -1
@@ -144,8 +148,19 @@ static void watch(void *arg)
 long __real_write(int to, const void *buf, unsigned long n);
 long __wrap_write(int to, const void *buf, unsigned long n)
 {
+    static s32 first = -1;
+    static int lines;
+    u64 done;
+
     if (fd >= 0) {
         put(buf, n);
+        if (!lines) {
+            sysLv2FsOpen(LOG ".first", SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &first, 0666, 0, 0);
+        }
+        if (lines++ < 40 && first >= 0) { /* on the disc at once: the log is lost when the console freezes */
+            sysLv2FsWrite(first, buf, n, &done);
+            sysLv2FsFsync(first);
+        }
     }
     return __real_write(to, buf, n);
 }

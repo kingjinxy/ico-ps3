@@ -94,6 +94,8 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
    **720p, 4:3 and 16:9 (user, 2026-12-24):** the game stays at 512x448 inside, only the drawing is scaled. In 16:9 nothing is stretched: play shows more at the sides, and cutscenes, already
    1.80:1 between their black bars, are enlarged to fill the screen. The game's own checks for what is in the picture keep their 4:3 limits; culling, fades and other full-screen layers must reach the
    new edges. 4:3 first.
+   **Native 1080p** is a long-term goal (user, 2026-12-27), after 720p. Estimated from 512x448 and 960x720: 54 ms of the RSX (median) for 1440x1080 as it is now, so about 40% less for 30 FPS in the median frame, more in the heavy ones.
+   Pictures in tiled memory gained nothing at 512x448 and 960x720; try them again at 1280x720 and 1920x1080 if those are too slow otherwise (user). Code: local branch `tiled-pictures`.
 
    The game's 13 draw lists stay, filled with PS3 draw commands. Every drawn object gets a number that stays the same (`docs/60fps.md`). Shaders in
    assembly; look at Cg again at stage 5. Step 3's comparison goes on in more rooms meanwhile.

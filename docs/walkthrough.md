@@ -1316,3 +1316,19 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **One console run at 512x448** (user's OK), compared with the last one at that size, before both shadow changes: DONE, Zcull accepted; game state the same in all 13,724 frames, the four pictures equal to the pixel, alpha too.
   After the dust the RSX's median 14.6 to 11.7 ms, over 16.7 ms: 355 of 3327 frames, before 1056. In the dust 19.4 to 16.8. The PPU 0.3 ms more (median).
 - **The whole frame** at that size hardly changes, 16.9 to 16.7 ms: there it is no longer the RSX that decides.
+
+## DATE: 2026-12-27 15:13:30 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the pictures in tiled memory too, no gain; a frozen console
+
+- **Tried:** the main picture, the shown one and the 12 spare ones for effects in tiled memory (lines of 4096 bytes at 960 across, 2048 at 512), the depth in other memory banks than the colours (`gcmSetTileInfo`'s last number 2).
+- **First run froze the whole console** within seconds (no ping, no log left; restarted by hand). Probable cause, not proven: `gs.c` bound the second tile while the RSX was already drawing. With both bound before
+  the first drawing it ran twice without trouble. Homebrew binds tiles at the start or waits for the RSX first (TheMrIron2/fzgx-ps3).
+- **The tests' log** now also writes its first 40 lines to `ico_log.txt.first`, on the disc at once, so that something is left after a freeze.
+- **RPCS3**, language menu at 960x720: the same with tiles, without, and with the old line length. The PPU's direct reading of the picture gave another one there; for this test `screenPicture()` had the RSX copy it first.
+- **Two console runs** (user's OK), 960x720 and 512x448: DONE; game state the same in all 13,724 frames, the four pictures equal to the pixel, alpha too.
+- **After the dust** the RSX's median 26.7 to 26.5 ms at 960x720 and 11.7 to 11.8 at 512x448; the mean of the same frames 0.01 and 0.04 ms slower. Mist 8.1 to 7.6 ms a logged frame, but small targets and sprites a little slower.
+- **For 1440x1080** (1080p in 4:3), each frame carried on in a straight line from the two sizes: 0.0 ms gained. The frames themselves there: median 54 ms, 98% over 33.3; in the dust 89 ms. An estimate, not measured.
+- So the speed of the RSX's memory is probably not what holds it back here; more likely its pixel programs and the number of pixels.
+- **Taken out again** (user), with the bank number and `screenPicture()`'s copy; to be tried again at 1280x720 and 1920x1080 if nothing else makes those fast enough. The code is on the local branch `tiled-pictures`. No change under `ico2/` or `sce/`.
+- **Native 1080p** stays a long-term goal (user).
