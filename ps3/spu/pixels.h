@@ -55,7 +55,7 @@ static void sideways(const unsigned int *line, const Places *at, int from, int t
 #define HALVE(m) (((m) + ((m) >> 8) + 1) >> 8)
 
 /* A line of the target, from two such lines. The last five are the same for the whole line: constants, so that each kind gets its own loop.
- * usual: no tint, no test, nothing kept, and alpha as in a drawn picture with a colour of 128. */
+ * usual: 0, or USUAL, SOLID or PLAIN, see effects.h. */
 INLINE void lineOf(const Op *op, const unsigned short *alphas, const Two *upper, const Two *lower, int weight, unsigned int *to,
                    const int blends, const int factor, const int mix, const int usual)
 {
@@ -83,12 +83,17 @@ INLINE void lineOf(const Op *op, const unsigned short *alphas, const Two *upper,
         for (i = 0; i < GROUP / 2; i++) {
             Two c = t[i], drawn, stored, d;
             if (usual) {
-                Twou m = (Twou)c * k128 + kC;
+                Twou m = (Twou)c * (usual == PLAIN ? (Twou)ALL(op->tint[0]) : k128) + kC;
                 m = HALVE(m);
                 drawn = (Two)m, stored = (Two)((m * k255 + k64) >> 7);
+                if (usual == SOLID) {
+                    drawn = (Two)k128, stored = most;
+                }
             } else {
                 unsigned short one = alphas[c[0]], two = alphas[c[4]];
                 drawn = EACH(one >> 8, two >> 8), stored = EACH(one & 255, two & 255);
+            }
+            if (!usual || usual == PLAIN) {
                 c = (Two)(((Twou)c * tint) >> 7);
                 c = PICK(c > most, most, c);
             }
@@ -139,14 +144,18 @@ static void line(const Op *op, const unsigned short *alphas, const Two *upper, c
     for (i = 0; edges && i < GROUP; i++) { /* a few pixels more are written than belong to it: put those back */
         before[i] = to[from + i], after[i] = to[end - GROUP + i];
     }
-    if (usual && !blends) {
-        lineOf(op, alphas, upper, lower, weight, to, 0, 0, 0, 1);
+    if (op->flags & SOLID && blends && op->factor == 2 && mix) {
+        lineOf(op, alphas, upper, lower, weight, to, 1, 2, 1, SOLID);
+    } else if (op->flags & PLAIN && blends && op->factor == 0 && mix) {
+        lineOf(op, alphas, upper, lower, weight, to, 1, 0, 1, PLAIN);
+    } else if (usual && !blends) {
+        lineOf(op, alphas, upper, lower, weight, to, 0, 0, 0, USUAL);
     } else if (usual && op->factor == 2 && mix) {
-        lineOf(op, alphas, upper, lower, weight, to, 1, 2, 1, 1);
+        lineOf(op, alphas, upper, lower, weight, to, 1, 2, 1, USUAL);
     } else if (usual && op->factor == 2) {
-        lineOf(op, alphas, upper, lower, weight, to, 1, 2, 0, 1);
+        lineOf(op, alphas, upper, lower, weight, to, 1, 2, 0, USUAL);
     } else if (usual && op->factor == 1) {
-        lineOf(op, alphas, upper, lower, weight, to, 1, 1, 0, 1);
+        lineOf(op, alphas, upper, lower, weight, to, 1, 1, 0, USUAL);
     } else if (!blends) {
         lineOf(op, alphas, upper, lower, weight, to, 0, 0, 0, 0);
     } else if (op->factor == 2) {

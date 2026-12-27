@@ -43,20 +43,23 @@ int main(void)
     for (k = 0; k < LINES; k++) {
         static const int sources[4] = {1, 0, -1, 1}, unders[4] = {-1, 1, 0, 0};
         Op op = {0};
-        int weight = rand() % 16, way = rand() % 4, usual = k % 4 == 0;
-        float alphaX = usual || k % 5 ? 128 / 255.0f : 0, alphaY = usual || k % 5 ? LITTLE_MORE : 128;
+        int weight = rand() % 16, way = rand() % 4, kind = k % 4, usual = kind == 0; /* USUAL, SOLID, PLAIN, neither */
+        float alphaX = kind == 1 || (kind == 3 && k % 5 == 0) ? 0 : 128 / 255.0f, alphaY = alphaX ? LITTLE_MORE : 128;
 
         op.x0 = rand() % 900, op.x1 = op.x0 + 1 + rand() % (960 - op.x0);
         op.source = sources[way], op.under = unders[way], op.factor = rand() % 3, op.fix = rand() % 129;
         op.flags = rand() % 2 ? BLEND : 0;
-        if (usual) {
-            op.flags |= USUAL;
+        if (kind && kind < 3 && k % 8 < 4) { /* what they have loops for */
+            op.flags |= BLEND, op.source = 1, op.under = -1, op.factor = kind == 1 ? 2 : 0;
+        }
+        if (kind < 3) {
+            op.flags |= kind == 0 ? USUAL : kind == 1 ? SOLID : PLAIN | TINTED;
         } else {
             op.flags |= TINTED | (rand() % 4 ? 0 : ON_ALPHA) | (rand() % 2 ? WANT_ALPHA : 0);
         }
         for (i = 0; i < 4; i++) {
-            op.tint[i] = usual ? 128 : i ? rand() % 256 : rand() % 129;
-            op.keep |= usual || rand() % 6 ? 0 : 255u << 8 * i;
+            op.tint[i] = kind < 2 ? 128 : i ? rand() % 256 : rand() % 129;
+            op.keep |= kind < 3 || rand() % 6 ? 0 : 255u << 8 * i;
         }
         for (i = 0; i < 256; i++) {
             int a = floorf((i * alphaX + alphaY) * op.tint[0] / 128 + LITTLE_MORE);

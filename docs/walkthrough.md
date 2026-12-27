@@ -1403,3 +1403,18 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   A fast loop for those two as well could save about 1.5 ms at 960x720 and 0.5 at 512x448. An estimate, nothing built.
 - Built, the normal version too. No change under `ico2/` or `sce/`. The logging of each sprite and trip was only in the test versions.
 - **Left:** the fast loop; a commit.
+
+## DATE: 2026-12-27 16:47:51 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: fast SPU loops for motion blur and glow's large sprite
+
+- **Correction to the entry above:** of the two sprites in the general loop only the first is motion blur; the second is glow's small feedback picture stretched over the screen (`pasteFeedBackAreaToFB()`).
+- **Two more fast loops** (`spu/pixels.h`): `SOLID`, alpha 128 all over, no tint (motion blur); `PLAIN`, as `USUAL` with a tint (glow). They need no table for the alpha: the same whole-number formula gives it for every tint up to 128 (all 33,024 cases equal).
+- **Checked on this PC:** `ps3/tests/pixels.c` with the new loops: 41 million random pixels, none wrong; with a planted error 3 million are.
+- **60 FPS:** motion blur and glow have a fixed strength per frame, see `docs/60fps.md`.
+- **Two console runs** (user's OK), 960x720 and 512x448: DONE; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel, alpha too.
+- **SPU time:** motion blur 1.91 to 0.95 ms, glow 1.78 to 1.30, softening unchanged 2.12 (960x720); 0.69 to 0.37, 0.63 to 0.47, 0.82 (512x448). The trips in all, copies included: 7.4 to 6.0 and 2.7 to 2.2 ms.
+- **RSX median after the dust:** 23.2 to 21.7 ms at 960x720 (over 33.3 ms: 397 to 333 of 3335 frames; whole frame 25.9 to 24.4) and 10.35 to 9.84 at 512x448.
+- **Decided by the user:** motion blur keeps its strength per frame at 60 FPS, so it gets weaker; open to changing it later or a slider.
+- No change under `ico2/` or `sce/`.
+- **Left:** a commit; the 6.0 ms that remain: about 4.4 SPU work, 1.6 copies.

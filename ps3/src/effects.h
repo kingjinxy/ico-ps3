@@ -281,8 +281,9 @@ static int effectsTake(int first, int textured, int exact, int shadow)
         op->source = (A == 0) - (B == 0), op->under = (A == 1) - (B == 1), op->factor = C, op->fix = fix;
     }
     op->flags |= (BITS(test, 14, 1) ? ON_ALPHA : 0) | (BITS(test, 15, 1) ? WANT_ALPHA : 0);
-    if (BITS(tex0, 34, 1) && !psm && op->tint[0] == 128 && !(op->flags & (TINTED | ON_ALPHA)) && !op->keep) {
-        op->flags |= USUAL;
+    if (!(op->flags & ON_ALPHA) && !op->keep && op->tint[0] <= 128) {
+        int same = op->tint[0] == 128 && !(op->flags & TINTED);
+        op->flags |= BITS(tex0, 34, 1) && !psm ? same ? USUAL : PLAIN : same && ay == 128 ? SOLID : 0;
     }
     whole = !blends && !op->keep && !(op->flags & ON_ALPHA) && !op->x0 && op->x1 == ACROSS(wide, wide) && !op->y0;
     op->flags |= whole ? WHOLE : 0;

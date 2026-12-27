@@ -2,8 +2,8 @@
 #ifndef EFFECTS_H
 #define EFFECTS_H
 enum { SPUS = 5, WIDEST = 1024, OPS = 160, CHAINS = 64, LABEL_READY = 64, LABEL_DONE = 65 };
-/* USUAL: no tint, no test, nothing kept, and the texture is a drawn picture with alpha */
-enum { BLEND = 1, WHOLE = 2, ON_ALPHA = 4, WANT_ALPHA = 8, TINTED = 16, USUAL = 32 };
+/* no test and nothing kept, with loops of their own: USUAL: no tint, the texture is a drawn picture with alpha; SOLID: no tint, alpha 128 all over; PLAIN: as USUAL with a tint */
+enum { BLEND = 1, WHOLE = 2, ON_ALPHA = 4, WANT_ALPHA = 8, TINTED = 16, USUAL = 32, SOLID = 64, PLAIN = 128 };
 enum { ALPHA_ADD = 1 }; /* (n + (n >> 8) + 1) >> 8 of n = alpha * 128 + this: a drawn picture's alpha as the PS2 counts it, like exact.fp */
 
 /* where each pixel (or line) of the target reads the texture: two places and the weight of the second in sixteenths */

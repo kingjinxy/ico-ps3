@@ -46,6 +46,9 @@ What goes wrong (found by reading, not a full list):
   cameras and moving scenery would run twice as fast. The older versions of the same code show how it was.
 - **Motions streamed from the disc:** `streamMotionManager.c` counts 29.97 frames a second.
 - **Effects:** particles, water drops, footprints and scrolling textures move by a fixed amount per frame.
+- **Motion blur and glow:** both mix in the picture of the frame before with a fixed strength per frame (`MotionBlur()`: 24 to 36 of 128, by room; glow's small feedback picture likewise). At 60 the trails would last half as long.
+  About twice the strength (64 for 32, as 0.5 x 0.5 = 0.25) gives a trail as long as at 30, but also more softening of a still picture, since the picture mixed in has 224 lines.
+  **User, 2026-12-27:** weaker blur at a higher frame rate makes sense, so the strength per frame stays as it is; open to changing it later or adding a slider.
 - **Counters:** 34 places compare a counter that goes up each frame with a fixed number. About half are timers, some of them for enemies
   (`ebrain.c`, `generator.c`).
 - **Chance:** what is rolled each frame is rolled twice as often.
