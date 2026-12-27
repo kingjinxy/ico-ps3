@@ -898,3 +898,10 @@ Left:
 - **16:9 decided (user):** see PLAN.md, step 5.
 - **Not checked:** quitting with the PS button; the picture's shape on the TV.
 - **Left:** shadow volumes, then rooms and mist. Not committed: this entry and the plan's.
+
+## DATE: 2026-12-27 09:08:21 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: one script for webMAN
+
+`tools/webman.sh` shows the PS3's state, or sends webMAN one command; it refuses to delete files. It exists so that one
+permission rule in the local settings covers it. The address comes from `PS3_HOST` or `git config ps3.host`.
