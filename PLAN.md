@@ -90,12 +90,19 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
       Characters and cloth too, since 2026-12-27: a small gain (10.35 and 23.2 ms). Motion blur, glow's large sprite and softening on the SPUs hold the RSX for 6.0 ms a frame at 960x720 and 2.2 at 512x448, copies included,
       since the first two have fast loops too (7.4 and 2.7 before); 5.7 and 2.1 with texels picked by table. SPUs writing to the RSX's memory themselves were slower. RSX median now 21.4 and 9.7 ms.
       Models of one colour without light have a shorter pixel program (`layer.fp`) since 2026-12-28: only 0.16 ms less in stage 40 at 512x448, nothing at 960x720, as its mist waited for its 256x256 texture. Grey textures with one byte for each texel, the same day: 1.0 and 1.6 ms less there (median). RSX median now 20.3 and 9.1 ms.
+      Pictures larger than 512x448 count their shadow volumes at that size, since 2026-12-28: 9.9 to 3.7 ms in stage 40's cage scene at 960x720, its frames over 33.3 ms there 284 to 143 of 585.
       **Later options, off by default** (user, 2026-12-28): anisotropic filtering, together with the anti-aliasing options, once the frame times are safe. It needs model programs in which the RSX chooses the texture size itself,
       and smaller copies made at load: 90% of the logged model draws use textures with only their full size. To try first: 4x at 720p, 4x or 8x at 1080p. Cost not measured.
       Plain clears and alpha-only layers by the RSX's own clearing, since 2026-12-27: 0.8 ms less at 512x448, 2.4 at 960x720 (median); over 33.3 ms now 2 of 684 frames and 84%.
       Fog in one pass instead of two, since 2026-12-27: 0.6 ms less at 512x448 (the same pixels), 2.0 at 960x720 (a little different, finer); over 33.3 ms now 3 of 684 frames and 75%.
       Sprites without depth drawn once too (dust near the camera), since 2026-12-27: frames 10339 to 10394 of session 2 took 69.0 ms (median), then 41.7; drawn only where it adds something (`sprinkle()`) 24.4, at most 30.5. An SPU finds where and writes the RSX's commands (`spu/strips.c`): 0.3 ms of the PPU, 4.3 without it. It takes the sixth SPU. At 960x720 with Zcull 53.3 ms, 36.7 with a program of its own that reads a copy smoothed before (`dust.fp`) and with the first pass, which only stores alpha, done once for all groups; the same pixels.
       Left: models with pixels on both sides of the alpha test are still drawn twice. At 960x720 (39.0 ms, median) every stage but 3 is still over 33.3 ms, so 720p needs much more, not only in the mist.
+
+   **Paused on 2026-12-28 (user), to go on later.** In place: 2D, rooms, light, fog, characters, cloth, shadows, blur, glow, softening, particles. Drawn so far: the title and stages 1, 3, 40, 41, 42, 43 and 45. To go on with, in this order:
+   fades and PABE (seen once, frame 513); the title's real-time scene against the PS2 (below); reflections; particles against the PS2; other rooms, for which recordings of a fight, a cutscene and a heavy outdoor room would help; the real 720p mode.
+   Speed after that: laying Ico's shadow over the picture (6.6 ms in the cage scene at 960x720).
+   **A test that needs no recording:** left alone, the title takes turns between a real-time scene and the trailer, after 10 s at its menu (`actOpDemo01` and `actTitleReadTimeDemo0` in `ico2/script/src/op.c`). After boot the scene comes first:
+   Ico and six other moving figures with a moving camera, a scripted scene, not play. Start skips it. The port has no trailer yet.
 
    **720p, 4:3 and 16:9 (user, 2026-12-24):** the game stays at 512x448 inside, only the drawing is scaled. In 16:9 nothing is stretched: play shows more at the sides, and cutscenes, already
    1.80:1 between their black bars, are enlarged to fill the screen. The game's own checks for what is in the picture keep their 4:3 limits; culling, fades and other full-screen layers must reach the

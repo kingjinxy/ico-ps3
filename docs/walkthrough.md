@@ -1621,3 +1621,14 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 
 - **512x448** draws as before (RPCS3, equal in all pixels). Nothing under `ico2/` or `sce/` changed.
 - **Left:** 143 frames, nearly all in the cage scene. Largest there now: blended models 7.0 ms, laying the shadow over the picture 6.6, the SPUs' trips 5.8.
+
+## DATE: 2026-12-28 11:38:02 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: where graphics stands; what the title does when left alone; a break from graphics
+
+- **Asked: how complete are the graphics?** The main techniques work on the PS3 in the title and stages 1, 3, 40, 41, 42, 43 and 45. Not finished: fades, reflections. Missing: PABE (seen once, frame 513). Known error: sprite
+  texture places, about 4% of the language menu's pixels. Particles are not compared with the PS2. 960x720 is a test mode only, without its first column. No percentage: most of the game has not been drawn yet.
+- **Asked: does the title show a real-time demo or only the movie?** Both in turns, read from `op.c` (PAL), not watched: after boot the real-time scene, then the menu; after 10 s without input the trailer; the title again without the
+  scene; after 10 s the scene, and so on. It is a scripted scene with Ico and six other figures (probably the horsemen and their horses, not checked), not play. Start skips it. Useful as a test without a recording.
+- **Decided (user):** a break from graphics. `PLAN.md`, step 5, has the state and what to go on with.
+- **Since the entry before:** the smaller shadow count was committed and pushed (`5eec35b6c`). No source changed since.
