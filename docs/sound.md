@@ -52,8 +52,8 @@ The second value holds the sample's own note, the note wanted, a fine step (sign
 
 The table is not quite a formula. Entries are rounded down or to the nearest, and two are off by more: 64 is 0x938 where 0x983 belongs (3% low), 172 is 0xD0C
 where 0xE0C belongs (7% low). Probably typing mistakes in Sony's table: the digits say so, their neighbours and the same notes an octave up are right, and the
-chip never gets these numbers themselves, only after the multiplications above. PCSX2 has no special case for a pitch either. Whether a sound of the game lands
-on them is not checked. To sound the same the port should read the table from the user's own `SNDN2DRV.IRX`.
+chip never gets these numbers themselves, only after the multiplications above. PCSX2 has no special case for a pitch either. No sound of the game
+lands on them: the 3,526 in the disc's banks, played one by one, use entries 182 to 428. To sound the same the port should read the table from the user's own `SNDN2DRV.IRX`.
 
 ## Streams
 
@@ -84,8 +84,24 @@ on them is not checked. To sound the same the port should read the table from th
 - 48 kHz out, which the PS3 takes directly.
 - Four voices are kept for two streams; 44 at most for sounds.
 
+## The mixer
+
+`ps3/src/mixer.c` is the driver and the chip in plain C: `mixer_tick` takes a tick's commands and returns the 512 bytes, `mixer_mix` makes 48 kHz stereo. It is
+compiled into the PS3 program, but nothing calls it yet. Its chip rules are from psx-spx, not from PCSX2's code (another licence).
+
+`ps3/tests/mixer.py OUT` runs Sony's library, unchanged, on it on the PC and writes sound files (`list`, `stream NAME SECONDS`, `bank NAME PROGRAM:TONE...`). Without
+more it checks a stream at 48000 Hz: every sample must be the decoded one put through smoothing and volumes, with nothing lost where the buffers wrap around.
+
+Known differences from the chip:
+
+- A voice starts at once; the chip needs a few samples.
+- Copies to the chip's memory take no time, so the game may hear that one is finished a tick earlier.
+- Noise, vibrato, volume slides and pitch from another voice are missing. No sound of the disc uses them.
+
 ## Open
 
 - Where the mixer runs: the graphics use all six SPUs for a part of each frame. To be measured.
-- How the chip rounds, its smoothing table, and the reverb's settings (they are in `LIBSD.IRX`): from the hardware's behaviour, to be compared with the real PS2.
+- How the chip rounds: after psx-spx (the PS1's chip) for now, to be compared with the real PS2. The smoothing table is the same there and in PCSX2, the reverb's settings
+  are the same there and in the disc's `LIBSD.IRX`.
+- The reverb and the envelope have no check of their own yet, only by ear and against a real PS2 or PCSX2 later.
 - Vibration that starts with a sound, and what scripts wait for, come back by themselves once 0x000 and 0x0C0 are right. To be checked.

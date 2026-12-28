@@ -1642,3 +1642,15 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Less is needed than feared:** no music from notes on the disc, no noise, no vibrato. 48 voices, two stereo streams, one kind of reverb.
 - **Easily missed:** the driver tells the game each voice's envelope and how far streams have been read; voices are freed and streams go on only by that.
 - **Plan:** compile the library as it is, put the port's own mixer behind the command list. Nothing built yet; nothing run on the PS3 or in an emulator.
+
+## DATE: 2026-12-28 12:13:36 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the mixer, first on the PC
+
+- **Pitch table:** the two odd entries in Sony's driver are probably typing mistakes (0x938 for 0x983, 0xD0C for 0xE0C). PCSX2's source and its ICO entry have nothing on them. No sound of the disc uses them.
+- **New:** `ps3/src/mixer.c`, the driver and the sound chip in plain C, and `ps3/tests/mixer.py` with `mixer.c`, which run Sony's library unchanged on it on the PC and write sound files.
+- **Checked, streams:** 19 s at 48000 Hz, both sides: all 912,000 samples of each as expected. The expected values come from a separate decoder, but from the same description of the chip.
+- **Checked, sounds:** all 3,526 in the disc's banks played. None refused. Those that stay silent have no note, or only one that stops another sound; a few have a pause first.
+- **Not checked:** reverb and envelope against anything but the ear; nothing against a real PS2 or PCSX2 yet. ffmpeg's decoder rounds differently from the chip, so it is no exact reference.
+- **PS3:** builds with the mixer in it, not called yet, not run.
+- **Speed on the PC:** a minute of music with reverb takes about half a second. The PPU or an SPU is to be measured.
