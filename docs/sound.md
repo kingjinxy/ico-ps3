@@ -86,8 +86,7 @@ lands on them: the 3,526 in the disc's banks, played one by one, use entries 182
 
 ## The mixer
 
-`ps3/src/mixer.c` is the driver and the chip in plain C: `mixer_tick` takes a tick's commands and returns the 512 bytes, `mixer_mix` makes 48 kHz stereo. It is
-compiled into the PS3 program, but nothing calls it yet. Its chip rules are from psx-spx, not from PCSX2's code (another licence).
+`ps3/src/mixer.c` is the driver and the chip in plain C: `mixer_tick` takes a tick's commands and returns the 512 bytes, `mixer_mix` makes 48 kHz stereo. Its chip rules are from psx-spx, not from PCSX2's code (another licence).
 
 `ps3/tests/mixer.py OUT` runs Sony's library, unchanged, on it on the PC and writes sound files (`list`, `stream NAME SECONDS`, `bank NAME PROGRAM:TONE...`). Without
 more it checks a stream at 48000 Hz: every sample must be the decoded one put through smoothing and volumes, with nothing lost where the buffers wrap around.
@@ -96,7 +95,22 @@ Known differences from the chip:
 
 - A voice starts at once; the chip needs a few samples.
 - Copies to the chip's memory take no time, so the game may hear that one is finished a tick earlier.
+- A command takes effect at the next 256 samples, up to 5 ms later.
 - Noise, vibrato, volume slides and pitch from another voice are missing. No sound of the disc uses them.
+
+## In the game
+
+`ps3/src/audio.c` takes the library's calls to the driver and has the thread that mixes, 256 samples at a time (5.33 ms), two blocks ahead. Runs that must repeat
+exactly mix in each tick instead. `ps3/src/disc.c` gives the driver's side 2 MB in one piece, because the commands carry only 24 bits of an address.
+
+- **Needs `SNDN2DRV.IRX` from the user's disc** in `/dev_hdd0/ico/`, for the pitch table. Without it the program stops with a message.
+- **Byte order:** headers of sound banks (`.hd`) are turned in `swap.c`. The library reads the low byte of larger numbers in places: `LOW` in `sound.c`.
+- **Loading waits for copies to finish**, as on the PS2. Without sound it did not, so recordings run one or two frames later than in logs from before.
+- **Test:** `SOUNDS=1` with `ps3/tests/console.sh` logs the sounds started and the commands; everything mixed goes to `/dev_hdd0/tmp/ico_sound.raw`.
+
+Checked in RPCS3 with recording 2 (464 s of sound): one piece of music matches the PC mixer to 0.9999, the others come in the right order; all 24 sound effects start, their
+47 tones match the PC's, and in 8 of 10 looked at the sound itself is found at its place (one has volume 0, one is a quiet loop among three like it).
+Two runs give the same sound, byte for byte. Not run on the PS3 yet.
 
 ## Open
 

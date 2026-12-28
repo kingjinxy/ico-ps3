@@ -13,7 +13,7 @@ SRCS := $(filter-out ico2/common/src/debug_exception.c $(patsubst src/%,\%/%,$(w
 SRCS += $(patsubst %,ps3/%,$(wildcard src/*.c))
 SRCS += $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/build/pal/data/*.c))
 # The PS2's own versions, so that sorting order and rounding stay the same (rand is in src/ps2libc.c).
-SRCS += sce/libc/stdlib/qsort.c $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/sce/libm/*/*.c))
+SRCS += sce/libsndn2/sound.c sce/libc/stdlib/qsort.c $(patsubst $(ROOT)/%,%,$(wildcard $(ROOT)/sce/libm/*/*.c))
 OBJS := $(SRCS:%.c=$(OUT)/%.o) $(OUT)/effects.o $(OUT)/strips.o
 
 # Match the EE compiler's assumptions: signed char, no fused multiply-add,
@@ -39,7 +39,7 @@ all: $(OUT)/ico.elf
 
 # librt first: otherwise its startup code takes a C library lock before the lock exists, and the program exits
 $(OUT)/ico.elf: $(OBJS) $(OUT)/ico.ld
-	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $(OBJS) $(CHECKLINK) -o $@ -T $(OUT)/ico.ld -L$(PS3DEV)/ppu/lib -lm -lrsx -lgcm_sys -lsysutil -lsysfs -lsysmodule -lio -Wl,-u,__librt_write_r -lrt
+	PSL1GHT=$(PS3DEV) PS3DEV=$(PS3DEV) $(CC) -mcpu=cell $(OBJS) $(CHECKLINK) -o $@ -T $(OUT)/ico.ld -L$(PS3DEV)/ppu/lib -lm -laudio -lrsx -lgcm_sys -lsysutil -lsysfs -lsysmodule -lio -Wl,-u,__librt_write_r -lrt
 
 # The memory map: all of the game's data, heap and stacks lie from 128 to 256 MB, as the game cuts addresses to 28 bits in
 # places (no difference on the PS2). It also writes into constant tables, which nothing stops on the PS2: they are writable
@@ -68,7 +68,7 @@ $(OUT)/sce/libm/%.o: CFLAGS += -ffixed-fr10 -ffixed-fr11 -ffixed-fr12 -ffixed-fr
 $(OUT)/sce/libm/%.o: EXACT = -v exact=1
 
 # the PS3 library's own headers and pointers
-$(OUT)/ps3/src/screen.o $(OUT)/ps3/src/gs.o: $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c $(OUT)/shaders.h $(ROOT)/ps3/src/size.h Makefile
+$(OUT)/ps3/src/screen.o $(OUT)/ps3/src/gs.o $(OUT)/ps3/src/audio.o: $(OUT)/ps3/src/%.o: $(ROOT)/ps3/src/%.c $(OUT)/shaders.h $(ROOT)/ps3/src/size.h Makefile
 	@mkdir -p $(@D)
 	$(CC) -std=gnu99 -O2 -mcpu=cell -Wall -fno-tree-vectorize -I$(PS3DEV)/ppu/include -I$(OUT) $(EXTRA) -c $< -o $@
 

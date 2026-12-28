@@ -1,7 +1,7 @@
 /* The game's data files are little-endian. swapFile() turns one around in memory, once, right after it is read.
    Nearly everything in them is a 4-byte number (or an 8-byte one, which ptr32.cc keeps low word first), so a file is swapped
    as 4-byte words first; what is not a word (names,
-   colours, 2-byte numbers) is then put right by the shape of its type. Sound files stay as they are. */
+   colours, 2-byte numbers) is then put right by the shape of its type. Of the sound files only the banks' headers (hd) have numbers. */
 #include "swap.h"
 #include <string.h>
 
@@ -218,6 +218,51 @@ void swapStreamMotion(void *p, int size)
             h[i] = __builtin_bswap16(h[i]);
 }
 
+static void turn(unsigned short *h, int n)
+{
+    ARE(2, (char *)h - base, n * 2);
+    while (n--) {
+        *h = __builtin_bswap16(*h);
+        h++;
+    }
+}
+
+/* a sound bank's header: 32 words, among them where the tables are; tables of a last number and that many places */
+static void sounds(void)
+{
+    u32 *w = (u32 *)base;
+    unsigned short *t, *u;
+    unsigned char *tones;
+    int i;
+
+    ARE(4, 0, 128);
+    for (i = 0; i < 32; i++)
+        w[i] = __builtin_bswap32(w[i]);
+    t = (unsigned short *)(base + w[7]); /* programs, each with its sounds; their notes are bytes */
+    turn(t, 1);
+    turn(t + 1, t[0] + 1);
+    for (i = 1; i < t[0] + 2; i++) {
+        if (t[i] != 0xFFFF) {
+            u = t + t[i] / 2;
+            turn(u, 1);
+            turn(u + 1, u[0] + 1);
+        }
+    }
+    if (w[9] == 0xFFFFFFFF)
+        return;
+    t = (unsigned short *)(base + w[9]); /* groups of tones: 8 bytes, then 16 for each tone, with three 2-byte numbers from the fifth */
+    turn(t, 1);
+    turn(t + 1, t[0] + 1);
+    for (i = 1; i < t[0] + 2; i++) {
+        if (t[i] != 0xFFFF) {
+            int n;
+            tones = (unsigned char *)t + t[i];
+            for (n = tones[7] - tones[6]; n >= 0; n--)
+                turn((unsigned short *)(tones + 8 + n * 16 + 4), 3);
+        }
+    }
+}
+
 void swapFile(char *name, void *p, int size)
 {
     char *ext = strrchr(name, '.');
@@ -228,6 +273,11 @@ void swapFile(char *name, void *p, int size)
         return;
     if (IS("tm2")) {
         swapTexture(p);
+        return;
+    }
+    if (IS("hd")) {
+        base = p;
+        sounds();
         return;
     }
     if (!(IS("p2o") || IS("p2c") || IS("p2g") || IS("plo") || IS("p2v") || IS("p2s") || IS("mob") || IS("cl") ||

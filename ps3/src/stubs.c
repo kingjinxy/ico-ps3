@@ -110,26 +110,8 @@ TODO(sceMcGetDir) TODO(sceMcChdir) TODO(sceMcMkdir)
 TODO(sceMcOpen) TODO(sceMcClose) TODO(sceMcRead) TODO(sceMcWrite) TODO(sceMcSeek) TODO(sceMcFlush)
 TODO(sceMcDelete) TODO(sceMcFormat) TODO(sceMcUnformat)
 
-/* ---- sound (step 6) ---- */
-LATER(SgInit, 0) LATER(SgSndn2RemoteInit, 0) LATER(SgSndn2RemoteSync, 0) LATER(SgSetTickMode, 0)
-LATER(SgCalledTickProc, 0) LATER(SgSetMasterVol, 0) LATER(SgSetOutputMode, 0) LATER(SgSetDigitalOutputMode, 0)
-LATER(SgSetReverbType, 0) LATER(SgSetReverbDepth, 0) LATER(SgSetReverbEndAddr, 0) LATER(SgDmaWrite, 0)
-LATER(SgGetDmaTransferStatus, 0) LATER(SgStAdpcmInit, 0)
-/* copies to the sound memory */
-NOTHING(sceSifDmaStat, -1) /* finished */
-
-LATER(SgGetSpuSlotMalloc, 0) LATER(SgGetSlotStatus, 0)
-LATER(SgVabOpenFakeBody, 0) LATER(SgVabClose, 0)
-/* no free voice; the game goes on without, and also without the vibration that comes with a sound */
-LATER(SgSePlay, -1) LATER(SgBgmOpen, -1)
-LATER(SgSeStop, 0) LATER(SgSetSeMasterVol, 0) LATER(SgSetSePitchDirect, 0) LATER(SgSetSeVolDirect, 0)
-LATER(SgBgmClose, 0) LATER(SgBgmPlay, 0) LATER(SgBgmStop, 0) LATER(SgSetBgmVol, 0)
-/* music and speech: never move on, so they also never end */
-LATER(SgStAdpcmOpen, 0) LATER(SgStAdpcmClose, 0) LATER(SgStAdpcmPlay, 0) LATER(SgStAdpcmStop, 0)
-LATER(SgStAdpcmIopReadAddr, 0) LATER(SgStAdpcmChannelPitch, 0) LATER(SgStAdpcmChannelVolume, 0)
-/* the sound of movies */
-TODO(SgStPcmInit) TODO(SgStPcmQuit) TODO(SgStPcmOpen) TODO(SgStPcmClose) TODO(SgStPcmPlay) TODO(SgStPcmStop)
-TODO(SgStPcmIopReadAddr) TODO(SgStPcmLseek) TODO(SgStPcmVolume) TODO(SgStPcmSetEffect)
+/* ---- sound: sce/libsndn2/sound.c and audio.c ---- */
+NOTHING(sceSifDmaStat, -1) /* copies to the sound memory: finished */
 
 /* ---- movies (step 6); the game's mv_main.c skips them ---- */
 TODO(sceMpegInit) TODO(sceMpegCreate) TODO(sceMpegDelete) TODO(sceMpegReset) TODO(sceMpegAddCallback)

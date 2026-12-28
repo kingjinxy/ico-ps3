@@ -11,6 +11,7 @@
  * milliseconds, those without waiting for the screen, the RSX's (two frames before). It beeps once at the start and twice at the end.
  * With FROM nothing is drawn before that game frame, which gets a long replay there much sooner; the game itself does not notice.
  * With PART only that many of each 80 frames are drawn, and with STATE the RSX's times follow: a list two before, the last picture's shrinking.
+ * Everything the mixer makes goes to SOUND: 48 kHz, stereo, 16 bits, high byte first.
  * With STATE a line for each frame instead, as in recordings/NAME/state.txt of tools/ps2_record.
  */
 #include <stdio.h>
@@ -35,6 +36,7 @@
 #else
 #define LOG "/dev_hdd0/tmp/ico_log.txt"
 #endif
+#define SOUND "/dev_hdd0/tmp/ico_sound.raw"
 #define GIVEN "/dev_hdd0/ico/given.raw" /* if it exists, it replaces the picture */
 #ifndef SHOT
 #define SHOT -1
@@ -90,9 +92,60 @@ static double ms(unsigned long t) { return t / 79800.0; }
 static char waiting[1 << 20];
 static volatile unsigned long filled, saved;
 
+static char heard[1 << 20];
+static volatile unsigned long heardIn, heardOut;
+
+void __real_mixer_mix(short *out, int count);
+void __wrap_mixer_mix(short *out, int count)
+{
+    int i;
+    __real_mixer_mix(out, count);
+    for (i = 0; i < count * 4; i++) {
+        heard[(heardIn + i) % sizeof heard] = ((char *)out)[i];
+    }
+    __sync_synchronize();
+    heardIn += count * 4;
+}
+
+#ifdef SOUNDS /* what Sony's library sends the driver, and which sounds the game starts */
+static void put(const char *s, unsigned long n);
+
+int *__real_mixer_tick(const int *w, int count);
+int *__wrap_mixer_tick(const int *w, int count)
+{
+    char s[100];
+    int i;
+    for (i = 0; i < count; i++, w += 4) {
+        if (w[0] <= 4 || w[0] == 10 || w[0] == 0x20 || w[0] == 0x3E) {
+            put(s, sprintf(s, "C %d %02x %x %x %x\n", kernelTicks, w[0], w[1], w[2], w[3]));
+        }
+    }
+    return __real_mixer_tick(w - count * 4, count);
+}
+
+int __real_SgSePlay(int bank, int program, int tone);
+int __wrap_SgSePlay(int bank, int program, int tone)
+{
+    char s[100];
+    int n = __real_SgSePlay(bank, program, tone);
+    put(s, sprintf(s, "PLAY %d bank %x %d:%d = %d\n", kernelTicks, bank, program, tone, n));
+    return n;
+}
+#endif
+
 static void flush(void)
 {
+    static s32 to = -1;
     u64 done;
+    if (to < 0) {
+        sysLv2FsOpen(SOUND, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &to, 0666, 0, 0);
+    }
+    while (heardOut != heardIn) {
+        unsigned long at = heardOut % sizeof heard, n = heardIn - heardOut;
+        n = n < sizeof heard - at ? n : sizeof heard - at;
+        sysLv2FsWrite(to, heard + at, n, &done);
+        heardOut += n;
+    }
     while (saved != filled) {
         unsigned long at = saved % sizeof waiting, n = filled - saved;
         n = n < sizeof waiting - at ? n : sizeof waiting - at;
@@ -121,8 +174,18 @@ static void beep(int times)
     }
 }
 
+/* src/audio.c: of the 5.33 ms that 256 samples last */
+static void sound(void)
+{
+    extern unsigned long audioSpent, audioMost, audioCount, audioLate;
+    char s[120];
+    put(s, sprintf(s, "\nsound: %.2f ms for 256 samples, at most %.2f; %lu times, %lu too late\n", ms(audioSpent) / (audioCount + !audioCount), ms(audioMost),
+                   audioCount, audioLate));
+}
+
 static void end(const char *s)
 {
+    sound();
     beep(2);
     effectsEnd();
     put(s, strlen(s));
@@ -138,6 +201,7 @@ static void watch(void *arg)
         sysUsleep(250000);
         flush();
     }
+    sound();
     put("\nSTOPPED: time is up\n", 21);
     flush();
     effectsEnd();

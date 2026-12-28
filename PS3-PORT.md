@@ -37,7 +37,7 @@ The math calls are the exception, spread over about 100 files.
 | GS memory | Textures converted at load; effects use RSX render targets | |
 | IPU movies | Skipped | Only the title screen's 60 Hz trailer (`advertise.pss`; decided 2026-12-23), which takes turns with a real-time scene there. The two 25 fps copies, 261 MB, are not needed. SPU decoder, or convert it beforehand |
 | IOP pad and memory card | Pad: `ps3/src/controller.c`, or a script in `/dev_hdd0/ico/pad.txt` for tests. Memory card: none yet | Save functions |
-| IOP and SPU2 sound | Silent | Own mixer behind the command list that Sony's library sends the sound driver, see `docs/sound.md` |
+| IOP and SPU2 sound | Plays on RPCS3 (`ps3/src/audio.c`, `mixer.c`), not yet tried on the PS3 | Own mixer behind the command list that Sony's library sends the sound driver, see `docs/sound.md` |
 | Disc | `ps3/src/disc.c`: `/dev_hdd0/ico/DFDATAS/DATA.DF`, the user's own, decompressed on the PPU | Decompression on an SPU |
 | Kernel threads | `ps3/src/kernel.c`, all on one PPU thread | Sound, disc and drawing on the second hardware thread |
 | Screen refresh | 59.94 Hz. At 30 FPS the PS2 game runs in 240p, about 59.82 Hz, so the PS3 is 0.2% faster (accepted, 2026-12-23) | |

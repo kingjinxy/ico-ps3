@@ -21,8 +21,6 @@
 extern int open(const char *path, int flags, ...);
 extern long read(int fd, void *buf, unsigned long n);
 extern long lseek(int fd, long pos, int from);
-extern void *memalign(unsigned long align, unsigned long size);
-extern void free(void *p);
 
 extern int usleep(unsigned int us);
 extern long write(int fd, const void *buf, unsigned long n);
@@ -194,10 +192,47 @@ int sceCdRead(int lsn, int sectors, void *buf, CdRMode *mode)
     return 1;
 }
 
-/* sound memory is ordinary memory here */
+/* The PS2's second processor has 2 MB of its own. Together here as well: the sound driver gets only 24 bits of an address. */
+char iopMemory[0x200000] __attribute__((aligned(64)));
+static struct {
+    int at, size;
+} iopBlock[16];
+
+int sceSifAllocIopHeap(int size)
+{
+    int at = 0, i, place = -1;
+
+    size = (size + 63) & ~63;
+    for (i = 0; i < 16; i++) {
+        if (iopBlock[i].size == 0) {
+            place = i;
+        } else if (at < iopBlock[i].at + iopBlock[i].size && iopBlock[i].at < at + size) {
+            at = iopBlock[i].at + iopBlock[i].size;
+            i = -1; /* from the start: the blocks are in no order */
+        }
+    }
+    if (size <= 0 || place < 0 || at + size > (int)sizeof iopMemory) {
+        return 0;
+    }
+    iopBlock[place].at = at;
+    iopBlock[place].size = size;
+    return (int)iopMemory + at;
+}
+
+int sceSifFreeIopHeap(int address)
+{
+    int i;
+
+    for (i = 0; i < 16; i++) {
+        if (iopBlock[i].size != 0 && iopBlock[i].at == address - (int)iopMemory) {
+            iopBlock[i].size = 0;
+            return 0;
+        }
+    }
+    return -1;
+}
+
 int sceCdReadIOPm(int lsn, int sectors, void *buf, CdRMode *mode) { return sceCdRead(lsn, sectors, buf, mode); }
-int sceSifAllocIopHeap(int size) { return (int)memalign(64, size); }
-int sceSifFreeIopHeap(int addr) { return free((void *)addr), 0; }
 int sceSifSetDma(sceSifDmaData *d, int n)
 {
     while (n--) {

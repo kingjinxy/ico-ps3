@@ -1241,13 +1241,8 @@ static int _soundSeDefPlay(int kind, unsigned int owner, float *pos, int playMod
         int all;
 
         struct {
-#ifdef TARGET_PS3
-            unsigned int bank : 16;
-            unsigned int num : 16;
-#else
             unsigned int num : 16;
             unsigned int bank : 16;
-#endif
         } b;
     } key;
 
@@ -1362,13 +1357,8 @@ static int _soundSeDefPlay(int kind, unsigned int owner, float *pos, int playMod
         int all;
 
         struct {
-#ifdef TARGET_PS3
-            unsigned int bank : 16;
-            unsigned int num : 16;
-#else
             unsigned int num : 16;
             unsigned int bank : 16;
-#endif
         } b;
     } key;
 

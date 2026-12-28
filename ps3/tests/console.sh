@@ -9,11 +9,12 @@
 # WORK=N: with PART and STATE, logs what the PPU did for each list and each disc read, and each draw of frames N to N+7 and N+664 to N+671; PART=80 leaves out no frame.
 # ROOMS=1: with PART, draws the last of each PART frames in 7 ways and logs times and pixels, see gs.c; ROOMS=3: only 3 ways. Both log each sprite once.
 # COUNT=0: shadow volumes without the stencil, see src/gs.c.
+# SOUNDS=1: logs the sounds the game starts and the commands to the sound driver.
 # SHOT=N[,N...]: saves the pictures of those game frames.
 cd "$(dirname "$0")/.."; P=${PS3DEV:-$HOME/ps3dev}; O=build/console
 mkdir -p $O
-$P/ppu/bin/powerpc64-ps3-elf-gcc -O2 -mcpu=cell -std=gnu99 -DTIMED=${TIMED:-0} -DSTEP=${STEP:-2} -DSTAGE=${STAGE:-0} -DSTATE=${STATE:-0} -DSHOT=${SHOT:--1} -DRECORD=${RECORD:-0} -DFROM=${FROM:-0} -DPART=${PART:-0} ${BIG:+-DBIG} ${EFFECTS_ALL:+-DEFFECTS_ALL} ${ROOMS:+-DROOMS=$ROOMS} ${WORK:+-DWORK=$WORK} ${BEEP:+-DBEEP=$BEEP} ${SECONDS_MAX:+-DSECONDS=$SECONDS_MAX} -I$P/ppu/include -c tests/console.c -o $O/console.o || exit 1
+$P/ppu/bin/powerpc64-ps3-elf-gcc -O2 -mcpu=cell -std=gnu99 -DTIMED=${TIMED:-0} -DSTEP=${STEP:-2} -DSTAGE=${STAGE:-0} -DSTATE=${STATE:-0} -DSHOT=${SHOT:--1} -DRECORD=${RECORD:-0} -DFROM=${FROM:-0} -DPART=${PART:-0} ${BIG:+-DBIG} ${EFFECTS_ALL:+-DEFFECTS_ALL} ${ROOMS:+-DROOMS=$ROOMS} ${WORK:+-DWORK=$WORK} ${SOUNDS:+-DSOUNDS} ${BEEP:+-DBEEP=$BEEP} ${SECONDS_MAX:+-DSECONDS=$SECONDS_MAX} -I$P/ppu/include -c tests/console.c -o $O/console.o || exit 1
 rm -f $O/ps3/src/{gs,screen}.o $O/strips.o # nor BIG, EFFECTS and COUNT
 rm -f $O/ico.elf # make does not know console.o
-W=; for f in write main scePadRead swapFile sceCdRead debug_TryToGetStartStage screenShrink sceDmaSend sceGsSwapDBuff sysUtilRegisterCallback; do W=$W,--wrap=$f; done
+W=; for f in write main scePadRead swapFile sceCdRead debug_TryToGetStartStage screenShrink sceDmaSend sceGsSwapDBuff sysUtilRegisterCallback mixer_mix ${SOUNDS:+mixer_tick SgSePlay}; do W=$W,--wrap=$f; done
 EXTRA="${BIG:+-DBIG} -DEFFECTS=${EFFECTS:-1} -DCOUNT=${COUNT:-1} ${ROOMS:+-DCOMMANDS=0x400000}" make -s -j${JOBS:-4} OUT=$O CHECKLINK="$O/console.o -Wl$W -llv2"

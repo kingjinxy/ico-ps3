@@ -283,7 +283,7 @@ inline void AdpcmOpen(AdpcmOpenReq *self, int no, int ch, int loopNum)
     int req;
 
     debug_StdPrintfDummy("AdpcmOpen id%d \n", no);
-    req = (no & 0xFFFF) | 0x110000;
+    req = SQ_KEY(no, 17);
     if (soundDataAreaSearch(&req) != 0) {
         self->bg = 0;
         return;
@@ -305,7 +305,7 @@ void AdpcmOpen(AdpcmOpenReq *self, int no, int ch, int loopNum)
     int req;
 
     debug_StdPrintfDummy("AdpcmOpen id%d \n", no);
-    req = (no & 0xFFFF) | 0x110000;
+    req = SQ_KEY(no, 17);
     if (soundDataAreaSearch(&req) != 0) {
         self->bg = 0;
         return;

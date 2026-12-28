@@ -1654,3 +1654,16 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Not checked:** reverb and envelope against anything but the ear; nothing against a real PS2 or PCSX2 yet. ffmpeg's decoder rounds differently from the chip, so it is no exact reference.
 - **PS3:** builds with the mixer in it, not called yet, not run.
 - **Speed on the PC:** a minute of music with reverb takes about half a second. The PPU or an SPU is to be measured.
+
+## DATE: 2026-12-28 12:46:25 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the mixer in the game; an old fault that silence had hidden
+
+- **New:** `ps3/src/audio.c` connects Sony's library to the mixer and to the PS3's audio output. Banks' headers are turned to the PS3's byte order; the library's stubs are gone.
+- **Music:** right at once in RPCS3.
+- **Effects never started.** Not a fault of the mixer: since 2026-12-23 the port built the key for finding a sound bank with its halves the wrong way round, so none was found. The
+  streams' "already open?" check and the fight music had the same fault, never turned for the PS3. Now one macro, `SQ_KEY` in `s_init.h`.
+- **Checked in RPCS3** with recording 2: all 24 effects start, tones and samples as on the PC, two runs exactly the same. The fight music's fix is not tested: no recording has a fight.
+- **PS2 build:** still matches (PAL).
+- **Speed in RPCS3 (without effects yet):** 0.25 ms for 256 samples, which last 5.33 ms; 61 of 11,341 blocks late on this PC. Says little about the PS3.
+- **Left:** a run on the PS3, which needs `SNDN2DRV.IRX` copied there first; vibration with sounds; the sound of movies; comparing with a real PS2.

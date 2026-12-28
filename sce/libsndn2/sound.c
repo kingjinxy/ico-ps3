@@ -11,6 +11,16 @@
 #include <string.h>
 #include "sound.h"
 
+/* the low byte of a number of 2 or 4 bytes, and the bit for reading past the cache */
+#ifdef TARGET_PS3
+#include "kernel.h"
+#define LOW(p, size) ((unsigned char *)(p) + (size) - 1)
+#define UNCACHED 0
+#else
+#define LOW(p, size) ((unsigned char *)(p))
+#define UNCACHED 0x20000000
+#endif
+
 /* one 0x58-byte voice slot as SgSeStop walks them: the sequence or SE that
    keyed it and its state (0 free, 1 keyed off, 2 sounding) */
 typedef struct { /* field names derived */
@@ -200,8 +210,8 @@ void _SgCalledTickProc(void)
             }
             if (*(volatile int *)seq & 0x80) {
                 *(int *)seq = *(volatile int *)seq & 0xFFFFFF7F;
-                *(char *)(seq + 0x50) = *(unsigned char *)(seq + 0x24);
-                *(char *)(seq + 0x51) = *(unsigned char *)(seq + 0x24);
+                *(char *)(seq + 0x50) = *LOW(seq + 0x24, 2);
+                *(char *)(seq + 0x51) = *LOW(seq + 0x24, 2);
                 *(int *)(seq + 4) = *(int *)(seq + 0xC);
                 if (*(volatile int *)seq & 4) {
                     *(int *)seq = *(volatile int *)seq | 8;
@@ -314,8 +324,8 @@ int _SgSeMain(int *seq)
     }
     *(int *)s = *(volatile int *)s & 0xFFFFFFD7;
     s[0x4E] = head[4][1];
-    s[0x4F] = *(unsigned char *)((char *)seq + 0x4E);
-    s[0x50] = *(unsigned char *)((char *)seq + 0x4C);
+    s[0x4F] = *LOW((char *)seq + 0x4E, 2);
+    s[0x50] = *LOW((char *)seq + 0x4C, 2);
     *(short *)(s + 0xC) = n;
     *(short *)(s + 0x10) = 0;
     *(int *)(s + 4) = *(int *)(com + 0x34);
@@ -323,9 +333,9 @@ int _SgSeMain(int *seq)
     *(int *)(s + 8) = 0;
     s[0x52] = head[1][1];
     s[0x53] = head[1][0];
-    s[0x54] = *(unsigned char *)((char *)seq + 0x18);
-    s[0x55] = *(unsigned char *)((char *)seq + 0x1A);
-    s[0x56] = *(unsigned char *)((char *)seq + 0x1C);
+    s[0x54] = *LOW((char *)seq + 0x18, 2);
+    s[0x55] = *LOW((char *)seq + 0x1A, 2);
+    s[0x56] = *LOW((char *)seq + 0x1C, 2);
     *(short *)(s + 0x16) = *(head[2] + (*(unsigned short *)((char *)seq + 0x4E) << 4) + 0x1E);
     *(short *)(s + 0x18) = head[0][1];
     *(short *)(s + 0x1A) = head[4][2];
@@ -446,8 +456,8 @@ int _SgBgmMain(int *seq)
         }
         *(int *)s = *(volatile int *)s & 0xFFFFFFDF;
         s[0x4E] = head[4][1];
-        s[0x4F] = *(unsigned char *)((char *)seq + 0x4E);
-        s[0x50] = *(unsigned char *)((char *)seq + 0x4C);
+        s[0x4F] = *LOW((char *)seq + 0x4E, 2);
+        s[0x50] = *LOW((char *)seq + 0x4C, 2);
         *(short *)(s + 0xC) = i;
         *(short *)(s + 0x10) = 0;
         *(int *)(s + 4) = *(int *)(com + 0x34);
@@ -455,7 +465,7 @@ int _SgBgmMain(int *seq)
         *(int *)(s + 8) = 0;
         s[0x52] = head[1][1];
         s[0x53] = head[1][0];
-        s[0x54] = *(unsigned char *)((char *)seq + 0x18);
+        s[0x54] = *LOW((char *)seq + 0x18, 2);
         *(short *)(s + 0x16) = *(head[2] + (*(unsigned short *)((char *)seq + 0x4E) << 4) + 0x1E);
         *(short *)(s + 0x18) = head[0][1];
         *(short *)(s + 0x1A) = head[4][2];
@@ -698,7 +708,7 @@ void _SgSetRealtimeTickProc(void)
 
                 *(short *)(s + 0x38) = n;
                 if (n != 0) {
-                    *(short *)(s + 0x1A) = _SgfadeParam(s[0x34], s[0x36], s[0x3A], s[0x38]);
+                    *(short *)(s + 0x1A) = _SgfadeParam(*LOW(s + 0x34, 2), *LOW(s + 0x36, 2), *LOW(s + 0x3A, 2), *LOW(s + 0x38, 2));
                     *(short *)(s + 0x38) = *(unsigned short *)(s + 0x38) - 1;
                 } else {
                     *(short *)(s + 0x1A) = *(unsigned short *)(s + 0x34);
@@ -715,7 +725,7 @@ void _SgSetRealtimeTickProc(void)
 
                 *(short *)(s + 0x40) = n;
                 if (n != 0) {
-                    *(short *)(s + 0x30) = _SgfadeParam(s[0x3C], s[0x3E], s[0x42], s[0x40]);
+                    *(short *)(s + 0x30) = _SgfadeParam(*LOW(s + 0x3C, 2), *LOW(s + 0x3E, 2), *LOW(s + 0x42, 2), *LOW(s + 0x40, 2));
                     *(short *)(s + 0x40) = *(unsigned short *)(s + 0x40) - 1;
                 } else {
                     *(short *)(s + 0x30) = *(unsigned short *)(s + 0x3C);
@@ -791,17 +801,17 @@ int _SgSetRealtimeVolume(int *seq)
     case 1:
         base = (unsigned char *)*(
             int *)(*(int *)_SgGetVabContext(*(unsigned short *)((char *)seq + 0x18)) + 0x40);
-        *base = *((unsigned char *)seq + 0x34);
+        *base = *LOW((unsigned char *)seq + 0x34, 4);
         break;
     case 2:
         base = (unsigned char *)seq[2];
         if (*(int *)((char *)seq + 0x30) == 0xFFFF) {
-            *base = *((unsigned char *)seq + 0x34);
+            *base = *LOW((unsigned char *)seq + 0x34, 4);
         }
         if (*(int *)((char *)seq + 0x38) != 0) {
             for (i = 0; i < 0x10; i++) {
                 if ((*(int *)((char *)seq + 0x38) >> i) & 1) {
-                    *(char *)(base + (i << 4) + 0x1E) = *((unsigned char *)seq + 0x3C);
+                    *(char *)(base + (i << 4) + 0x1E) = *LOW((unsigned char *)seq + 0x3C, 4);
                 }
             }
         }
@@ -1865,7 +1875,7 @@ void _SgInit(int hot)
     void *seq = _SgGetSeqContext(0);
     int i;
 
-    sgIop2EeContext = (char *)((int)sgIop2EeBuf | 0x20000000);
+    sgIop2EeContext = (char *)((int)sgIop2EeBuf | UNCACHED);
     buf[0] = 0x1E;
     buf[1] = hot;
     buf[4] = 0;
@@ -2001,6 +2011,9 @@ int SgGetDmaTransferStatus(int mode)
     if (mode != 0) {
         if (mode == 1) {
             while (i2e[0x1C0 / 4] != com[0x48 / 4]) {
+#ifdef TARGET_PS3
+                kernelIdle(); /* nothing interrupts this loop: the sound thread needs its turn */
+#endif
                 ;
             }
             ret = 1;
@@ -2695,7 +2708,7 @@ int SgStAdpcmOpen(void *req)
      * places a write of the record between those reads; the reads
      * themselves are plain. */
     __asm__("" : "=m"(*(struct { int w[6]; } *)p));
-    b0 = *(unsigned char *)p;
+    b0 = *LOW(p, 4);
     v4 = *(int *)(p + 4);
     v10 = *(int *)(p + 0x10);
     v14 = *(int *)(p + 0x14);

@@ -58,6 +58,12 @@ int soundOutputModeGet(void);
 int soundReverbDepthGet(void);
 int soundBufAdpcmChAlloc(SqEntry *self, int *chp);
 void soundBufAdpcmFree(SqEntry *self);
+/* a SqEntry's num and bank as the one number soundDataAreaSearch compares */
+#ifdef TARGET_PS3
+#define SQ_KEY(num, bank) ((num) << 16 | (bank))
+#else
+#define SQ_KEY(num, bank) (((num) & 0xFFFF) | (bank) << 16)
+#endif
 SqEntry *soundDataAreaSearch(int *pk);
 SqEntry *soundDataAreaGet(int no, int bank, int mode, int seg);
 SqEntry *soundHDDataSet(void *hd, int no, int bank, int mode, int seg);

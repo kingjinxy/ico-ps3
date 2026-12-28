@@ -30,7 +30,7 @@ static void fightSoundProcessMain(void)
     int cond = 0;
     int step;
 
-    req = 0x110001;
+    req = SQ_KEY(1, 17);
     fightSnd.handle = soundDataAreaSearch(&req);
     if (fightSnd.handle == 0) {
         fightSnd.volume = 0;
@@ -99,11 +99,11 @@ static void fightSoundProcessMain(void)
     int cond = 0;
 #ifdef VERSION_JUN26
 
-    req = 0x110004;
+    req = SQ_KEY(4, 17);
 #else
     int step;
 
-    req = 0x110001;
+    req = SQ_KEY(1, 17);
 #endif
     fightSnd.handle = soundDataAreaSearch(&req);
     if (fightSnd.handle == 0) {
