@@ -115,17 +115,26 @@ static inline u32 color16(const u8 *p, u64 texa)
     return a << 24 | (c & 31) << 19 | (c >> 5 & 31) << 11 | (c >> 10 & 31) << 3;
 }
 
-static void convert(u32 *out, int w, int h, const Upload *up, u64 tex0, u32 palette, u8 *alpha, u8 (*peaks)[PARTS])
+/* the palette's colours; are all of them grey, with one alpha? */
+static int decode(u32 *colors, u64 tex0, u32 palette)
 {
-    const u8 *in = (u8 *)(u64)up->image;
-    u32 colors[256];
-    int x, y, i, psm = BITS(tex0, 20, 6), n = psm == 0x14 ? 16 : 256, partW = w > PARTS ? w / PARTS : 1, partH = h > PARTS ? h / PARTS : 1;
-    u32 across = 0, down = 0, bit, atX, atY; /* which bits of a pixel's place in the RSX's order are x's and y's: in turns, then the longer side's */
+    int i, n = BITS(tex0, 20, 6) == 0x14 ? 16 : 256, grey = 1;
 
-    for (i = 0; palette && i < n; i++) {
+    for (i = 0; i < n; i++) {
         int at = n == 16 ? i + BITS(tex0, 56, 5) * 16 : (i & ~0x18) | (i & 8) << 1 | (i & 16) >> 1;
         colors[i] = BITS(tex0, 51, 4) ? color16((u8 *)(u64)palette + 2 * at, regs[TEXA]) : argb(((u32 *)(u64)palette)[at]);
+        grey &= colors[i] == (colors[0] & 0xFF000000) + (colors[i] & 255) * 0x010101;
     }
+    return grey;
+}
+
+/* bytes: one for each pixel, all its colours */
+static void convert(u32 *out, int w, int h, const Upload *up, u64 tex0, const u32 *colors, int bytes, u8 *alpha, u8 (*peaks)[PARTS])
+{
+    const u8 *in = (u8 *)(u64)up->image;
+    int x, y, i, psm = BITS(tex0, 20, 6), partW = w > PARTS ? w / PARTS : 1, partH = h > PARTS ? h / PARTS : 1;
+    u32 across = 0, down = 0, bit, atX, atY; /* which bits of a pixel's place in the RSX's order are x's and y's: in turns, then the longer side's */
+
     for (i = bit = 1; i < w || i < h; i <<= 1) {
         if (i < w) {
             across |= bit, bit <<= 1;
@@ -144,7 +153,11 @@ static void convert(u32 *out, int w, int h, const Upload *up, u64 tex0, u32 pale
             u32 color = psm == 0x14 ? colors[in[i >> 1] >> (i & 1) * 4 & 15] : psm == 0x13 ? colors[in[i]] : psm == 0 ? argb(((u32 *)in)[i])
                       : psm == 1 ? BITS(regs[TEXA], 0, 8) << 24 | in[3 * i] << 16 | in[3 * i + 1] << 8 | in[3 * i + 2]
                                  : color16(in + 2 * i, regs[TEXA]);
-            out[atY | atX] = color;
+            if (bytes) {
+                ((u8 *)out)[atY | atX] = color;
+            } else {
+                out[atY | atX] = color;
+            }
             widen(alpha, color >> 24);
             highest = color >> 24 > highest ? color >> 24 : highest;
             if (peaks && ((x + 1) % partW == 0 || x + 1 == (int)up->w)) {
@@ -240,12 +253,16 @@ static Target *drawInto(u64 frame)
     return t;
 }
 
+enum { GREY = GCM_TEXTURE_REMAP_MODE(GCM_TEXTURE_REMAP_ORDER_XYXY, GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_COLOR_B,
+                                     GCM_TEXTURE_REMAP_TYPE_ONE, GCM_TEXTURE_REMAP_TYPE_REMAP, GCM_TEXTURE_REMAP_TYPE_REMAP, GCM_TEXTURE_REMAP_TYPE_REMAP) }; /* all colours from the byte */
+
 static gcmTexture *texture(u64 tex0)
 {
     static gcmTexture drawnTexture;
     Target *from = targetAt(BITS(tex0, 0, 14), BITS(tex0, 14, 6) * 64);
     Upload *up = &uploads[BITS(tex0, 0, 14)];
-    int w = 1 << BITS(tex0, 26, 4), h = 1 << BITS(tex0, 30, 4), psm = BITS(tex0, 20, 6), i, old = -1, levels = 1, size = w * h;
+    int w = 1 << BITS(tex0, 26, 4), h = 1 << BITS(tex0, 30, 4), psm = BITS(tex0, 20, 6), i, old = -1, levels = 1, size = w * h, bytes;
+    static u32 colors[256];
     Upload *smaller[4] = {up};
     u32 palette = psm == 0x13 || psm == 0x14 ? uploads[BITS(tex0, 37, 14)].image : 0, sum = 0, look = BITS(tex0, 20, 14) | BITS(tex0, 51, 10) << 14;
     Texture *t;
@@ -312,13 +329,19 @@ static gcmTexture *texture(u64 tex0)
             memcpy(seenAlpha, t->alpha, 2), seenPeaks = t->peaks;
             return &t->t;
         }
-        if (!t->image && t->t.width == w && t->t.height == h && t->t.mipmap == levels) {
+    }
+    /* a grey texture with one alpha: a byte for each pixel is a quarter for the RSX to read; draw() gives the alpha */
+    bytes = palette && decode(colors, tex0, palette) && levels == 1 && up->w >= w && up->h >= h;
+    for (i = 0; i < textureCount; i++) {
+        t = &textures[i];
+        if (!t->image && t->t.width == w && t->t.height == h && t->t.mipmap == levels && (t->t.remap == GREY) == bytes) {
             old = i;
         }
     }
+    size *= bytes ? 1 : 4;
     t = &textures[old < 0 ? textureCount : old];
     if (old < 0) {
-        void *pixels = textureCount < TEXTURES ? rsxMemalign(128, size * 4) : NULL;
+        void *pixels = textureCount < TEXTURES ? rsxMemalign(128, size) : NULL;
         while (!pixels) { /* full: without the one not used for longest; the RSX is done with all but this list's */
             for (i = 0, t = textures; i < textureCount; i++) {
                 if (textures[i].list < t->list) {
@@ -333,28 +356,30 @@ static gcmTexture *texture(u64 tex0)
             gsWork.thrown++;
             *t = textures[--textureCount];
             t = &textures[textureCount];
-            pixels = rsxMemalign(128, size * 4);
+            pixels = rsxMemalign(128, size);
         }
         t->pixels = pixels;
         textureCount++;
         rsxAddressToOffset(t->pixels, (u32 *)&i);
         t->t = plainTexture(w, h, i);
-        t->t.format = 0x80 | GCM_TEXTURE_FORMAT_A8R8G8B8 | GCM_TEXTURE_FORMAT_SWZ;
+        t->t.format = 0x80 | (bytes ? GCM_TEXTURE_FORMAT_B8 : GCM_TEXTURE_FORMAT_A8R8G8B8) | GCM_TEXTURE_FORMAT_SWZ;
+        t->t.remap = bytes ? GREY : t->t.remap;
         t->t.pitch = 0;
         t->t.mipmap = levels;
     }
     t->list = screenSent;
     t->image = up->image, t->palette = palette, t->sum = sum, t->look = look, t->texa = regs[TEXA] ^ regs[TEXA] >> 32;
     u64 began = ticks();
-    memset(t->pixels, 0, size * 4);
+    memset(t->pixels, 0, size);
+    gsWork.bytes += size;
     t->alpha[0] = 255, t->alpha[1] = 0;
     memset(t->peaks, 0, sizeof t->peaks);
     for (i = size = 0; i < levels; i++) {
         int wide = w >> i ? w >> i : 1, high = h >> i ? h >> i : 1;
-        convert((u32 *)t->pixels + size, wide, high, smaller[i], tex0, palette, t->alpha, i ? NULL : t->peaks);
+        convert((u32 *)t->pixels + size, wide, high, smaller[i], tex0, colors, bytes, t->alpha, i ? NULL : t->peaks);
         size += wide * high;
     }
-    gsWork.textureTime += ticks() - began, gsWork.textures++, gsWork.bytes += size * 4;
+    gsWork.textureTime += ticks() - began, gsWork.textures++;
     rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
     memcpy(seenAlpha, t->alpha, 2), seenPeaks = t->peaks;
     return &t->t;
@@ -901,6 +926,8 @@ static void draw(const Model *model)
         c[0][2] = BITS(reg(TEX1), 5, 1);
         if (!BITS(tex0, 34, 1)) {
             c[3][2] = 0, c[3][3] = 128;
+        } else if (t->remap == GREY) {
+            c[3][2] = 0, c[3][3] = seenAlpha[0];
         } else if (BITS(tex0, 20, 6) == 1 && !BITS(regs[TEXA], 15, 1)) {
             c[3][2] = 0, c[3][3] = BITS(regs[TEXA], 0, 8);
         } else if (t->format & GCM_TEXTURE_FORMAT_LIN && BITS(tex0, 20, 6) < 2) { /* drawn: 255 for 128 */
@@ -943,7 +970,7 @@ static void draw(const Model *model)
     copies[into - targets].rows = 0; /* main memory has it as it was before */
     /* sprites that only add to the picture, whatever the depth */
     dust = way == 0 && !model && textured && !over && !depthOn && (!onAlpha || fail == 1) && BITS(regs[PRIM], 0, 3) == 6 && BITS(regs[PRIM], 6, 1)
-        && BITS(reg(ALPHA), 0, 8) == 0x48 && BITS(tex0, 34, 3) == 1 && seenPeaks && !BITS(test, 14, 1) && target->wide == WIDTH
+        && BITS(reg(ALPHA), 0, 8) == 0x48 && BITS(tex0, 34, 3) == 1 && seenPeaks && t->remap != GREY && !BITS(test, 14, 1) && target->wide == WIDTH
         && used - first <= 4 * SPRITES;
     copy = dust ? enlarged(t, (used - first) / 4, clamp) : NULL;
     if (into->page == 0x142 && !over) {

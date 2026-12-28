@@ -1467,3 +1467,18 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **RPCS3 stood still** in the first try: something else on this PC connected to its debugger port (127.0.0.1:2345), which pauses the game. My test settings now have no such port.
 - **Anisotropic filtering:** a later option, see PLAN.md. `gs.c` chooses the texture size by distance as the PS2 does (`TXL`), and most textures have only one size.
 - **Left:** grey textures with one byte for each texel, first in RPCS3.
+
+## DATE: 2026-12-28 09:12:48 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: grey textures with one byte for each texel
+
+- **What:** a texture whose whole palette is grey with one alpha, and that has only its full size, goes to the RSX as B8: one byte, spread to the three colours by the remap. `draw()` gives its alpha, as for textures without one. Others stay at four bytes.
+  `texture()` now works out the palette once for each texture (`decode()`), not in `convert()`. The dust's own way leaves such textures out.
+- **RPCS3**, old and new version, all pixels equal: 11045, 12325 and 12405 at 512x448 and 960x720; 800 (black), 1600, 2400, 3200, 4800, 6400, 8000, 9600 and 10400 at 512x448.
+- No change under `ico2/` or `sce/`.
+- **RPCS3, once more:** all eight mist layers of stage 40 and some other models use the one-byte form (logged).
+- **Two console runs** (user's OK, unsupervised), 960x720 and 512x448: DONE; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel at both sizes.
+- **The eight layers did wait for their texture:** 3.45 to 2.0 ms a frame at 960x720, 1.87 to 0.8 at 512x448. Other models as before.
+- **Stage 40's median:** 24.7 to 23.1 ms at 960x720 (over 33.3 ms: 325 to 293 of 1800 frames), 11.7 to 10.7 at 512x448 (over 16.7 ms: 163 to 35). Stages 45 and 3 as before. After the dust in all: 21.4 to 20.3 and 9.7 to 9.1 ms.
+- **For 1440x1080** in a straight line: 41 ms (median) after the dust, before 43. An estimate.
+- **Left:** what the 293 frames of stage 40 over 33.3 ms at 960x720 have in common.
