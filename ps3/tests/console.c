@@ -99,6 +99,10 @@ void __real_mixer_mix(short *out, int count);
 void __wrap_mixer_mix(short *out, int count)
 {
     int i;
+#ifdef SILENT
+    memset(out, 0, count * 4);
+    return;
+#endif
     __real_mixer_mix(out, count);
     for (i = 0; i < count * 4; i++) {
         heard[(heardIn + i) % sizeof heard] = ((char *)out)[i];

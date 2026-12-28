@@ -1667,3 +1667,33 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **PS2 build:** still matches (PAL).
 - **Speed in RPCS3 (without effects yet):** 0.25 ms for 256 samples, which last 5.33 ms; 61 of 11,341 blocks late on this PC. Says little about the PS3.
 - **Left:** a run on the PS3, which needs `SNDN2DRV.IRX` copied there first; vibration with sounds; the sound of movies; comparing with a real PS2.
+
+## DATE: 2026-12-28 13:06:15 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: sound on the PS3
+
+- **Committed and pushed:** the mixer in the game (`9b808ead3`).
+- **Run on the PS3:** recording 2 at real speed with sound, after the same build ran in RPCS3. Ended by itself. `SNDN2DRV.IRX` is now in the console's `/dev_hdd0/ico/`.
+- **Sound:** 24 effects started, the same number as in RPCS3; music as there. The last effects differ, because at real speed the pad script drifts against the game. Judged from the saved sound, nobody listened at the console.
+- **Mixing:** 1.54 ms for 5.33 ms of sound, at most 4.23, 1 of 94,536 blocks late. About 29% of one PPU thread, on the console's side of what RPCS3 cannot tell (0.25 ms there).
+- **Too slow in places:** 30 FPS in stage 1 and most of 41, but stretches of 42, 43, 45 and 40 at 15 to 24 FPS. Older runs were not at real speed, so they do not say whether the mixer
+  causes it. To find out: the same run without mixing.
+- **Left:** that run; cheaper mixing; sound of movies; vibration; the fight music; a comparison with a real PS2.
+
+## DATE: 2026-12-28 13:20:04 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the mixer is what slows the game
+
+- **New test option:** `SILENT=1` of `ps3/tests/console.sh` mixes nothing; everything else runs.
+- **Run on the PS3:** as the one before, without mixing. The boy ends within a unit of the same place, so the two compare well.
+
+| Stage | Mean with mixing | Without | Frames in stretches over 40 ms, with | Without |
+|---|---|---|---|---|
+| 42 | 36.6 ms | 33.7 | 24% | 0% |
+| 43 | 41.5 | 33.6 | 32% | 0% |
+| 45 | 39.5 | 33.7 | 21% | 1% |
+| 3 | 35.6 | 35.7 | 21% | 21% (just after loading) |
+
+- **Result:** without mixing the game holds 30 FPS in all these rooms, apart from moments after loading. So the graphics are not the cause.
+- **Not told apart:** without mixing, music does not move on either, so its disc reads are missing too, as is the saving of the sound by the test itself.
+- **Left:** make mixing cheaper, then move it off the PPU.

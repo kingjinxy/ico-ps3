@@ -110,11 +110,16 @@ exactly mix in each tick instead. `ps3/src/disc.c` gives the driver's side 2 MB 
 
 Checked in RPCS3 with recording 2 (464 s of sound): one piece of music matches the PC mixer to 0.9999, the others come in the right order; all 24 sound effects start, their
 47 tones match the PC's, and in 8 of 10 looked at the sound itself is found at its place (one has volume 0, one is a quiet loop among three like it).
-Two runs give the same sound, byte for byte. Not run on the PS3 yet.
+Two runs give the same sound, byte for byte.
+
+On the PS3 (2026-12-28, recording 2 at real speed, 505 s): the same sound as in RPCS3 where the two can be compared (most stretches 0.94 to 1.0), nothing clipped, 1 of 94,536 blocks
+late. **Mixing takes 1.54 ms for each 5.33 ms of sound, at most 4.23:** about 29% of one PPU thread. **It slows the game:** in stages 42, 43 and 45
+21 to 32% of the frames were in stretches slower than 40 ms (up to 67). The same run without mixing (`SILENT=1`): 0, 0 and 1%, means 33.6 to 33.7 ms. That run also lacks the disc
+reads for music, which then does not move on, and the saving of the sound to a file; how much those take is not measured.
 
 ## Open
 
-- Where the mixer runs: the graphics use all six SPUs for a part of each frame. To be measured.
+- Where the mixer runs: on the PPU now, at 29% of a thread. The graphics use all six SPUs for a part of each frame.
 - How the chip rounds: after psx-spx (the PS1's chip) for now, to be compared with the real PS2. The smoothing table is the same there and in PCSX2, the reverb's settings
   are the same there and in the disc's `LIBSD.IRX`.
 - The reverb and the envelope have no check of their own yet, only by ear and against a real PS2 or PCSX2 later.
