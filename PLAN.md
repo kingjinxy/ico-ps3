@@ -118,9 +118,10 @@ only rounds to nearest). SPU single precision also rounds toward zero, which sui
    pictures, depth and blending first.
    *Done when:* the first room looks right on the PS3, and question 3 has an answer for at least one VU1 program.
 6. **Sound, movies, saves.** Only for a full port.
-   Sound started 2026-12-28: `docs/sound.md`. Music and effects play in the game on the PS3. Mixing takes 9% of a PPU thread and no longer slows the game; an SPU later, if 60 FPS needs it. Next: movies' sound.
+   Sound started 2026-12-28: `docs/sound.md`. Music and effects play in the game on the PS3. Mixing takes 9% of a PPU thread and no longer slows the game; an SPU later, if 60 FPS needs it.
    **Later option, off by default** (user, 2026-12-28): the reverb at the full 48 kHz instead of the chip's 24 kHz, once the original is compared with a real PS2. Delays doubled and the reflections' filter
    worked out anew, so it is close to the PS2's sound but not the same: a little brighter. Saves the filters down to 24 kHz and back.
+   Movies started 2026-12-28: `docs/movies.md`. The PS3's own decoder; fields one after the other, a finer mix of both as a later option. The decoder works on the PS3 (4.1 ms a picture, alone); next the player around it.
 
 ## Side track: the recompiler
 

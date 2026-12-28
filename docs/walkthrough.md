@@ -1711,3 +1711,16 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **PS3, recording 2 at real speed:** 0.46 ms for each 5.33 ms of sound (before 1.54), at most 1.01, 1 of 88,282 blocks late. Stages 42, 43 and 45: means 33.6 to 33.7 ms, no
   stretches over 40 ms, as in the run without mixing. This run read the music from disc and saved the sound too, so neither matters. Slow moments just after loading are left, also without sound.
 - **Left on the console:** this version, with sound, to listen to.
+
+## DATE: 2026-12-28 14:00:57 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: movies, a plan and a test of the PS3's decoder
+
+- **Committed and pushed:** the cheaper mixer (`a343a295e`).
+- **Looked at:** the trailer (really interlaced; the footage is the game's 640x448 inside black edges), the game's player, the PS3's `libvdec`. Plan and decisions: `docs/movies.md`.
+- **New:** `ps3/tests/movie.c` and `movie.py`, the decoder alone, compared with ffmpeg.
+- **RPCS3:** all 4,123 pictures, with RPCS3's replacement and with Sony's own decoder from the firmware. Sony's differs from ffmpeg by at most 4 of 255.
+- **Corrected:** the game's player does not soften fields, as first said; it copies them line for line.
+- **PS3:** all 4,123 pictures in 19.9 s with one SPU, 4.1 ms each without saving; the saved ones equal those of Sony's decoder in RPCS3, byte for byte. Longest wait 198 ms, not looked into.
+- **Console afterwards:** the game version with sound is back in ICOBOOT, not started.
+- **Left:** the player around the decoder, see `docs/movies.md`; the decoder beside the game's SPU threads.
