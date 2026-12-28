@@ -34,7 +34,7 @@ enum { /* registers; those for the second context follow at + 1 */
 typedef struct { u32 image, w, h, psm; } Upload;
 typedef struct { float x, y, z, u, v; u8 color[4]; float normal[4]; } __attribute__((aligned(8))) ModelVertex; /* 40 bytes */
 typedef struct { ModelVertex v; float bones[4]; } __attribute__((aligned(8))) BodyVertex; /* 56 bytes; which bone * 4, its weight, twice */
-typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; u8 alpha[2]; } Model; /* count -1: to be made anew; alpha: lowest, highest */
+typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; u8 alpha[2], color[4], colors; } Model; /* count -1: to be made anew; alpha: lowest, highest; color: the first, colors: others too */
 typedef struct { u32 page, wide, height, at; int live; } Target; /* FRAME's FBP; live: not overwritten by a texture since */
 typedef struct { u32 image, palette, sum, look, texa, list; void *pixels; gcmTexture t; u8 alpha[2], peaks[PARTS][PARTS]; } Texture; /* list: the last one that used it; alpha: lowest, highest; peaks: the highest in each part, see sprinkle() */
 
@@ -51,13 +51,13 @@ static Upload uploads[1 << 14]; /* by place in the GS's memory */
 static Texture textures[TEXTURES];
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[15];
+static u32 verticesAt, programAt[16];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[15] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
-                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp};
+static unsigned char *const programs[16] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
+                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -475,9 +475,11 @@ static void blend(float *factor, int exact)
     rsxSetBlendEquation(rsx, src < 0 && D != 0 ? GCM_FUNC_REVERSE_SUBTRACT : GCM_FUNC_ADD, GCM_FUNC_ADD);
 }
 
+enum { LAYER = 13 }; /* layer.fp: programs[LAYER + 2] */
+
 static void mode(int model)
 {
-    rsxVertexProgram *vp = model == 2 ? (rsxVertexProgram *)body_vp : model == 1 ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
+    rsxVertexProgram *vp = model == 2 ? (rsxVertexProgram *)body_vp : model == 1 || model == LAYER ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
     int pixels = model > 3 ? model + 2 : model == 3 ? 3 : !!model;
     void *code;
     u32 bytes;
@@ -489,7 +491,7 @@ static void mode(int model)
     if (model != 2) {
         rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX7, 0, 0, 0, 0, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     }
-    if (model == 1 || model == 2) {
+    if (model == 1 || model == 2 || model == LAYER) {
         return; /* the vertices are set for each model */
     }
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_POS, 0, verticesAt, sizeof(Vertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
@@ -974,6 +976,10 @@ static void draw(const Model *model)
         return;
     }
     screenRoom();
+    if (way == 1 && textured && !model->colors && !numbers[23][0] && !numbers[23][1] && numbers[23][2] == 1
+        && (c[3][2] == 0 || seenAlpha[0] == seenAlpha[1])) {
+        way = LAYER;
+    }
     if (modelProgram != way) {
         mode(way);
     }
@@ -1019,6 +1025,15 @@ static void draw(const Model *model)
     blend(c[4], exact);
     if (model) {
         c[4][0] /= 128, c[4][1] /= 128;
+    }
+    if (way == LAYER) { /* what mesh.fp works out for each pixel */
+        float a = floorf((seenAlpha[0] * c[3][2] + c[3][3]) * model->color[3] / 128 + 1 / 256.0f);
+        a = a > 255 ? 255 : a;
+        for (i = 0; i < 3; i++) {
+            c[1][i] = model->color[i] / 128.0f;
+        }
+        c[1][3] = 1 / 256.0f;
+        c[4][0] = a * c[4][0] + c[4][1], c[4][1] = 1 / 256.0f, c[4][3] = a / 128;
     }
     if (way == 8) {
         const u8 *color = recent[0].color;
@@ -1339,7 +1354,7 @@ static void copy(Model *m, const u32 *from, int quads)
         m->vertices = modelUsed, m->room = bytes;
         modelUsed += bytes;
     }
-    m->alpha[0] = 255, m->alpha[1] = 0;
+    m->alpha[0] = 255, m->alpha[1] = 0, m->colors = 0;
     to = (u64 *)(modelBytes + m->vertices);
     index = (u16 *)(modelBytes + m->vertices + vertices * size);
     m->indices = m->vertices + vertices * size;
@@ -1352,6 +1367,10 @@ static void copy(Model *m, const u32 *from, int quads)
             union { BodyVertex b; ModelVertex v; u64 parts[7]; } new = {{{v[0], v[1], v[2], st[0], st[1], {color[0], color[1], color[2], color[3]}, {0, 0, 0, 0}}}};
 
             widen(m->alpha, new.v.color[3]);
+            if (!i) {
+                memcpy(m->color, new.v.color, 4);
+            }
+            m->colors |= memcmp(m->color, new.v.color, 4) != 0;
             if (each > 3 - cloth) {
                 memcpy(new.v.normal, v + 4, 16);
             }

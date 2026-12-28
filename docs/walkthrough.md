@@ -1435,3 +1435,26 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **For 1440x1080** in a straight line: 43 ms (median) after the dust, before today's character and SPU changes 47. An estimate.
 - **Mistake:** both ideas went into one test, so it took two more runs to tell them apart.
 - **Left:** largest now at 960x720, besides the dust: models that blend in stage 40 (mist), 8.2 ms a frame there.
+
+## DATE: 2026-12-28 07:53:33 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: a shorter pixel program for mist layers of one colour
+
+- **What stage 40's mist is** (logs of 2026-12-27, 960x720): the same four models of 24 corners, drawn twice: added to the picture (strength 9 or 10 of 128), then taken off (4 or 5). Eight layers of about 0.17 million pixels and 0.45 ms each,
+  2.5 ns a pixel; in some frames also one of 96 corners over the whole picture, 1.3 ms.
+- **Not done: adding and taking off in one pass.** The PS2 stops at white in between, so bright pixels would come out brighter.
+- **`layer.fp`:** 15 instructions, `mesh.fp` 24. For models whose corners all have one colour (at most 128), without light, with a texture of one alpha: colour, alpha and blend factor are then known before. Everything else keeps `mesh.fp`.
+- **Checked on this PC:** `ps3/tests/programs.py` compares it with `mesh.fp`: 24 rounds of random pixels, none different; a planted error is caught.
+- No change under `ico2/` or `sce/`.
+- **Two console runs** (user's OK), 960x720 and 512x448: DONE, game state and pictures the same, but nothing gained: no model used the new program. Stage 40's layers have one colour, no light and one alpha as hoped,
+  but the colour is 255 (the full-screen one e8edef), not at most 128 as I had assumed.
+- **Now** any colour: one more instruction stops at 255 as the PS2 does, 16 in all. On this PC again 24 rounds, none different; without that instruction the test fails.
+- **RPCS3 first from now on today** (user: the PS3 is unsupervised). Old and new version with session 2's pad script, 6 of every 80 frames from 11040, 512x448 and 960x720, 42 to 54 s each: pictures 11045, 12325 and 12405 (stage 40)
+  equal in every pixel, and `layer.fp` in use for 249 logged draws, about 9 a frame. Software drawing, so no times.
+- **Two console runs** (user's OK, unsupervised), 960x720 and 512x448: DONE; game state the same in all 13,724 frames, pictures 10360, 10386, 11046 and 13606 equal to the pixel at both sizes.
+- **A small gain, much less than hoped:** the layer over the whole picture 1.31 to 0.84 ms (960x720) and 0.44 to 0.28 (512x448), as the shorter program would suggest. The eight layers together only 3.5 to 3.45 and 2.08 to 1.86 ms.
+  Stage 40's median: 0.0 ms less at 960x720; 0.16 at 512x448, where 163 of 1800 frames are over 16.7 ms, before 196. My guess was 1 to 2 ms at 960x720.
+- **So the eight layers do not wait for the pixel program.** They read a 16-colour texture of 256x256 that has only its full size (MXL 0), the full-screen one reads 32x32. So texels of neighbouring pixels most likely lie far apart, and
+  the RSX waits for its memory. The test of 2026-12-27 with the smallest size saved nothing in stage 40 because there is no smaller one. Not shown yet. Smaller sizes would change the pixels: the PS2 reads the full size too.
+- **Idea, not built:** the RSX gets each texel as 4 bytes. If the texture is grey with one alpha, one byte (B8, spread by the remap) holds the same, a quarter of the memory. Whether it is grey is to be looked up first.
+- **Left:** that.

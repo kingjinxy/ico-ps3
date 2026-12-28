@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Runs pixel programs (ps3/src/*.fp) on this PC, to compare a new one with the one it replaces on random pixels:
-color.fp with flatexact.fp, dust.fp with gs.fp, shadow.fp with exact.fp three times, fogged.fp with fog.fp and then sharpexact.fp. The arithmetic is 32-bit floats, as the RSX's registers; its rounding may differ in the last bit.
+color.fp with flatexact.fp, dust.fp with gs.fp, shadow.fp with exact.fp three times, fogged.fp with fog.fp and then sharpexact.fp, layer.fp with mesh.fp. The arithmetic is 32-bit floats, as the RSX's registers; its rounding may differ in the last bit.
 programs.py [ROUNDS SEED [OLD mesh.fp]]; SRC: another folder with the programs."""
 import os, re, sys
 import numpy as np
@@ -152,6 +152,22 @@ def main():
             mesh = int((store(under, old, 0) != store(under, new, 0)).any(1).sum())
             print('mesh', mesh)
             bad += mesh
+        q = rnd.uniform(1, 500, n).astype(F)  # layer.fp with mesh.fp, one colour and one alpha all over
+        color = rnd.integers(0, 256, 4) if k % 4 else np.array([255, 255, 255, 127])
+        tex = {0: rnd.integers(0, 256, (4, 64, 64, 4))}
+        tex[0][..., 3] = rnd.integers(0, 256) if k % 3 else 128
+        at = np.concatenate([rnd.uniform(-900, 900, (n, 2)), K(1, 1)[:, :1], q[:, None]], 1).astype(F)
+        has, (fx, fy) = k % 5 > 0, [(0, 9), (1, 0), (0, 64), (0, 4), (0, 128), (-1, 128)][k % 6]
+        z, w = (1, 0) if has else (0, 128)
+        tc = {0: at, 1: (np.array(color / 255)[None] * q[:, None]).astype(F), 2: K(1 / 64, 1 / 128, -3.5, 0), 4: K(255, .5, 1 / 255, 1 / 128), 5: K(1 / 128, e, z, w), 6: K(fx / 128, fy / 128, 255, 1 / 16)}
+        old = run('mesh.fp', tc, None, tex, n)
+        a = min(np.floor((tex[0][0, 0, 0, 3] * z + w) * color[3] / 128 + e), 255)
+        tc[3], tc[6] = K(*color[:3] / 128, e), K(a * (fx / 128) + fy / 128, e, 255, a / 128)
+        new = run('layer.fp', tc, None, tex, n)
+        layer = int((store(under, old, 0) != store(under, new, 0)).any(1).sum())
+        if layer or not k:
+            print('layer different', layer)
+        bad += layer
         if flat or shadow:
             print('round', k, 'different: color', flat, 'shadow', shadow, 'most', np.abs(old - new).max())
         bad += flat + shadow
