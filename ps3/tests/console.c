@@ -328,6 +328,26 @@ int __wrap_sceCdStRead(int sectors, u32 to, int mode, u32 error)
     return r;
 }
 
+/* how long the RSX draws at each half picture: from when the TV has let go of the buffer. The last 8 are kept, as some still wait for the RSX. */
+static int fields = -1; /* drawn so far; -1: not in movieField() */
+static void movieStamp(int i)
+{
+    extern gcmContextData *rsx;
+
+    rsxSetWaitForIdle(rsx);
+    *rsx->current++ = 0x00041800; /* as in stamp() */
+    *rsx->current++ = 0x01000000 | i * 16;
+}
+
+void __real_gcmSetWaitFlip(gcmContextData *context);
+void __wrap_gcmSetWaitFlip(gcmContextData *context)
+{
+    __real_gcmSetWaitFlip(context);
+    if (fields >= 0) {
+        movieStamp(940 + fields % 8 * 2);
+    }
+}
+
 extern void *screenTv(unsigned int *bytes);
 void __real_movieField(int odd);
 void __wrap_movieField(int odd)
@@ -339,10 +359,30 @@ void __wrap_movieField(int odd)
     s32 to;
     u64 done;
 
+    extern gcmContextData *rsx;
+    extern u32 screenSent;
+    extern int movieDropped;
+    static int drawn, counted;
+    static float sum, most;
+    u32 before = screenSent;
+    char s[100];
+
+    fields = drawn;
     __real_movieField(odd);
+    fields = -1;
+    if (screenSent != before) {
+        movieStamp(941 + drawn % 8 * 2);
+        rsxFlushBuffer(rsx);
+        if (++drawn >= 8) {
+            float t = (gcmGetTimeStamp(941 + drawn % 8 * 2) - gcmGetTimeStamp(940 + drawn % 8 * 2)) / 1e6f;
+            sum += t;
+            most = t > most ? t : most;
+            counted++;
+        }
+    }
     if (n % 300 == 0) {
-        extern int movieDropped;
-        put(name, sprintf(name, "field %d: %d dropped\n", n, movieDropped));
+        put(s, sprintf(s, "field %d: %d dropped, RSX %.2f ms each, at most %.2f\n", n, movieDropped, counted ? sum / counted : 0, most));
+        sum = most = counted = 0;
     }
     for (n++, i = 0; i < sizeof wanted / sizeof *wanted; i++) {
         if (wanted[i] == n) {

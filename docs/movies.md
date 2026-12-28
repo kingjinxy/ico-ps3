@@ -49,7 +49,7 @@ bwdif gains 1 to 3 dB over bob in calm shots; in fast ones it is level or up to 
 - It needs 4.7 MB, up to 4 pictures under way, and makes its own threads and SPU group.
 - **Speed on the PS3, one SPU:** 4.1 ms a picture on average, of 33.4 allowed. Of these 1.0 is reading, 2.3 fetching the finished picture (`vdecGetPicture`), 0.3 cutting the file into
   pictures. The longest wait for a picture was 198 ms (not looked into), so a few must be ready ahead; the PS2's player also keeps some.
-- **Not known yet:** whether it gets along with the game's own SPU threads, which hold all six; how close either decoder is to the PS2's IPU.
+- **Not known yet:** how close either decoder is to the PS2's IPU.
 
 ## The player
 
@@ -80,13 +80,29 @@ Known differences from the PS2, beside those under "Decided":
 - **Length:** 137.6 s, as the trailer. Then the title. Start ends it early, also to the title.
 - **Pictures, with bwdif and bicubic:** 720p and 480, against ffmpeg's bwdif, the colours and the scaling worked out on the PC: mean about 0.5 of 255 (with Sony's decoder up to 0.7),
   always the right half picture; at most 11 of 255, in single pixels. No remains of the wider film beside the title afterwards (720p).
-- **Dropped half pictures (bob):** 3.6%, on a busy PC whose emulated TV ran too slowly. With bwdif and bicubic 22%: RPCS3 draws on the processor there. On the PS3 it should be next to none;
-  worked out from the programs' length, not measured: about 7 of 16.7 ms a half picture in 720p, 13 in 1080p.
+- **Dropped half pictures (bob):** 3.6%, on a busy PC whose emulated TV ran too slowly. With bwdif and bicubic 22%: RPCS3 draws on the processor there. The PS3 drops none, see below.
 - **From the title:** real-time scene skipped with start, then no input: the trailer comes by itself, with sound at the game's own volume. The other runs started it directly (`STAGE=57`),
   where the test has to turn the sound up.
 
+### On the PS3 (2026-12-28, 720p, one run of the whole trailer)
+
+- **RSX:** 6.04 ms for each half picture (deinterlacing and scaling), at most 6.71, of 16.7. In 1080p at most about 14, if all of it grew with the size; not measured.
+- **Dropped half pictures:** 20 of 8,100, all in the three stretches where the test stopped to save pictures. None otherwise.
+- **Decoder in the game's program:** no trouble with the game's SPU threads; no call kept the player waiting for over 20 ms.
+- **Sound:** the whole trailer, the same samples as in the file; pieces repeated only at those three stops, the last 86 s in one go.
+- **Pictures:** four saved, all the right half picture, mean 0.5 to 0.6 of 255 from the one worked out on the PC (that one from ffmpeg's decoder); at most 27, in single pixels.
+
 ## Left
 
-1. A run on the PS3: does the decoder get along with the game's SPU threads, which hold all six (the decoder has the higher priority); half pictures dropped; the look on a TV.
+1. The look on a TV, by eye.
 2. How close picture and sound are to a real PS2.
 3. Low priority (user, 2026-12-28): 480 set to widescreen on the PS3. The TV stretches the whole picture to 16:9, the game's as well; to stay 4:3 it would have to be drawn narrower.
+
+## After the movie: the sun at address 0
+
+- **Seen on the PS3 (2026-12-28):** the trailer started by itself from the title's scene, played to its end, then the screen stayed black; the PS button did nothing.
+- **Cause:** the title's scene has a sun (`staticBlur.c`), its two fans of triangles in the scene's memory. The player takes that memory and clears it. `main.c` then draws two
+  frames' effects before the next scene is loaded, so the sun is written through a pointer that is now 0. The PS3 stops the thread there. The PS2 is not known to: the game was sold like this.
+- **Fix:** `main.c` switches the sun off before a movie (`TARGET_PS3`). Different from the PS2: no sun in the cleared lists of those two frames, which nobody sees.
+- **Why no test showed it:** tests that started at the movie had no scene before it, and the one from the title was ended during the trailer.
+- **Checked on the PS3:** trailer from the title, start pressed: the title comes back.

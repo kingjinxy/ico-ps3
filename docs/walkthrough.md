@@ -1754,3 +1754,37 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   worked out, about 7 of 16.7 ms.
 - **PS2 build:** still matches (PAL).
 - **Left:** a run on the PS3.
+
+## DATE: 2026-12-28 15:46:06 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the trailer on the PS3
+
+- **Committed and pushed:** bwdif and bicubic (`f3e79d0de`).
+- **New in the test:** `MOVIE=` also logs how long the RSX draws at each half picture.
+- **PS3, one run:** the whole trailer with sound. RSX 6.04 ms each, at most 6.71, of 16.7; half pictures dropped only where the test saved pictures (20 of 8,100). Details: `docs/movies.md`.
+- **Console afterwards:** the version with sound and its pad script are back (compared), not started.
+- **Low priority (user):** 480 with the PS3 set to widescreen, where the TV stretches everything.
+- **RPCS3:** its welcome window is switched off in its settings (user agreed).
+- **Left:** a look at the trailer on a TV.
+
+## DATE: 2026-12-28 15:54:55 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: one version for listening and watching
+
+- **Built:** the current game with log and sound recording, played with the controller (`TIMED=1 SECONDS_MAX=7200 ps3/tests/console.sh`, no pad script).
+- **RPCS3:** from the title's real-time scene the trailer started by itself and played for 90 s, until the run was ended.
+- **Console:** installed in ICOBOOT in place of the version with sound only; not started. The pad script is now `/dev_hdd0/ico/pad.off.txt`; rename it back for runs by script.
+- **Left:** the user's judgement of sound and trailer.
+
+## DATE: 2026-12-28 17:41:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: black screen after the trailer, fixed
+
+- **User, on the PS3:** the whole trailer played, then a black screen; the PS button did nothing. The console was restarted over the network.
+- **Found by reading the stuck game's memory** through webMAN (`getmem.ps3mapi`, read-only): the main thread stood in `prim_SetFan2D`, the sun's data all 0. See `docs/movies.md`.
+- **Fixed:** `main.c` switches the sun off before a movie. PS2 build still matches (PAL).
+- **RPCS3:** neither the crash nor the fix was seen there: that run never reached the trailer, and the user then preferred the console.
+- **PS3 with the fix:** trailer by itself after the title's scene, start pressed, the title came back (user, and the log). Watching to the end with the fix not repeated; the same code runs after it.
+- **Frame rate:** the title's scene holds 29.97 FPS but for a few late frames.
+- **Console:** the fixed version is in ICOBOOT, running.
+- **Left:** the user's judgement of the game's sound.

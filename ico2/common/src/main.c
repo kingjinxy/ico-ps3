@@ -334,6 +334,13 @@ void Main(void)
                 continue;
             }
             ios_partition_mpeg = ios_partition_isys;
+#ifdef TARGET_PS3
+            {
+                /* The movie clears the scene's memory, and the scene's sun is drawn once more after it: at address 0, which only the PS2 allows. */
+                extern void InitializeStaticBlur(void);
+                InitializeStaticBlur(); /* no sun */
+            }
+#endif
 #ifdef VERSION_JUN26
             movie_init(&movieFile[mpegPlay * 0x20], 720, 480, 36, 12, soundOutputModeGet() == 1,
                        mpegPlayInitColor);
