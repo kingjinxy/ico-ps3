@@ -20,7 +20,7 @@ typedef struct {
     unsigned start, block, loop; /* bytes in the chip's memory */
     int pos;                     /* in the block, 12 bits of fraction */
     int old, older;              /* the decoder's last two samples */
-    short s[3 + 28];             /* the three samples before the block, and the block */
+    int s[3 + 28];               /* the three samples before the block, and the block */
     int flags;
     int left, right, pitch, adsr1, adsr2;
     int phase, level, counter;
@@ -35,7 +35,7 @@ typedef struct {
     int reverb;                                /* on */
     int at;                                    /* the reverb's place in its memory, in samples */
     int turn, n;                               /* left or right; place in: */
-    short in[2][128], out[2][128];             /* the last 64 samples, twice */
+    int in[2][128], out[2][128];               /* the last 64 samples, twice */
 } Core;
 
 typedef struct { /* the driver's own, for each voice */
@@ -62,7 +62,7 @@ static int back[128];
 static unsigned char *iopMemory;
 static const unsigned char *pitches;
 
-static const short gauss[512] = {
+static const int gauss[512] = {
     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
     0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 3,
     3, 4, 4, 5, 5, 6, 7, 7, 8, 9, 9, 10, 11, 12, 13, 14,
@@ -97,17 +97,15 @@ static const short gauss[512] = {
     22842, 22857, 22872, 22885, 22897, 22908, 22918, 22927, 22935, 22942, 22948, 22953, 22957, 22960, 22962, 22963,
 };
 
-static const short filter[39] = {
-    -1, 0, 2, 0, -10, 0, 35, 0, -103, 0, 266, 0, -616, 0, 1332, 0, -2960, 0, 10246, 16384,
-    10246, 0, -2960, 0, 1332, 0, -616, 0, 266, 0, -103, 0, 35, 0, -10, 0, 2, 0, -1,
-};
+/* every second number of the reverb's filter up to its middle, which is 16384; the others are 0, and the second half mirrors the first */
+static const int filter[10] = {-1, 2, -10, 35, -103, 266, -616, 1332, -2960, 10246};
 
 /* the third studio, the only reverb of the game; offsets in units of 8 bytes on the PS1, of 4 samples here */
 #define REVERB_SIZE 0x6FE0
 enum { APF1 = 0x0E3 * 4, APF2 = 0x0A9 * 4 };
 enum { IIR = 0x6F60, COMB1 = 0x4FA8, COMB2 = 0xBCE0 - 0x10000, COMB3 = 0x4510, COMB4 = 0xBEF0 - 0x10000,
        WALL = 0xA680 - 0x10000, VAPF1 = 0x5680, VAPF2 = 0x52C0, IN = -0x8000 };
-static const short place[2][10] = {
+static const int place[2][10] = {
     /* same side to and from, combs 1 to 4, other side to and from, all pass 1 and 2 */
     {0xDFB, 0xB59, 0xD09, 0xBD9, 0x7EC, 0x6EF, 0x8D9, 0x31D, 0x31C, 0x154},
     {0xB58, 0x8DA, 0xA3C, 0x973, 0x4B0, 0x3D2, 0x5E9, 0x5EA, 0x238, 0x0AA},
@@ -124,21 +122,21 @@ static void decode(Voice *v)
 {
     static const int f1[8] = {0, 60, 115, 98, 122}, f2[8] = {0, 0, -52, -55, -60};
     const unsigned char *p = ram + v->block;
-    int shift = p[0] & 15, a = f1[p[0] >> 4 & 7], b = f2[p[0] >> 4 & 7], i, x;
+    int shift = p[0] & 15, a = f1[p[0] >> 4 & 7], b = f2[p[0] >> 4 & 7], i, x, old = v->old, older = v->older;
+    int unit = 4096 >> (shift > 12 ? 9 : shift); /* times this: the PPU is slow at shifting by a variable */
 
-    if (shift > 12) {
-        shift = 9;
-    }
     v->flags = p[1];
     if (v->flags & 4) {
         v->loop = v->block;
     }
     for (i = 0; i < 28; i++) {
-        x = (short)(p[2 + i / 2] >> (i & 1) * 4 << 12) >> shift;
-        x = clamp(x + ((a * v->old + b * v->older + 32) >> 6));
-        v->older = v->old;
-        v->old = v->s[3 + i] = x;
+        x = i & 1 ? p[2 + i / 2] >> 4 : p[2 + i / 2] & 15;
+        x = clamp(((x ^ 8) - 8) * unit + ((a * old + b * older + 32) >> 6));
+        older = old;
+        old = v->s[3 + i] = x;
     }
+    v->old = old;
+    v->older = older;
 }
 
 static void phase(Voice *v, int to)
@@ -147,9 +145,10 @@ static void phase(Voice *v, int to)
     v->counter = 0;
 }
 
-static void envelope(Voice *v)
+/* One sample. Returns what the counter gains in each of the next ones; until it reaches 0x8000 nothing else happens. */
+static int envelope(Voice *v)
 {
-    int down = 1, curve = 1, shift, step = 0, top = 0x1F, add, count;
+    int down = 1, curve = 1, shift, step = 0, top = 0x1F, add, count, was = v->phase, event;
 
     switch (v->phase) {
     case ATTACK:
@@ -193,7 +192,8 @@ static void envelope(Voice *v)
         count = 1;
     }
     v->counter += count;
-    if (v->counter & 0x8000) {
+    event = v->counter & 0x8000;
+    if (event) {
         v->counter = 0;
         v->level += add;
         v->level = v->level < 0 ? 0 : v->level > 0x7FFF ? 0x7FFF : v->level;
@@ -205,32 +205,52 @@ static void envelope(Voice *v)
     } else if (v->phase == RELEASE && v->level == 0) {
         phase(v, OFF);
     }
+    return event || v->phase != was ? 0x8000 : count;
 }
 
-static int voice(Voice *v)
-{
-    const short *s = v->s + (v->pos >> 12);
-    int i = v->pos >> 4 & 255, x;
+enum { RUN = 256 };
+static int dry[2][RUN], wet[2][RUN];
 
-    x = (gauss[255 - i] * s[0] >> 15) + (gauss[511 - i] * s[1] >> 15) + (gauss[256 + i] * s[2] >> 15) + (gauss[i] * s[3] >> 15);
-    envelope(v);
-    x = x * v->level >> 15;
-    v->pos += v->pitch > 0x3FFF ? 0x4000 : v->pitch;
-    if (v->pos >= 28 << 12) {
-        v->pos -= 28 << 12;
-        memcpy(v->s, v->s + 28, 3 * sizeof(short));
-        if (v->flags & 1) {
-            v->block = v->loop;
-            if (!(v->flags & 2)) {
-                v->level = 0;
-                phase(v, OFF);
-            }
+/* adds a voice's next samples to dry, and to wet if it goes to the reverb */
+static void voice(Voice *v, int count, int toWet)
+{
+    int step = v->pitch > 0x3FFF ? 0x4000 : v->pitch, gain = 0x8000, n, i, x, l, r;
+    const int *s;
+
+    for (n = 0; n < count && v->phase != OFF; n++) {
+        s = v->s + (v->pos >> 12);
+        i = v->pos >> 4 & 255;
+        x = (gauss[255 - i] * s[0] >> 15) + (gauss[511 - i] * s[1] >> 15) + (gauss[256 + i] * s[2] >> 15) + (gauss[i] * s[3] >> 15);
+        if (v->counter + gain < 0x8000) {
+            v->counter += gain;
         } else {
-            v->block = (v->block + 16) & (RAM - 1);
+            gain = envelope(v);
         }
-        decode(v);
+        x = x * v->level >> 15;
+        l = x * v->left >> 15;
+        r = x * v->right >> 15;
+        dry[0][n] += l;
+        dry[1][n] += r;
+        if (toWet) {
+            wet[0][n] += l;
+            wet[1][n] += r;
+        }
+        v->pos += step;
+        if (v->pos >= 28 << 12) {
+            v->pos -= 28 << 12;
+            memcpy(v->s, v->s + 28, 3 * sizeof v->s[0]);
+            if (v->flags & 1) {
+                v->block = v->loop;
+                if (!(v->flags & 2)) {
+                    v->level = 0;
+                    phase(v, OFF);
+                }
+            } else {
+                v->block = (v->block + 16) & (RAM - 1);
+            }
+            decode(v);
+        }
     }
-    return x;
 }
 
 static void start(int c, int mask)
@@ -260,12 +280,13 @@ static void stop(int c, int mask)
     }
 }
 
-static int fir(const short *s, int from, int step)
+/* the 39 samples from s on, without the middle one */
+static int fir(const int *s)
 {
     int i, x = 0;
 
-    for (i = from; i < 39; i += step) {
-        x += s[i] * filter[i];
+    for (i = 0; i < 10; i++) {
+        x += filter[i] * (s[i * 2] + s[38 - i * 2]);
     }
     return x;
 }
@@ -273,29 +294,31 @@ static int fir(const short *s, int from, int step)
 /* At 24 kHz, left and right in turns, with a filter on the way in and out. */
 static void reverb(Core *c, int left, int right, int *outLeft, int *outRight)
 {
-    short *mem = (short *)(ram + c->end + 1 - REVERB_SIZE);
-    const short *p = place[c->turn], *other = place[!c->turn];
-    int n = c->n, in, x, y, side = c->turn;
+    unsigned short *mem = (unsigned short *)(ram + c->end + 1 - REVERB_SIZE);
+    const int *p = place[c->turn], *other = place[!c->turn];
+    int n = c->n, in, x, y, side = c->turn, at = c->at;
+    const int *s = c->in[side] + ((n - 38) & 63);
 
-#define AT(offset) mem[(unsigned)(c->at + (offset) + REVERB_SIZE / 2) % (REVERB_SIZE / 2)]
+#define AT(offset) mem[at + (offset) - (at + (offset) >= REVERB_SIZE / 2 ? REVERB_SIZE / 2 : 0)]
+#define GET(offset) ((AT(offset) ^ 0x8000) - 0x8000) /* with its sign: the PPU is slow at loading signed 2-byte numbers */
 #define MUL(a, b) ((a) * (b) >> 15)
     c->in[0][n] = c->in[0][n + 64] = left;
     c->in[1][n] = c->in[1][n + 64] = right;
-    in = MUL(IN, clamp(fir(c->in[side] + ((n - 38) & 63), 0, 1) >> 15));
+    in = MUL(IN, clamp((fir(s) + s[19] * 16384) >> 15));
 
-    y = AT(p[0] * 4 - 1);
-    x = clamp(((long long)(in + MUL(WALL, AT(p[1] * 4)) - y) * IIR >> 15) + y);
-    y = AT(p[6] * 4 - 1);
-    in = clamp(((long long)(in + MUL(WALL, AT(other[7] * 4)) - y) * IIR >> 15) + y);
-    y = MUL(COMB1, AT(p[2] * 4)) + MUL(COMB2, AT(p[3] * 4)) + MUL(COMB3, AT(p[4] * 4)) + MUL(COMB4, AT(p[5] * 4));
+    y = GET(p[0] * 4 - 1);
+    x = clamp(((long long)(in + MUL(WALL, GET(p[1] * 4)) - y) * IIR >> 15) + y);
+    y = GET(p[6] * 4 - 1);
+    in = clamp(((long long)(in + MUL(WALL, GET(other[7] * 4)) - y) * IIR >> 15) + y);
+    y = MUL(COMB1, GET(p[2] * 4)) + MUL(COMB2, GET(p[3] * 4)) + MUL(COMB3, GET(p[4] * 4)) + MUL(COMB4, GET(p[5] * 4));
     AT(p[0] * 4) = x;
     AT(p[6] * 4) = in;
 
-    x = AT(p[8] * 4 - APF1);
+    x = GET(p[8] * 4 - APF1);
     y = clamp(y - MUL(VAPF1, x));
     AT(p[8] * 4) = y;
     y = clamp(MUL(VAPF1, y) + x);
-    x = AT(p[9] * 4 - APF2);
+    x = GET(p[9] * 4 - APF2);
     y = clamp(y - MUL(VAPF2, x));
     AT(p[9] * 4) = y;
     y = clamp(MUL(VAPF2, y) + x);
@@ -303,8 +326,11 @@ static void reverb(Core *c, int left, int right, int *outLeft, int *outRight)
     c->out[side][n] = c->out[side][n + 64] = y;
     c->out[!side][n] = c->out[!side][n + 64] = 0;
     n = (n - 38) & 63;
-    *outLeft = MUL(clamp(fir(c->out[0] + n, 0, 1) >> 14), c->wetLeft);
-    *outRight = MUL(clamp(fir(c->out[1] + n, 0, 1) >> 14), c->wetRight);
+    /* every second sample is 0: the middle one on this side, all others on the other side */
+    x = clamp(fir(c->out[side] + n) >> 14);
+    y = c->out[!side][n + 19];
+    *outLeft = MUL(side ? y : x, c->wetLeft);
+    *outRight = MUL(side ? x : y, c->wetRight);
     c->n = (c->n + 1) & 63;
     c->turn = !c->turn;
     if (c->turn == 0) {
@@ -314,45 +340,45 @@ static void reverb(Core *c, int left, int right, int *outLeft, int *outRight)
 
 void mixer_mix(short *out, int count)
 {
-    int c, i, x;
+    int c, i, n;
 
-    for (; count > 0; count--, out += 2) {
-        int left = 0, right = 0; /* the first core goes through the second, but not through its reverb */
+    for (; count > 0; count -= n, out += n * 2) {
+        static int first[2][RUN]; /* the first core goes through the second, but not through its reverb */
 
+        n = count < RUN ? count : RUN;
         for (c = 0; c < CORES; c++) {
-            int dryLeft = 0, dryRight = 0, wetLeft = 0, wetRight = 0;
+            Core *k = &core[c];
 
+            memset(dry, 0, sizeof dry);
+            memset(wet, 0, sizeof wet);
             for (i = 0; i < VOICES; i++) {
-                Voice *v = &core[c].v[i];
-                if (v->phase != OFF) {
-                    int l, r;
-                    x = voice(v);
-                    l = x * v->left >> 15;
-                    r = x * v->right >> 15;
-                    dryLeft += l;
-                    dryRight += r;
-                    if (core[c].wet >> i & 1) {
-                        wetLeft += l;
-                        wetRight += r;
-                    }
+                if (k->v[i].phase != OFF) {
+                    voice(&k->v[i], n, k->wet >> i & 1);
                 }
             }
-            left += clamp(dryLeft);
-            right += clamp(dryRight);
-            if (core[c].reverb) {
-                reverb(&core[c], clamp(wetLeft), clamp(wetRight), &wetLeft, &wetRight);
-                left += wetLeft;
-                right += wetRight;
-            }
-            left = clamp(left) * core[c].left >> 15;
-            right = clamp(right) * core[c].right >> 15;
-            if (c == 0) {
-                left = left * 0x7FFF >> 15;
-                right = right * 0x7FFF >> 15;
+            for (i = 0; i < n; i++) {
+                int left = clamp(dry[0][i]), right = clamp(dry[1][i]), wetLeft, wetRight;
+
+                if (c == 1) {
+                    left += first[0][i];
+                    right += first[1][i];
+                }
+                if (k->reverb) {
+                    reverb(k, clamp(wet[0][i]), clamp(wet[1][i]), &wetLeft, &wetRight);
+                    left += wetLeft;
+                    right += wetRight;
+                }
+                left = clamp(left) * k->left >> 15;
+                right = clamp(right) * k->right >> 15;
+                if (c == 0) {
+                    first[0][i] = left * 0x7FFF >> 15;
+                    first[1][i] = right * 0x7FFF >> 15;
+                } else {
+                    out[i * 2] = left;
+                    out[i * 2 + 1] = right;
+                }
             }
         }
-        out[0] = left;
-        out[1] = right;
     }
 }
 

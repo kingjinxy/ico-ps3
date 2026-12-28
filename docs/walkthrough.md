@@ -1697,3 +1697,17 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Result:** without mixing the game holds 30 FPS in all these rooms, apart from moments after loading. So the graphics are not the cause.
 - **Not told apart:** without mixing, music does not move on either, so its disc reads are missing too, as is the saving of the sound by the test itself.
 - **Left:** make mixing cheaper, then move it off the PPU.
+
+## DATE: 2026-12-28 13:25:32 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: a cheaper mixer with the same samples
+
+- **Waste found by reading `mixer.c` and its machine code:** three filters of 39 products a sample, of which most multiply by 0 (now 10, twice, using that they mirror); a remainder for
+  each of the reverb's 16 places; 48 voices looked at for each sample (now each voice makes up to 256 at once, silent ones none); the envelope worked out for each sample (now only
+  when its counter runs over); signed 2-byte loads and shifts by a variable, which the PPU runs as slow microcode.
+- **Same output:** 12,144,000 samples a side of music and effects with reverb on the PC, and all 464 s of recording 2 in RPCS3, byte for byte.
+- **RPCS3's times** (a guide at most): 48 voices with reverb 429 to 248 us for 256 samples, reverb alone 159 to 53.
+- **PS3, old and new in one program:** the same samples; reverb alone 1.20 to 0.26 ms, 8 voices with reverb 1.51 to 0.42, 48 voices 3.12 to 1.34.
+- **PS3, recording 2 at real speed:** 0.46 ms for each 5.33 ms of sound (before 1.54), at most 1.01, 1 of 88,282 blocks late. Stages 42, 43 and 45: means 33.6 to 33.7 ms, no
+  stretches over 40 ms, as in the run without mixing. This run read the music from disc and saved the sound too, so neither matters. Slow moments just after loading are left, also without sound.
+- **Left on the console:** this version, with sound, to listen to.

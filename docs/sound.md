@@ -113,13 +113,19 @@ Checked in RPCS3 with recording 2 (464 s of sound): one piece of music matches t
 Two runs give the same sound, byte for byte.
 
 On the PS3 (2026-12-28, recording 2 at real speed, 505 s): the same sound as in RPCS3 where the two can be compared (most stretches 0.94 to 1.0), nothing clipped, 1 of 94,536 blocks
-late. **Mixing takes 1.54 ms for each 5.33 ms of sound, at most 4.23:** about 29% of one PPU thread. **It slows the game:** in stages 42, 43 and 45
-21 to 32% of the frames were in stretches slower than 40 ms (up to 67). The same run without mixing (`SILENT=1`): 0, 0 and 1%, means 33.6 to 33.7 ms. That run also lacks the disc
-reads for music, which then does not move on, and the saving of the sound to a file; how much those take is not measured.
+late. **Mixing takes 0.46 ms for each 5.33 ms of sound, at most 1.01:** about 9% of one PPU thread, and
+the game is as fast as without mixing (`SILENT=1`). The first version took 1.54, and stages 42, 43 and 45 fell to 15 to 24 FPS for stretches.
+
+| 256 samples on the PS3, ms | First version | Now |
+|---|---|---|
+| Reverb alone (both) | 1.20 | 0.26 |
+| 8 voices and reverb | 1.51 | 0.42 |
+| 24 | 2.14 | 0.77 |
+| 48 | 3.12 | 1.34 |
 
 ## Open
 
-- Where the mixer runs: on the PPU now, at 29% of a thread. The graphics use all six SPUs for a part of each frame.
+- Where the mixer runs: on the PPU now, at 9% of a thread, up to 25% with all 48 voices. An SPU may be worth it for 60 FPS. The graphics use all six SPUs for a part of each frame.
 - How the chip rounds: after psx-spx (the PS1's chip) for now, to be compared with the real PS2. The smoothing table is the same there and in PCSX2, the reverb's settings
   are the same there and in the disc's `LIBSD.IRX`.
 - The reverb and the envelope have no check of their own yet, only by ear and against a real PS2 or PCSX2 later.
