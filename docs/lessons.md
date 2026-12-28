@@ -630,3 +630,7 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **A buffer handed to the decoder is free only after its "done" message,** not even its first four bytes before.
 - **Compare what the player shows with ffmpeg's picture of the same number,** half pictures included: it finds a skipped picture that looks right to the eye.
 - **Compare the sound block by block** with the file's: each repeated or missing piece shows where the player was late.
+- **The missing lines and the scaling are pixel programs** (`movie.fp`, bwdif; `cubic.fp`): during a movie the RSX has nothing else to do.
+  Against ffmpeg's bwdif the result differs by 0.5 of 255 on average. Measure on your own film first: on ICO's trailer bwdif gains 1 to 3 dB in calm shots, nothing in fast ones.
+- **PSL1GHT's `cgcomp -a` drops numbers written in a pixel program (`{0.5, ...}`) without a word** and turns `CMP` into something else. Pass numbers in through the corners (texture
+  coordinates), use `SGE`/`SLT` with `MAD`, and check that the output has as many instructions as the source.

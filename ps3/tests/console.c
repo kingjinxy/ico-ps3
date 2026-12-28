@@ -308,7 +308,7 @@ extern int sceCdStStat(void);
         } \
         return r; \
     }
-TIMES(int, moviePicture, (u32 address), (address))
+TIMES(int, moviePicture, (u32 address, u32 after), (address, after))
 TIMES(int, vdecGetPicture, (u32 handle, const void *format, void *to), (handle, format, to))
 TIMES(int, vdecDecodeAu, (u32 handle, u32 mode, const void *unit), (handle, mode, unit))
 int __real_sceCdStRead(int sectors, u32 to, int mode, u32 error);

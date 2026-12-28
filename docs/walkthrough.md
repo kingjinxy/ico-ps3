@@ -1740,3 +1740,17 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **PS2 build:** still matches (PAL).
 - **From the title:** after the real-time scene and the wait in the menu the trailer starts by itself, with sound.
 - **Not done:** nothing of this ran on the PS3 yet.
+
+## DATE: 2026-12-28 15:25:43 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the movie's look, bwdif and bicubic
+
+- **Decided (user):** bicubic; 480 only deinterlaced, 720p and 1080p deinterlaced and scaled up to fill the screen; a well-known deinterlacer is fine.
+- **Compared:** five deinterlacers on the trailer; bwdif came closest (docs/movies.md). Sony's libvpost only has simple ones.
+- **New:** `movie.fp` is bwdif written anew, with each half picture's own colour lines; `cubic.fp` scales. The film is now 960x720 in 720p (before 896x672).
+  The player hands over the picture after the shown one as well (`mv_disp.c`), so nothing is later than before.
+- **Tested in RPCS3:** 720p and 480, 720p also with Sony's decoder; matches ffmpeg's bwdif (mean 0.5 of 255). Sound exact. Skipping with start leaves no remains on the title.
+- **Watch out:** RPCS3 here draws on the processor and drops 22% of the half pictures with the new programs (47% with Sony's decoder), 3.6% before. Whether the PS3 keeps up is not measured;
+  worked out, about 7 of 16.7 ms.
+- **PS2 build:** still matches (PAL).
+- **Left:** a run on the PS3.

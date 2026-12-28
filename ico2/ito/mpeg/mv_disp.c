@@ -42,7 +42,7 @@ inline void *setTRXDIR(int *p, unsigned int xdir);
 #ifdef TARGET_PS3
 /* ps3/src/screen.c */
 extern void movieClear(unsigned int color);
-extern void moviePicture(int address);
+extern void moviePicture(int address, int after);
 extern void movieField(int odd);
 #endif
 
@@ -526,7 +526,8 @@ int vblankHandler(int cause)
                 tag->status = 0;
                 *(volatile int *)&dispImageDone = st;
 #ifdef TARGET_PS3
-                moviePicture((int)&voBuf.data[tag - voBuf.tag]);
+                moviePicture((int)&voBuf.data[tag - voBuf.tag],
+                             voBuf.count > 1 ? (int)&voBuf.data[(tag - voBuf.tag + 1) % voBuf.max] : 0);
                 handler_endimage(2);
 #endif
             }

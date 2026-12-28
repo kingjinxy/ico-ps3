@@ -30,7 +30,7 @@ u32 pictureAt, depthAt, depthPitch;
 int depthCulls; /* does the RSX throw hidden pixels away before their program runs (Zcull)? For draws where larger depths are nearer, after a clear */
 static int culling; /* is it set up? */
 u32 shownAt;
-static u32 *picture, *shown, *tv[2], wideAt, tvAt[2], shrinkAt, movieAt;
+static u32 *picture, *shown, *tv[2], wideAt, tvAt[2], shrinkAt, movieAt, cubicAt;
 static int tvWidth, tvHeight, tvNext;
 static float (*corners)[4][7][4]; /* two of: 4 corners with place and 6 texture coordinates */
 
@@ -125,6 +125,7 @@ static void start(void)
     startDepth();
     shrinkAt = program(shrink_fp);
     movieAt = program(movie_fp);
+    cubicAt = program(cubic_fp);
     write(1, s, sprintf(s, "screen: %dx%d\n", tvWidth, tvHeight));
     sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, onSystem, NULL);
 }
@@ -202,6 +203,8 @@ static void stretch(u32 from, int fromW, int fromPitch, u32 to, int toPitch, int
     rsxSetTransferScaleSurface(rsx, &a, &b);
 }
 
+static int movieLeft; /* how many of the TV's two pictures still have a movie around the place of the game's */
+
 /* In the middle of the TV: first wider, then each line 2 (480) or 3 times (720p). 720p: 4:3 for the 224 lines, which is what the game's projection
  * reckons with (gsb_SetVSMatrix). 480: as wide as the PS2's own signal, 5 of its 54 MHz clocks a pixel. */
 static void show(void)
@@ -210,6 +213,14 @@ static void show(void)
 
     screenRoom();
     gcmSetWaitFlip(rsx); /* until the buffer is off the TV */
+    if (movieLeft) {
+        movieLeft--;
+        rsxSetWaitForIdle(rsx);
+        screenPart(tvAt[tvNext], tvWidth * 4, tvWidth, tvHeight, tvWidth);
+        rsxSetClearColor(rsx, 0);
+        rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
+        rsxSetWaitForIdle(rsx);
+    }
 #ifdef BIG
     w = PICTURE_W, lines = 1;
     if (tvHeight != SHOWN_H) {
@@ -345,20 +356,25 @@ void screenShrink(int red, int green, int blue)
 }
 
 /*
- * Movies: 720x480, of which 640x448 is film; that fills the place of the game's picture. Each picture is two of the TV's, 1/60 s apart: the even lines,
- * then the odd ones, with the missing lines in between mixed from their neighbours (bob).
+ * Movies: 720x480, of which 640x448 is film. Each picture is two of the TV's, 1/60 s apart: the even lines, then the odd ones; movie.fp makes each whole,
+ * for which it also needs the pictures before and after. 480: shown like that. 720p and up: as high as the TV and 4:3, by cubic.fp.
  */
-enum { FILM_W = 720, FILM_H = 480, FILM_X = 40, FILM_Y = 13, FILMS = 3, LINE = 768 }; /* LINE: bytes; colours have half */
+enum { FILM_W = 720, FILM_H = 480, FILM_X = 40, FILM_Y = 13, WHOLE_W = 640, WHOLE_H = 448, LINE = 768 }; /* LINE: bytes; colours have half */
+enum { FILMS = 5 }; /* before, now, after, and what half pictures waiting for the RSX still read */
 static u64 *film[FILMS];
-static u32 filmAt[FILMS];
-static int filmNow = -1; /* none */
+static u32 filmAt[FILMS], wholeAt;
+static int filmNow, filmLast; /* pictures shown and copied, counted from 1 */
+
+static int movieH(void) { return tvHeight >= 720 ? tvHeight : WHOLE_H; }
+static int movieW(void) { return tvHeight >= 720 ? tvHeight * 4 / 3 : WHOLE_W; }
 
 /* one colour, in the PS2's order, until the first picture; also in place of the game's last picture */
 void movieClear(u32 color)
 {
-    int w = shownW(), high = SHOWN * (tvHeight / 240);
+    int w = movieW(), high = movieH();
 
-    filmNow = -1;
+    filmNow = filmLast = 0;
+    movieLeft = 2;
     screenRoom();
     gcmSetWaitFlip(rsx);
     rsxSetWaitForIdle(rsx);
@@ -373,18 +389,20 @@ void movieClear(u32 color)
     rsxFlushBuffer(rsx);
 }
 
-/* the next picture: Y, U and V one after the other. The RSX may still read the last two. */
-void moviePicture(u32 address)
+/* Y, U and V one after the other */
+static void copyFilm(u32 address)
 {
     const u64 *from = (const u64 *)(u64)address;
     u64 *to;
     int i, j, n;
 
-    filmNow = (filmNow + 1) % FILMS;
-    if (!film[filmNow]) {
-        film[filmNow] = local(LINE * FILM_H * 3 / 2, &filmAt[filmNow]);
+    if (!film[0]) {
+        for (i = 0; i < FILMS; i++) {
+            film[i] = local(LINE * FILM_H * 3 / 2, &filmAt[i]);
+        }
+        local(WHOLE_W * WHOLE_H * 4, &wholeAt);
     }
-    to = film[filmNow];
+    to = film[++filmLast % FILMS];
     for (i = 0; i < FILM_H * 2; i++) {
         n = i < FILM_H ? 1 : 2;
         for (j = 0; j < FILM_W / 8 / n; j++) { /* not memcpy: the RSX's memory only takes aligned writes */
@@ -395,73 +413,158 @@ void moviePicture(u32 address)
     }
 }
 
+/* the next picture, and the one after it if it is there already, else 0 */
+void moviePicture(u32 address, u32 after)
+{
+    if (filmLast == filmNow) {
+        copyFilm(address);
+    }
+    if (++filmNow == filmLast && after) {
+        copyFilm(after);
+    }
+}
+
+static void filmTexture(int unit, int number, int part) /* part: 0 all of Y; 1, 2 and 3, 4: U and V of the even and odd lines */
+{
+    gcmTexture t;
+
+    memset(&t, 0, sizeof t);
+    t.format = 0x80 | GCM_TEXTURE_FORMAT_B8 | GCM_TEXTURE_FORMAT_LIN;
+    t.mipmap = 1;
+    t.dimension = GCM_TEXTURE_DIMS_2D;
+    t.remap = GCM_TEXTURE_REMAP_MODE(GCM_TEXTURE_REMAP_ORDER_XYXY, GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_COLOR_B,
+                                     GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_TYPE_REMAP, GCM_TEXTURE_REMAP_TYPE_REMAP,
+                                     GCM_TEXTURE_REMAP_TYPE_REMAP, GCM_TEXTURE_REMAP_TYPE_REMAP); /* all from the byte */
+    t.width = part ? FILM_W / 2 : FILM_W;
+    t.height = part ? FILM_H / 4 : FILM_H;
+    t.depth = 1;
+    t.location = GCM_LOCATION_RSX;
+    t.pitch = LINE;
+    t.offset = filmAt[number % FILMS];
+    if (part) {
+        t.offset += LINE * FILM_H + (part - 1) % 2 * (LINE / 2) * (FILM_H / 2) + (part - 1) / 2 * (LINE / 2);
+    }
+    rsxLoadTexture(rsx, unit, &t);
+    rsxTextureControl(rsx, unit, GCM_TRUE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+    rsxTextureFilter(rsx, unit, 0, part ? GCM_TEXTURE_LINEAR : GCM_TEXTURE_NEAREST, part ? GCM_TEXTURE_LINEAR : GCM_TEXTURE_NEAREST,
+                     GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+    rsxTextureWrapMode(rsx, unit, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
+}
+
+/* the corners of both programs: place[0..3] for movie.fp, by odd + 2 * alone, place[4] for cubic.fp */
+static float (*moviePlaces(void))[4][7][4]
+{
+    /* the PS2's decoder: Y, U and V to red, green and blue, less 16 for Y and 128 for the others */
+    static const float y = 149 / 128.0f, u[4] = {0, -25 / 64.0f, 129 / 64.0f, 149 / 128.0f}, v[4] = {51 / 32.0f, -13 / 16.0f, 0, 981 / 8192.0f};
+    static const float cubic[4][4] = {{-0.5f, 1.5f, -1.5f, 0.5f}, {1, -2.5f, 2, -0.5f}, {-0.5f, 0, 0.5f, 0}, {0, 1, 0, 0}};
+    static float (*place)[4][7][4];
+    float across = tvHeight >= 720 ? 1 : WHOLE_W / (float)tvWidth, down = tvHeight >= 720 ? 1 : WHOLE_H / (float)tvHeight, less[4];
+    u32 at;
+    int i, j;
+
+    if (place) {
+        return place;
+    }
+    place = local(5 * sizeof *place, &at);
+    for (j = 0; j < 3; j++) {
+        less[j] = -(16 * y + 128 * (u[j] + v[j])) / 255;
+    }
+    less[3] = 213 / 8192.0f;
+    for (i = 0; i < 16; i++) {
+        float (*c)[4] = place[i / 4][i % 4];
+        int right = i % 4 == 1 || i % 4 == 2, low = i % 4 >= 2, odd = i / 4 % 2;
+        float px = FILM_X + right * WHOLE_W, py = FILM_Y + low * WHOLE_H;
+        float at[4] = {right ? across : -across, low ? -down : down, 0, 1};
+        float uv[4] = {px / FILM_W, py / FILM_H, (py - odd) / 2, 1}; /* the third: 1/4 past a whole number on lines it has, else 3/4 */
+        /* each half picture has its own lines of colours; they lie on every second pixel, 1/4 (even) and 3/4 (odd) of the way to its next line.
+         * Then: 1 for no pictures around it, so that they don't count */
+        float colors[4] = {(px / 2 + 0.25f) / (FILM_W / 2), (py / 4 + (odd ? -0.25f : 0.25f)) / (FILM_H / 4), i / 8, 0.5f};
+        float weights[4] = {5570 / 32768.0f, 3801 / 32768.0f, 1016 / 32768.0f, 1.0f / FILM_H};
+
+        memcpy(c[0], at, sizeof at);
+        memcpy(c[1], uv, sizeof uv);
+        memcpy(c[2], u, sizeof u);
+        memcpy(c[3], v, sizeof v);
+        memcpy(c[4], less, sizeof less);
+        memcpy(c[5], colors, sizeof colors);
+        memcpy(c[6], weights, sizeof weights);
+    }
+    across = movieW() / (float)tvWidth;
+    for (i = 0; i < 4; i++) {
+        int right = i == 1 || i == 2, low = i >= 2;
+        float at[4] = {right ? across : -across, low ? -1 : 1, 0, 1}, pixel[4] = {right * WHOLE_W - 0.5f, low * WHOLE_H - 0.5f, 0, 1};
+        float size[4] = {1.0f / WHOLE_W, 1.0f / WHOLE_H, 0.8f, 0};
+
+        memcpy(place[4][i][0], at, sizeof at);
+        memcpy(place[4][i][1], pixel, sizeof pixel);
+        memcpy(place[4][i][2], size, sizeof size);
+        memcpy(place[4][i][3], cubic, sizeof cubic);
+    }
+    return place;
+}
+
 int movieDropped; /* for tests/console.c */
 
 void movieField(int odd)
 {
-    static float (*place)[4][7][4]; /* for even and odd */
-    int i, j;
+    float (*place)[4][7][4];
     gcmTexture t;
+    int i, alone, before, after;
 
     sysUtilCheckCallback();
-    if (filmNow < 0) {
+    if (!filmNow) {
         return;
     }
     if ((int)(screenSent - gcmGetControlRegister()->ref) >= 2) { /* two are still waiting for the TV: else the picture would stay behind the sound */
         movieDropped++;
         return;
     }
-    if (!place) {
-        /* the PS2's decoder: Y, U and V to red, green and blue, less 16 for Y and 128 for the others */
-        static const float y = 149 / 128.0f, u[4] = {0, -25 / 64.0f, 129 / 64.0f, 149 / 128.0f}, v[4] = {51 / 32.0f, -13 / 16.0f, 0, 0};
-        float across = shownW() / (float)tvWidth, down = SHOWN * (tvHeight / 240) / (float)tvHeight, less[4];
-        u32 at;
-
-        place = local(2 * sizeof *place, &at);
-        for (j = 0; j < 4; j++) {
-            less[j] = -(16 * y + 128 * (j < 3 ? u[j] + v[j] : 0)) / 255;
-        }
-        for (i = 0; i < 8; i++) {
-            float (*c)[4] = place[i / 4][i % 4];
-            int right = i % 4 == 1 || i % 4 == 2, low = i % 4 >= 2;
-            float at[4] = {right ? across : -across, low ? -down : down, 0, 1};
-            float uv[4] = {(FILM_X + right * 640) / (float)FILM_W, ((FILM_Y + low * 448 - i / 4 - 0.5f) / 2 + 0.5f) / (FILM_H / 2), 0, 1};
-
-            memset(c, 0, sizeof place[0][0]);
-            memcpy(c[0], at, sizeof at);
-            memcpy(c[1], uv, sizeof uv);
-            memcpy(c[2], u, sizeof u);
-            memcpy(c[3], v, sizeof v);
-            memcpy(c[4], less, sizeof less);
-        }
-    }
+    place = moviePlaces();
+    alone = filmNow == 1 || filmLast == filmNow;
+    before = alone ? filmNow : filmNow - 1;
+    after = alone ? filmNow : filmNow + 1;
+    movieLeft = 2;
     screenRoom();
     gcmSetWaitFlip(rsx);
-    screenPart(tvAt[tvNext], tvWidth * 4, tvWidth, tvHeight, tvWidth);
+    rsxSetWaitForIdle(rsx);
+    if (tvHeight >= 720) {
+        screenPart(wholeAt, WHOLE_W * 4, WHOLE_W, WHOLE_H, WHOLE_W);
+    } else {
+        screenPart(tvAt[tvNext], tvWidth * 4, tvWidth, tvHeight, tvWidth);
+    }
     plain();
     rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
-    for (i = 0; i < 3; i++) {
+    filmTexture(0, filmNow, 0);
+    filmTexture(1, before, 0);
+    filmTexture(2, after, 0);
+    filmTexture(3, odd ? filmNow : before, 0);
+    filmTexture(4, odd ? after : filmNow, 0);
+    filmTexture(5, filmNow, 1 + 2 * odd);
+    filmTexture(6, filmNow, 2 + 2 * odd);
+    quad(place[odd + 2 * alone], movie_fp, movieAt);
+    for (i = 1; i < 7; i++) {
+        rsxTextureControl(rsx, i, GCM_FALSE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+    }
+    if (tvHeight >= 720) {
+        rsxSetWaitForIdle(rsx);
+        screenPart(tvAt[tvNext], tvWidth * 4, tvWidth, tvHeight, tvWidth);
+        rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
         memset(&t, 0, sizeof t);
-        t.format = 0x80 | GCM_TEXTURE_FORMAT_B8 | GCM_TEXTURE_FORMAT_LIN;
+        t.format = 0x80 | GCM_TEXTURE_FORMAT_A8R8G8B8 | GCM_TEXTURE_FORMAT_LIN;
         t.mipmap = 1;
         t.dimension = GCM_TEXTURE_DIMS_2D;
-        t.remap = GCM_TEXTURE_REMAP_MODE(GCM_TEXTURE_REMAP_ORDER_XYXY, GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_COLOR_B,
-                                         GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_TYPE_REMAP, GCM_TEXTURE_REMAP_TYPE_REMAP,
-                                         GCM_TEXTURE_REMAP_TYPE_REMAP, GCM_TEXTURE_REMAP_TYPE_REMAP); /* all from the byte */
-        t.width = i ? FILM_W / 2 : FILM_W;
-        t.height = FILM_H / 2; /* the PS2 gives a line of colours to one even and one odd line, so both have them all */
+        t.remap = 0xaae4;
+        t.width = WHOLE_W;
+        t.height = WHOLE_H;
         t.depth = 1;
         t.location = GCM_LOCATION_RSX;
-        t.pitch = i ? LINE / 2 : LINE * 2;
-        t.offset = filmAt[filmNow] + (i ? LINE * FILM_H + (i - 1) * (LINE / 2) * (FILM_H / 2) : odd * LINE);
-        rsxLoadTexture(rsx, i, &t);
-        rsxTextureControl(rsx, i, GCM_TRUE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
-        rsxTextureFilter(rsx, i, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
-        rsxTextureWrapMode(rsx, i, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
+        t.pitch = WHOLE_W * 4;
+        t.offset = wholeAt;
+        rsxLoadTexture(rsx, 0, &t);
+        rsxTextureControl(rsx, 0, GCM_TRUE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+        rsxTextureFilter(rsx, 0, 0, GCM_TEXTURE_NEAREST, GCM_TEXTURE_NEAREST, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+        quad(place[4], cubic_fp, cubicAt);
     }
-    quad(place[odd], movie_fp, movieAt);
-    rsxTextureControl(rsx, 1, GCM_FALSE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
-    rsxTextureControl(rsx, 2, GCM_FALSE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
     gcmSetFlip(rsx, tvNext);
     rsxSetReferenceCommand(rsx, ++screenSent);
     tvNext ^= 1;
