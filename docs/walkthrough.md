@@ -1458,3 +1458,12 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   the RSX waits for its memory. The test of 2026-12-27 with the smallest size saved nothing in stage 40 because there is no smaller one. Not shown yet. Smaller sizes would change the pixels: the PS2 reads the full size too.
 - **Idea, not built:** the RSX gets each texel as 4 bytes. If the texture is grey with one alpha, one byte (B8, spread by the remap) holds the same, a quarter of the memory. Whether it is grey is to be looked up first.
 - **Left:** that.
+
+## DATE: 2026-12-28 09:07:27 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the mist's texture is grey; anisotropic filtering as a later option
+
+- **Looked up in RPCS3** (temporary log, not in the source), stage 40, frames 11040 to 12405: the 256x256 textures with one alpha, as stage 40's eight layers use, are grey in every texel, alpha 128. One byte for each texel would hold the same.
+- **RPCS3 stood still** in the first try: something else on this PC connected to its debugger port (127.0.0.1:2345), which pauses the game. My test settings now have no such port.
+- **Anisotropic filtering:** a later option, see PLAN.md. `gs.c` chooses the texture size by distance as the PS2 does (`TXL`), and most textures have only one size.
+- **Left:** grey textures with one byte for each texel, first in RPCS3.
