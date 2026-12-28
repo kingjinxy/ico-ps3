@@ -38,7 +38,7 @@ typedef struct {
 } Sema;
 
 volatile int eeTimer[4];                               /* eeregs.h */
-volatile unsigned int eeDraw[3];
+volatile unsigned int eeDraw[4], eeMovie[4], eeControl[4];
 char scratchpad[16384] __attribute__((aligned(16384))); /* the PS2's fast memory: ps3.h */
 
 static Thread threads[THREADS]; /* 0 is unused, as on the PS2 */
@@ -48,7 +48,7 @@ static long lastOrder = 0, firstOrder = 0;
 static int interruptsOff, inInterrupt;
 
 static struct {
-    int (*handler)(int);
+    int (*handler[2])(int); /* the movie player's, which goes first; the game's */
     int on;
 } intc[16];
 
@@ -195,9 +195,14 @@ void kernelTick(void)
     CHECK(!inInterrupt);
     kernelTicks++;
     screenAt += SCREEN;
-    if (intc[2].on && intc[2].handler) {
+    if (intc[2].on) {
+        int i;
         inInterrupt = 1;
-        intc[2].handler(2);
+        for (i = 0; i < 2; i++) {
+            if (intc[2].handler[i]) {
+                intc[2].handler[i](2);
+            }
+        }
         inInterrupt = 0;
     }
 }
@@ -228,14 +233,15 @@ int sceGsSyncV(int mode)
 
 int AddIntcHandler(int cause, int (*handler)(int cause), int next)
 {
-    CHECK(cause == 2 && !intc[cause].handler); /* all the game uses outside movies */
-    intc[cause].handler = handler;
-    return cause;
+    int id = next != 0; /* 0: before the others, -1: after them */
+    CHECK(cause == 2 && !intc[cause].handler[id]); /* all the game uses */
+    intc[cause].handler[id] = handler;
+    return id;
 }
 
 int RemoveIntcHandler(int cause, int id)
 {
-    intc[cause].handler = 0;
+    intc[cause].handler[id] = 0;
     return 0;
 }
 

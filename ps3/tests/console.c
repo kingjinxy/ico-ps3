@@ -117,10 +117,17 @@ static void put(const char *s, unsigned long n);
 int *__real_mixer_tick(const int *w, int count);
 int *__wrap_mixer_tick(const int *w, int count)
 {
+#ifdef MOVIE /* if started at the movie, the game has not turned the sound up */
+    static const int loud[4] = {0x28, 1, 0x3FFF, 0x3FFF};
+    static int ticks;
+    if (STAGE && ++ticks == 60) {
+        __real_mixer_tick(loud, 1);
+    }
+#endif
     char s[100];
     int i;
     for (i = 0; i < count; i++, w += 4) {
-        if (w[0] <= 4 || w[0] == 10 || w[0] == 0x20 || w[0] == 0x3E) {
+        if (w[0] <= 4 || w[0] == 10 || w[0] == 0x20 || w[0] == 0x28 || w[0] == 0x3E || w[0] >= 0x46) {
             put(s, sprintf(s, "C %d %02x %x %x %x\n", kernelTicks, w[0], w[1], w[2], w[3]));
         }
     }
@@ -284,6 +291,71 @@ int __wrap_sceCdRead(int lsn, int sectors, void *buf, void *mode)
 
 int __real_scePadRead(int port, int slot, void *data);
 int __real_debug_TryToGetStartStage(void);
+/* With MOVIE=N,...: what the TV gets in the Nth, ... half picture of a movie (1/60 s each), whole screen, for picture.py. */
+#ifdef MOVIE
+/* what keeps the player waiting: calls of over 20 ms, and how full its buffer of the file is, at its lowest in each 256 reads */
+extern int sceCdStStat(void);
+#define TIMES(type, name, args, given) \
+    type __real_##name args; \
+    type __wrap_##name args \
+    { \
+        unsigned long t = now(); \
+        type r = __real_##name given; \
+        char s[100]; \
+        t = now() - t; \
+        if (t > 20 * 79800) { \
+            put(s, sprintf(s, "slow: " #name " %.0f ms at %d\n", ms(t), kernelTicks)); \
+        } \
+        return r; \
+    }
+TIMES(int, moviePicture, (u32 address), (address))
+TIMES(int, vdecGetPicture, (u32 handle, const void *format, void *to), (handle, format, to))
+TIMES(int, vdecDecodeAu, (u32 handle, u32 mode, const void *unit), (handle, mode, unit))
+int __real_sceCdStRead(int sectors, u32 to, int mode, u32 error);
+int __wrap_sceCdStRead(int sectors, u32 to, int mode, u32 error)
+{
+    static int n, low = 9999;
+    unsigned long t = now();
+    int have = sceCdStStat(), r = __real_sceCdStRead(sectors, to, mode, error);
+    char s[100];
+
+    low = have < low ? have : low;
+    t = now() - t;
+    if (t > 20 * 79800 || ++n % 256 == 0) {
+        put(s, sprintf(s, "file: %.0f ms, %d sectors ready, at least %d, at %d\n", ms(t), have, low, kernelTicks));
+        low = 9999;
+    }
+    return r;
+}
+
+extern void *screenTv(unsigned int *bytes);
+void __real_movieField(int odd);
+void __wrap_movieField(int odd)
+{
+    static const int wanted[] = {MOVIE};
+    static int n;
+    unsigned int bytes, i;
+    char name[sizeof PICTURE + 12];
+    s32 to;
+    u64 done;
+
+    __real_movieField(odd);
+    if (n % 300 == 0) {
+        extern int movieDropped;
+        put(name, sprintf(name, "field %d: %d dropped\n", n, movieDropped));
+    }
+    for (n++, i = 0; i < sizeof wanted / sizeof *wanted; i++) {
+        if (wanted[i] == n) {
+            void *p = screenTv(&bytes);
+            sprintf(name, PICTURE ".tv", n);
+            sysLv2FsOpen(name, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &to, 0666, 0, 0);
+            sysLv2FsWrite(to, p, bytes, &done);
+            sysLv2FsClose(to);
+        }
+    }
+}
+#endif
+
 int __wrap_debug_TryToGetStartStage(void) { return STAGE ? STAGE : __real_debug_TryToGetStartStage(); }
 
 static char copy[PICTURE_W * PICTURE_H * 4]; /* files cannot go straight to or from the RSX's memory */

@@ -30,7 +30,7 @@ u32 pictureAt, depthAt, depthPitch;
 int depthCulls; /* does the RSX throw hidden pixels away before their program runs (Zcull)? For draws where larger depths are nearer, after a clear */
 static int culling; /* is it set up? */
 u32 shownAt;
-static u32 *picture, *shown, wideAt, tvAt[2], shrinkAt;
+static u32 *picture, *shown, *tv[2], wideAt, tvAt[2], shrinkAt, movieAt;
 static int tvWidth, tvHeight, tvNext;
 static float (*corners)[4][7][4]; /* two of: 4 corners with place and 6 texture coordinates */
 
@@ -77,6 +77,17 @@ static void startDepth(void)
     write(1, s, sprintf(s, "depth: lines of %u bytes, Zcull %x\n", pitch, e));
 }
 
+static u32 program(unsigned char *fp)
+{
+    void *code;
+    u32 bytes, at;
+
+    ((rsxFragmentProgram *)fp)->fp_control |= 0x40; /* the result is in R0; cgcomp's assembler leaves this out */
+    rsxFragmentProgramGetUCode((rsxFragmentProgram *)fp, &code, &bytes);
+    memcpy(local((bytes + 255) & ~255, &at), code, bytes);
+    return at;
+}
+
 static void start(void)
 {
     /* the largest the TV takes, but not above 720p */
@@ -84,7 +95,6 @@ static void start(void)
     videoResolution size;
     videoConfiguration config;
     sys_mem_addr_t io;
-    void *code;
     u32 bytes;
     char s[40];
     int i;
@@ -104,7 +114,7 @@ static void start(void)
     tvWidth = size.width;
     tvHeight = size.height;
     for (i = 0; i < 2; i++) {
-        memset(local(config.pitch * tvHeight, &tvAt[i]), 0, config.pitch * tvHeight);
+        memset(tv[i] = local(config.pitch * tvHeight, &tvAt[i]), 0, config.pitch * tvHeight);
         CHECK(gcmSetDisplayBuffer(i, tvAt[i], config.pitch, tvWidth, tvHeight));
     }
     gcmSetFlipMode(GCM_FLIP_VSYNC);
@@ -113,9 +123,8 @@ static void start(void)
     shown = local(PICTURE_W * SHOWN_H * 4, &shownAt);
     local(tvWidth * SHOWN * 4, &wideAt);
     startDepth();
-    ((rsxFragmentProgram *)shrink_fp)->fp_control |= 0x40; /* the result is in R0; cgcomp's assembler leaves this out */
-    rsxFragmentProgramGetUCode((rsxFragmentProgram *)shrink_fp, &code, &bytes);
-    memcpy(local((bytes + 255) & ~255, &shrinkAt), code, bytes);
+    shrinkAt = program(shrink_fp);
+    movieAt = program(movie_fp);
     write(1, s, sprintf(s, "screen: %dx%d\n", tvWidth, tvHeight));
     sysUtilRegisterCallback(SYSUTIL_EVENT_SLOT0, onSystem, NULL);
 }
@@ -161,6 +170,9 @@ void screenWait(void)
     }
 }
 
+/* where the game's picture goes on the TV, see show() */
+static int shownW(void) { return tvWidth == 1280 ? 896 : 640; }
+
 static void stretch(u32 from, int fromW, int fromPitch, u32 to, int toPitch, int x, int y, int w, int lines)
 {
     gcmTransferScale a;
@@ -194,7 +206,7 @@ static void stretch(u32 from, int fromW, int fromPitch, u32 to, int toPitch, int
  * reckons with (gsb_SetVSMatrix). 480: as wide as the PS2's own signal, 5 of its 54 MHz clocks a pixel. */
 static void show(void)
 {
-    int w = tvWidth == 1280 ? 896 : 640, lines = tvHeight / 240;
+    int w = shownW(), lines = tvHeight / 240;
 
     screenRoom();
     gcmSetWaitFlip(rsx); /* until the buffer is off the TV */
@@ -229,8 +241,9 @@ void screenPart(u32 color, int line, int w, int lines, int full)
     s.colorPitch[1] = s.colorPitch[2] = s.colorPitch[3] = 64;
     s.depthFormat = GCM_SURFACE_ZETA_Z24S8;
     s.depthLocation = GCM_LOCATION_RSX;
-    s.depthOffset = depthAt;
-    s.depthPitch = depthPitch;
+    /* too wide for the depth: the TV's, where depth is off; but the RSX still wants to know a place that fits */
+    s.depthOffset = line > depthPitch ? color : depthAt;
+    s.depthPitch = line > depthPitch ? line : depthPitch;
     s.width = w;
     s.height = lines;
     rsxSetSurface(rsx, &s);
@@ -247,14 +260,41 @@ void screenTarget(u32 color, int wide, int height)
     screenPart(color, w * 4, w, height == SHOWN && wide == WIDTH ? SHOWN_H : DOWN(height, wide), ACROSS(WIDTH, wide));
 }
 
+/* to copy or mix a whole picture: nothing but the pixel program */
+static void plain(void)
+{
+    rsxSetDepthTestEnable(rsx, GCM_FALSE);
+    rsxSetZCullEnable(rsx, GCM_FALSE, GCM_FALSE);
+    rsxSetDepthWriteEnable(rsx, GCM_FALSE);
+    rsxSetBlendEnable(rsx, GCM_FALSE);
+    rsxSetAlphaTestEnable(rsx, GCM_FALSE);
+    rsxSetCullFaceEnable(rsx, GCM_FALSE);
+}
+
+static void quad(float (*c)[7][4], unsigned char *fp, u32 fpAt)
+{
+    rsxVertexProgram *vp = (rsxVertexProgram *)quad_vp;
+    void *code;
+    u32 at;
+    int j;
+
+    rsxVertexProgramGetUCode(vp, &code, &at);
+    rsxLoadVertexProgram(rsx, vp, code);
+    rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)fp, fpAt, GCM_LOCATION_RSX);
+    for (j = 0; j < 7; j++) {
+        rsxAddressToOffset(c[0][j], &at);
+        rsxBindVertexArrayAttrib(rsx, j ? GCM_VERTEX_ATTRIB_TEX0 + j - 1 : GCM_VERTEX_ATTRIB_POS, 0, at, sizeof c[0], 4,
+                                 GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
+    }
+    rsxInvalidateVertexCache(rsx);
+    rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, 0, 4);
+}
+
 /* gsb_Reduction: 512x448 to 512x224 with the stage's tint (128 changes nothing), 2 black pixels all around */
 void screenShrink(int red, int green, int blue)
 {
-    rsxVertexProgram *vp = (rsxVertexProgram *)quad_vp;
     float numbers[4] = {255, 0.5f, 0.25f, 1 / 255.0f}, tint[4] = {red / 128.0f, green / 128.0f, blue / 128.0f, 1 / 512.0f};
     gcmTexture t;
-    void *code;
-    u32 bytes;
     static int turn;
     int i, j;
 
@@ -267,12 +307,7 @@ void screenShrink(int red, int green, int blue)
     rsxSetClearColor(rsx, 0);
     rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
     rsxSetScissor(rsx, 2, 2, PICTURE_W - 4, SHOWN_H - 4);
-    rsxSetDepthTestEnable(rsx, GCM_FALSE);
-    rsxSetZCullEnable(rsx, GCM_FALSE, GCM_FALSE);
-    rsxSetDepthWriteEnable(rsx, GCM_FALSE);
-    rsxSetBlendEnable(rsx, GCM_FALSE);
-    rsxSetAlphaTestEnable(rsx, GCM_FALSE);
-    rsxSetCullFaceEnable(rsx, GCM_FALSE);
+    plain();
 
     memset(&t, 0, sizeof t);
     t.format = 0x80 | GCM_TEXTURE_FORMAT_A8R8G8B8 | GCM_TEXTURE_FORMAT_LIN; /* 0x80: PSL1GHT leaves it out */
@@ -291,10 +326,6 @@ void screenShrink(int red, int green, int blue)
     rsxTextureFilter(rsx, 0, 0, GCM_TEXTURE_NEAREST, GCM_TEXTURE_NEAREST, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
     rsxTextureWrapMode(rsx, 0, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
 
-    rsxVertexProgramGetUCode(vp, &code, &bytes);
-    rsxLoadVertexProgram(rsx, vp, code);
-    rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)shrink_fp, shrinkAt, GCM_LOCATION_RSX);
-
     turn ^= 1; /* the RSX may still read the last one */
     for (i = 0; i < 4; i++) {
         int x = i == 1 || i == 2, y = i >= 2;
@@ -308,14 +339,132 @@ void screenShrink(int red, int green, int blue)
         memcpy(corners[turn][i][5], numbers, sizeof numbers);
         memcpy(corners[turn][i][6], tint, sizeof tint);
     }
-    for (j = 0; j < 7; j++) {
-        rsxAddressToOffset(corners[turn][0][j], &bytes);
-        rsxBindVertexArrayAttrib(rsx, j ? GCM_VERTEX_ATTRIB_TEX0 + j - 1 : GCM_VERTEX_ATTRIB_POS, 0, bytes, sizeof corners[0][0], 4,
-                                 GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
-    }
-    rsxInvalidateVertexCache(rsx);
-    rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, 0, 4);
+    quad(corners[turn], shrink_fp, shrinkAt);
     rsxSetWaitForIdle(rsx);
+    rsxFlushBuffer(rsx);
+}
+
+/*
+ * Movies: 720x480, of which 640x448 is film; that fills the place of the game's picture. Each picture is two of the TV's, 1/60 s apart: the even lines,
+ * then the odd ones, with the missing lines in between mixed from their neighbours (bob).
+ */
+enum { FILM_W = 720, FILM_H = 480, FILM_X = 40, FILM_Y = 13, FILMS = 3, LINE = 768 }; /* LINE: bytes; colours have half */
+static u64 *film[FILMS];
+static u32 filmAt[FILMS];
+static int filmNow = -1; /* none */
+
+/* one colour, in the PS2's order, until the first picture; also in place of the game's last picture */
+void movieClear(u32 color)
+{
+    int w = shownW(), high = SHOWN * (tvHeight / 240);
+
+    filmNow = -1;
+    screenRoom();
+    gcmSetWaitFlip(rsx);
+    rsxSetWaitForIdle(rsx);
+    rsxSetClearColor(rsx, (color & 255) << 16 | (color & 0xFF00) | (color >> 16 & 255));
+    screenPart(shownAt, PICTURE_W * 4, PICTURE_W, SHOWN_H, PICTURE_W);
+    rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
+    screenPart(tvAt[tvNext], tvWidth * 4, tvWidth, tvHeight, tvWidth);
+    rsxSetScissor(rsx, (tvWidth - w) / 2, (tvHeight - high) / 2, w, high);
+    rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A);
+    gcmSetFlip(rsx, tvNext);
+    tvNext ^= 1;
+    rsxFlushBuffer(rsx);
+}
+
+/* the next picture: Y, U and V one after the other. The RSX may still read the last two. */
+void moviePicture(u32 address)
+{
+    const u64 *from = (const u64 *)(u64)address;
+    u64 *to;
+    int i, j, n;
+
+    filmNow = (filmNow + 1) % FILMS;
+    if (!film[filmNow]) {
+        film[filmNow] = local(LINE * FILM_H * 3 / 2, &filmAt[filmNow]);
+    }
+    to = film[filmNow];
+    for (i = 0; i < FILM_H * 2; i++) {
+        n = i < FILM_H ? 1 : 2;
+        for (j = 0; j < FILM_W / 8 / n; j++) { /* not memcpy: the RSX's memory only takes aligned writes */
+            to[j] = from[j];
+        }
+        from += FILM_W / 8 / n;
+        to += LINE / 8 / n;
+    }
+}
+
+int movieDropped; /* for tests/console.c */
+
+void movieField(int odd)
+{
+    static float (*place)[4][7][4]; /* for even and odd */
+    int i, j;
+    gcmTexture t;
+
+    sysUtilCheckCallback();
+    if (filmNow < 0) {
+        return;
+    }
+    if ((int)(screenSent - gcmGetControlRegister()->ref) >= 2) { /* two are still waiting for the TV: else the picture would stay behind the sound */
+        movieDropped++;
+        return;
+    }
+    if (!place) {
+        /* the PS2's decoder: Y, U and V to red, green and blue, less 16 for Y and 128 for the others */
+        static const float y = 149 / 128.0f, u[4] = {0, -25 / 64.0f, 129 / 64.0f, 149 / 128.0f}, v[4] = {51 / 32.0f, -13 / 16.0f, 0, 0};
+        float across = shownW() / (float)tvWidth, down = SHOWN * (tvHeight / 240) / (float)tvHeight, less[4];
+        u32 at;
+
+        place = local(2 * sizeof *place, &at);
+        for (j = 0; j < 4; j++) {
+            less[j] = -(16 * y + 128 * (j < 3 ? u[j] + v[j] : 0)) / 255;
+        }
+        for (i = 0; i < 8; i++) {
+            float (*c)[4] = place[i / 4][i % 4];
+            int right = i % 4 == 1 || i % 4 == 2, low = i % 4 >= 2;
+            float at[4] = {right ? across : -across, low ? -down : down, 0, 1};
+            float uv[4] = {(FILM_X + right * 640) / (float)FILM_W, ((FILM_Y + low * 448 - i / 4 - 0.5f) / 2 + 0.5f) / (FILM_H / 2), 0, 1};
+
+            memset(c, 0, sizeof place[0][0]);
+            memcpy(c[0], at, sizeof at);
+            memcpy(c[1], uv, sizeof uv);
+            memcpy(c[2], u, sizeof u);
+            memcpy(c[3], v, sizeof v);
+            memcpy(c[4], less, sizeof less);
+        }
+    }
+    screenRoom();
+    gcmSetWaitFlip(rsx);
+    screenPart(tvAt[tvNext], tvWidth * 4, tvWidth, tvHeight, tvWidth);
+    plain();
+    rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
+    for (i = 0; i < 3; i++) {
+        memset(&t, 0, sizeof t);
+        t.format = 0x80 | GCM_TEXTURE_FORMAT_B8 | GCM_TEXTURE_FORMAT_LIN;
+        t.mipmap = 1;
+        t.dimension = GCM_TEXTURE_DIMS_2D;
+        t.remap = GCM_TEXTURE_REMAP_MODE(GCM_TEXTURE_REMAP_ORDER_XYXY, GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_COLOR_B,
+                                         GCM_TEXTURE_REMAP_COLOR_B, GCM_TEXTURE_REMAP_TYPE_REMAP, GCM_TEXTURE_REMAP_TYPE_REMAP,
+                                         GCM_TEXTURE_REMAP_TYPE_REMAP, GCM_TEXTURE_REMAP_TYPE_REMAP); /* all from the byte */
+        t.width = i ? FILM_W / 2 : FILM_W;
+        t.height = FILM_H / 2; /* the PS2 gives a line of colours to one even and one odd line, so both have them all */
+        t.depth = 1;
+        t.location = GCM_LOCATION_RSX;
+        t.pitch = i ? LINE / 2 : LINE * 2;
+        t.offset = filmAt[filmNow] + (i ? LINE * FILM_H + (i - 1) * (LINE / 2) * (FILM_H / 2) : odd * LINE);
+        rsxLoadTexture(rsx, i, &t);
+        rsxTextureControl(rsx, i, GCM_TRUE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+        rsxTextureFilter(rsx, i, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+        rsxTextureWrapMode(rsx, i, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
+    }
+    quad(place[odd], movie_fp, movieAt);
+    rsxTextureControl(rsx, 1, GCM_FALSE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+    rsxTextureControl(rsx, 2, GCM_FALSE, 0, 0, GCM_TEXTURE_MAX_ANISO_1);
+    gcmSetFlip(rsx, tvNext);
+    rsxSetReferenceCommand(rsx, ++screenSent);
+    tvNext ^= 1;
     rsxFlushBuffer(rsx);
 }
 
@@ -350,6 +499,14 @@ int sceGsSwapDBuff(void *db, int id)
     begin();
     rsxFlushBuffer(rsx);
     return 0;
+}
+
+/* for tests: the TV's picture that was drawn last, xRGB */
+void *screenTv(unsigned int *bytes)
+{
+    *bytes = tvWidth * tvHeight * 4;
+    rsxFinish(rsx, ++screenSent);
+    return tv[!tvNext];
 }
 
 /* for tests: the picture as drawn (512x448) or shown (512x224) as it is now, xRGB */

@@ -51,6 +51,17 @@ typedef struct {
     unsigned from, to, size;
 } Job;
 
+typedef struct { /* a movie's sound: samples in the PS2's second memory */
+    unsigned end, buffer, size, at; /* end: stops there, if ever */
+    int step;                       /* bytes to go on after 256 samples */
+    int pitch, on;                  /* 1: 48 kHz, 2: half of that, ...; on: that while it plays, else 0 */
+    int left, right;
+} Movie;
+
+static Movie movie[16];
+static int movieOn, movieAt; /* place in: */
+static short movieOut[2][256];
+
 static unsigned char ram[RAM] __attribute__((aligned(16)));
 static Core core[CORES];
 static Stream stream[CORES][VOICES];
@@ -338,6 +349,44 @@ static void reverb(Core *c, int left, int right, int *outLeft, int *outRight)
     }
 }
 
+static unsigned char *iop(unsigned address)
+{
+    return iopMemory + ((address - (unsigned)iopMemory) & 0xFFFFFF);
+}
+
+/* the driver's own mixing for movies, 256 samples; sums wrap around, as there */
+static void movieMix(void)
+{
+    int i, n;
+
+    memset(movieOut, 0, sizeof movieOut);
+    movieOn = movieAt = 0;
+    for (i = 0; i < 16; i++) {
+        Movie *m = &movie[i];
+        const unsigned char *from;
+
+        if (m->on && m->at == m->end) {
+            m->on = 0;
+        }
+        if (!m->on) {
+            continue;
+        }
+        if (m->at == m->size) {
+            m->at = 0;
+        }
+        from = iop(m->buffer + m->at);
+        for (n = 0; n < 256; n++) {
+            const unsigned char *p = from + (n * 2 >> m->on) * 2;
+            int x = ((p[0] | p[1] << 8) ^ 0x8000) - 0x8000;
+
+            movieOut[0][n] += m->left * x >> 15;
+            movieOut[1][n] += m->right * x >> 15;
+        }
+        m->at += m->step;
+        movieOn = 1;
+    }
+}
+
 void mixer_mix(short *out, int count)
 {
     int c, i, n;
@@ -362,6 +411,13 @@ void mixer_mix(short *out, int count)
                 if (c == 1) {
                     left += first[0][i];
                     right += first[1][i];
+                    if (movieOn && movieAt == 256) {
+                        movieMix();
+                    }
+                    if (movieOn) {
+                        left += movieOut[0][movieAt] * 0x7FFF >> 15;
+                        right += movieOut[1][movieAt++] * 0x7FFF >> 15;
+                    }
                 }
                 if (k->reverb) {
                     reverb(k, clamp(wet[0][i]), clamp(wet[1][i]), &wetLeft, &wetRight);
@@ -388,11 +444,6 @@ void mixer_mix(short *out, int count)
 static int volume(int x)
 {
     return (short)(x << 1);
-}
-
-static unsigned char *iop(unsigned address)
-{
-    return iopMemory + ((address - (unsigned)iopMemory) & 0xFFFFFF);
 }
 
 static void copy(unsigned to, const void *from, unsigned size)
@@ -559,6 +610,44 @@ static void command(const int *w)
             stop(1, w[2]);
         }
         break;
+    case 0x46:
+    case 0x47:
+        memset(movie, 0, sizeof movie);
+        break;
+    case 0x48:
+        i = w[1] >> 24 & 15;
+        movie[i].end = 0x200000; /* never */
+        movie[i].step = w[1] & 0xFFFF;
+        movie[i].pitch = w[1] >> 16 & 255;
+        movie[i].buffer = w[2];
+        movie[i].size = w[3];
+        break;
+    case 0x49:
+        memset(&movie[w[1] & 15], 0, sizeof movie[0]);
+        break;
+    case 0x4D:
+        movie[w[1] & 15].at = w[2];
+        break;
+    case 0x4A:
+    case 0x4B:
+    case 0x4C:
+        for (i = 0; i < 16; i++) {
+            if (!(w[1] >> i & 1)) {
+                continue;
+            }
+            if (w[0] == 0x4A) {
+                movie[i].left = w[2];
+                movie[i].right = w[3];
+            } else {
+                movie[i].on = w[0] == 0x4B ? movie[i].pitch : 0;
+            }
+        }
+        if (w[0] == 0x4B && !movieOn) {
+            movieOn = 1;
+            movieAt = 256;
+        }
+        break;
+    /* not here: 0x4E, always with the setting that is built in, without reverb; 0x4F, which the game never sends */
     }
 }
 
@@ -638,6 +727,8 @@ void mixer_init(void *memory, const unsigned char *table)
     memset(core, 0, sizeof core);
     memset(stream, 0, sizeof stream);
     memset(job, 0, sizeof job);
+    memset(movie, 0, sizeof movie);
+    movieOn = 0;
     memset(back, 0, sizeof back);
     jobIn = jobOut = copying = copied = 0;
     core[0].end = 0x1DFFFF;
@@ -658,6 +749,9 @@ int *mixer_tick(const int *cmd, int count)
             back[c * VOICES + i] = core[c].v[i].level;
             back[0xC0 / 4 + c * VOICES + i] = stream[c][i].read;
         }
+    }
+    for (i = 0; i < 16; i++) {
+        back[0x180 / 4 + i] = movie[i].at;
     }
     back[0x1C0 / 4] = copied;
     halves();

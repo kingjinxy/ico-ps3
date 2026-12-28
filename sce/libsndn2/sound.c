@@ -2797,8 +2797,10 @@ int SgStPcmOpen(int *req)
     int v, v2, ret;
     ret = -1;
     n1 = req[2];
+#ifndef TARGET_PS3 /* there the sound memory is part of the game's */
     if ((unsigned int)0x1FFFFF < n1)
         goto done;
+#endif
     n2 = req[3];
     if ((unsigned int)0x1FFFFF < n2)
         goto done;

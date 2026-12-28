@@ -40,7 +40,7 @@ For the port's mixer. From the game's source, Sony's library in `sce/libsndn2/so
 | 0x41 | streams | two masks, Hz | Pitch of these voices: Hz * 4096 / 48000. Sent each tick; 0 pauses |
 | 0x42, 0x43 | streams | two masks | Start, stop |
 
-0x46 to 0x4F are the sound of movies. The driver also knows 0x17, 0x18 (reverb time and feedback), 0x21, 0x22 (copy back, ask); the game never sends them.
+0x46 to 0x4F are the sound of movies, see below. The driver also knows 0x17, 0x18 (reverb time and feedback), 0x21, 0x22 (copy back, ask); the game never sends them.
 
 **Not used at all:** music from notes. The library has it (`SgBgm...`), but the disc has no such file. Of about 5,500 sample entries in the disc's banks none asks for
 noise or vibrato; nearly all go to the reverb.
@@ -130,3 +130,21 @@ the game is as fast as without mixing (`SILENT=1`). The first version took 1.54,
   are the same there and in the disc's `LIBSD.IRX`.
 - The reverb and the envelope have no check of their own yet, only by ear and against a real PS2 or PCSX2 later.
 - Vibration that starts with a sound, and what scripts wait for, come back by themselves once 0x000 and 0x0C0 are right. To be checked.
+
+## The sound of movies
+
+The driver mixes it itself, not the chip's voices: up to 16 channels of plain 16-bit samples in the IOP's memory, 256 samples (512 bytes) at a time.
+
+| Command | What |
+|---|---|
+| 0x46, 0x47 | Begin, end: forgets all channels |
+| 0x48 | Opens channel `w1 >> 24`: buffer w2, its size w3; `w1 & 0xFFFF` bytes to go on after each 512; bits 16 to 23 the pitch, 1 for 48 kHz |
+| 0x49 | Closes channel w1 |
+| 0x4A | Volume of the channels in w1: left w2, right w3 |
+| 0x4B, 0x4C | Plays, stops the channels in w1 |
+| 0x4D | Channel w1 goes to byte w2 |
+| 0x4E | Which core and whether with reverb. The movie player always asks for 8: core 1, without |
+| 0x4F | An end to stop at; the game never sends it |
+
+The table for the game has each channel's place at 0x180. The result goes through core 1's main volume. The trailer has left and right in turns of 512 bytes, so two channels
+with a step of 1024. The player puts the first of the two on the right side.

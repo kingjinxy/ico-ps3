@@ -1724,3 +1724,19 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **PS3:** all 4,123 pictures in 19.9 s with one SPU, 4.1 ms each without saving; the saved ones equal those of Sony's decoder in RPCS3, byte for byte. Longest wait 198 ms, not looked into.
 - **Console afterwards:** the game version with sound is back in ICOBOOT, not started.
 - **Left:** the player around the decoder, see `docs/movies.md`; the decoder beside the game's SPU threads.
+
+## DATE: 2026-12-28 14:48:26 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the movie player
+
+- **Committed and pushed:** the plan and the decoder test (`b18092586`).
+- **New:** the title's trailer plays in the game, with sound. The game's own player does the work; `ps3/src/movie.c` puts Sony's movie library on the PS3's decoder, `screen.c` and `movie.fp`
+  draw the half pictures, `disc.c` reads ahead, `mixer.c` has the driver's movie commands, `kernel.c` a second handler for the screen's start. See `docs/movies.md`.
+- **Found with Sony's decoder in RPCS3:** we wrote the next picture's first bytes into a buffer the decoder was still reading; pictures were lost, or none came at all. RPCS3's own decoder
+  did not show it. Fixed.
+- **Found because the title took 5.6 s to come back:** half pictures piled up before the TV, almost 5 s of them by the end. Now one is dropped when two are waiting. The title takes 1 s again.
+- **Tested in RPCS3:** the whole trailer with exact sound and no gap, right pictures, skipping with start. Recording 2 without drawing: states, sounds started and driver commands as
+  before (30,640 lines; only addresses of sound data moved).
+- **PS2 build:** still matches (PAL).
+- **From the title:** after the real-time scene and the wait in the menu the trailer starts by itself, with sound.
+- **Not done:** nothing of this ran on the PS3 yet.

@@ -66,9 +66,9 @@ NOTHING(sceFsReset, 0)
 /* VU0 is in C */
 NOTHING(sceVpu0Reset, 0)
 
-/* ---- threads and interrupts are in kernel.c; these are for movies (step 6) ---- */
-LATER(AddDmacHandler, 0) LATER(EnableDmac, 0)
-LATER(RemoveDmacHandler, 0) LATER(DisableDmac, 0)
+/* ---- threads and interrupts are in kernel.c; a movie's picture is copied at once, see mv_disp.c ---- */
+NOTHING(AddDmacHandler, 0) NOTHING(EnableDmac, 0)
+NOTHING(RemoveDmacHandler, 0) NOTHING(DisableDmac, 0)
 
 /* ---- the disc is in disc.c; these open single files ---- */
 TODO(sceOpen) TODO(sceClose) TODO(sceRead) TODO(sceWrite) TODO(sceLseek)
@@ -112,8 +112,3 @@ TODO(sceMcDelete) TODO(sceMcFormat) TODO(sceMcUnformat)
 
 /* ---- sound: sce/libsndn2/sound.c and audio.c ---- */
 NOTHING(sceSifDmaStat, -1) /* copies to the sound memory: finished */
-
-/* ---- movies (step 6); the game's mv_main.c skips them ---- */
-TODO(sceMpegInit) TODO(sceMpegCreate) TODO(sceMpegDelete) TODO(sceMpegReset) TODO(sceMpegAddCallback)
-TODO(sceMpegAddStrCallback) TODO(sceMpegDemuxPssRing) TODO(sceMpegGetPicture) TODO(sceMpegIsEnd)
-TODO(sceMpegIsRefBuffEmpty)

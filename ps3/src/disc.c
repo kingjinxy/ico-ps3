@@ -242,13 +242,103 @@ int sceSifSetDma(sceSifDmaData *d, int n)
     return 1;
 }
 
-/* streaming, for movies: the buffer is always full */
-int sceCdStInit(int bufmax, int bankmax, void *buf) { return streamSectors = bufmax; }
-int sceCdStStart(int lsn, CdRMode *mode) { return streamLsn = lsn, 1; }
-int sceCdStStop(void) { return 1; }
-int sceCdStStat(void) { return streamSectors; }
+/*
+ * Streaming. With a small buffer (packed stage files) each read is done at once, and the buffer counts as full. A movie's large one is read ahead by
+ * the system in the background, a quarter at a time, so that a slow moment of the disk does not hold up the player.
+ */
+enum { QUARTERS = 4 };
+static char *ring;               /* 0: a small buffer */
+static Request ahead;
+static volatile int aheadBusy, aheadError;
+static volatile unsigned ringIn; /* sectors read into the ring so far; streamAt: taken out of it */
+static unsigned streamAt;
+
+static void onAhead(Request *r, int result, int id, unsigned long size)
+{
+    aheadError |= result;
+    __asm__ volatile("sync");
+    ringIn += streamSectors / QUARTERS;
+    aheadBusy = 0;
+}
+
+/* reads the next quarter if there is room */
+static void readAhead(void)
+{
+    int n = streamSectors / QUARTERS, id;
+
+    if (!aheadBusy && ringIn - streamAt <= streamSectors - n) {
+        int from = streamLsn + ringIn;
+
+        aheadBusy = 1;
+        ahead = (Request){files[from >> SHIFT].system, (from & ((1 << SHIFT) - 1)) * 2048L,
+                          (unsigned int)(unsigned long)(ring + ringIn % streamSectors * 2048L), n * 2048L, 0};
+        if (sysFsAioRead(&ahead, &id, onAhead)) {
+            debug_assertMessage(__FILE__, __LINE__, "reading a movie");
+        }
+    }
+}
+
+int sceCdStInit(int bufmax, int bankmax, void *buf)
+{
+    ring = bufmax >= LARGE ? buf : 0;
+    return streamSectors = bufmax;
+}
+
+int sceCdStStop(void)
+{
+    while (aheadBusy) { /* it still writes to the buffer */
+        usleep(1000);
+    }
+    ring = 0;
+    return 1;
+}
+
+/* returns when the first part is there: without that the player would pause at once */
+int sceCdStStart(int lsn, CdRMode *mode)
+{
+    streamLsn = lsn;
+    streamAt = ringIn = aheadError = 0;
+    if (ring) {
+        readAhead();
+        while (aheadBusy) {
+            usleep(1000);
+        }
+        readAhead();
+    }
+    return 1;
+}
+
+int sceCdStStat(void)
+{
+    if (ring) {
+        readAhead();
+        return ringIn - streamAt;
+    }
+    return streamSectors;
+}
+
 int sceCdStRead(int sectors, void *buf, int mode, int *err)
 {
+    if (ring) {
+        int done, n;
+
+        for (done = 0; done < sectors; done += n) {
+            readAhead();
+            n = ringIn - streamAt;
+            if (n == 0) {
+                usleep(500);
+                kernelPoll();
+                continue;
+            }
+            __asm__ volatile("sync");
+            n = n < sectors - done ? n : sectors - done;
+            n = n < streamSectors - (int)(streamAt % streamSectors) ? n : streamSectors - (int)(streamAt % streamSectors);
+            memcpy((char *)buf + done * 2048L, ring + streamAt % streamSectors * 2048L, n * 2048L);
+            streamAt += n;
+        }
+        *err = aheadError ? 0x30 : 0;
+        return sectors;
+    }
     sceCdRead(streamLsn, sectors, buf, 0);
     streamLsn += sectors;
     *err = error;

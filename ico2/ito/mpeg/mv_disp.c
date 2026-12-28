@@ -39,6 +39,13 @@ inline int *setTRXPOS(int *p, long long dir, int dsax, int dsay);
 inline void *setTRXREG(int *p, int rrw, int rrh);
 inline void *setTRXDIR(int *p, unsigned int xdir);
 
+#ifdef TARGET_PS3
+/* ps3/src/screen.c */
+extern void movieClear(unsigned int color);
+extern void moviePicture(int address);
+extern void movieField(int odd);
+#endif
+
 /* the two GIF packets this file builds, one per display path */
 static int mvDispPacket[80]; /* derived name */
 
@@ -120,6 +127,9 @@ void dispClear(MvDispEnv *self, unsigned int col)
     *D2_MADR = phys_addr((int)mvClearPacket);
     *D2_QWC = 5;
     *D2_CHCR = 0x101;
+#ifdef TARGET_PS3
+    movieClear(col);
+#endif
 
     sceGsSyncPath(0, 0);
 }
@@ -482,6 +492,9 @@ void dispSwitch(MvDispEnv *self, int flag)
     }
     self->env.w.dispfb = (self->env.w.dispfb & ~0x1FF) | (src & 0x1FF);
     sceGsPutDispEnv(&self->env.gs);
+#ifdef TARGET_PS3
+    movieField(flag); /* the even or odd lines of the last picture copied */
+#endif
 }
 
 int vblankHandler(int cause)
@@ -512,6 +525,10 @@ int vblankHandler(int cause)
                 loadImage((int)tag->packet[0]);
                 tag->status = 0;
                 *(volatile int *)&dispImageDone = st;
+#ifdef TARGET_PS3
+                moviePicture((int)&voBuf.data[tag - voBuf.tag]);
+                handler_endimage(2);
+#endif
             }
         }
     }

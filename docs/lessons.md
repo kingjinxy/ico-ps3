@@ -426,7 +426,7 @@ Three parts, each for what the others cannot do:
 - **Memory map:** all data, heap and stacks lie from 128 to 256 MB, since the game cuts addresses to 28 bits and adds the PS2's bits for
   uncached memory (left out on the PS3). Constant tables are writable, as the game writes into some.
 - **Library calls** that store a pointer through a pointer (`strtol`) write 8 bytes; do not hand them our 4-byte ones.
-- **Known differences:** no sound, so also no vibration that a sound starts, and streams never move on; movies count as watched to the end;
+- **Known differences:** no sound, so also no vibration that a sound starts, and streams never move on; movies count as watched to the end (all three done since);
   languages the PAL disc lacks start in English.
 
 ### Applies to SH2
@@ -620,3 +620,13 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
   tests (`ps3/tests/pixels.c`).
 - **Never leave the RSX waiting for SPUs that are gone:** every way out of the program calls `effectsEnd()` first.
 - **Compare before and after in the same frames of a replay**, not the medians of two groups: scenes differ more than the change.
+
+## Movies (2026-12-28)
+
+- **Keep the game's player and replace the library under it.** ICO's player only needed a few lines changed; the rest is Sony's calls (`sceMpeg*`) written anew on `libvdec`,
+  and the DMA registers of the PS2's decoder as plain memory. The timing, the pausing and the start of the sound then stay the game's.
+- **Also test with Sony's own decoder in RPCS3** (`Libraries Control: - libvdec.sprx:lle`). RPCS3's replacement copies its input at once, so it hid that we wrote into a buffer the
+  decoder was still reading. Sony's then lost pictures or gave none at all, which on the PS3 would have looked like a hang.
+- **A buffer handed to the decoder is free only after its "done" message,** not even its first four bytes before.
+- **Compare what the player shows with ffmpeg's picture of the same number,** half pictures included: it finds a skipped picture that looks right to the eye.
+- **Compare the sound block by block** with the file's: each repeated or missing piece shows where the player was late.

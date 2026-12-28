@@ -46,6 +46,9 @@ static __inline__ int uncached_accel_addr(int p) /* derived name */
 #else
 static __inline__ int uncached_accel_addr(int p) /* derived name */
 {
+#ifdef TARGET_PS3
+    return p; /* the PS3 has no such segments */
+#endif
     return (p & 0x0FFFFFFF) | 0x20000000;
 }
 #endif
