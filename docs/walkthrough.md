@@ -1632,3 +1632,13 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   scene; after 10 s the scene, and so on. It is a scripted scene with Ico and six other figures (probably the horsemen and their horses, not checked), not play. Start skips it. Useful as a test without a recording.
 - **Decided (user):** a break from graphics. `PLAN.md`, step 5, has the state and what to go on with.
 - **Since the entry before:** the smaller shadow count was committed and pushed (`5eec35b6c`). No source changed since.
+
+## DATE: 2026-12-28 11:44:26 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: sound, what the game sends and what the PS2's driver does
+
+- **Read:** the game's sound code, `sce/libsndn2/sound.c`, the PAL disc's sound driver (14 KB, disassembled outside the repository), the disc's stream table and sound banks. Result: `docs/sound.md`.
+- **The driver is small:** nearly every command becomes one or two settings of the sound chip. Only the streams have logic of their own.
+- **Less is needed than feared:** no music from notes on the disc, no noise, no vibrato. 48 voices, two stereo streams, one kind of reverb.
+- **Easily missed:** the driver tells the game each voice's envelope and how far streams have been read; voices are freed and streams go on only by that.
+- **Plan:** compile the library as it is, put the port's own mixer behind the command list. Nothing built yet; nothing run on the PS3 or in an emulator.

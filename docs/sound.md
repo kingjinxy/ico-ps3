@@ -1,0 +1,91 @@
+# Sound: what the game sends and what the PS2 does with it
+
+For the port's mixer. From the game's source, Sony's library in `sce/libsndn2/sound.c`, the PAL disc's sound driver
+(`SNDN2DRV.IRX`, read as machine code on 2026-12-28) and the disc's data. Read, not yet checked against a running PS2.
+
+## The path
+
+1. **Game** (`ico2/fumi/sound/`): which sound, its volume and balance from its place, fades, streams.
+2. **Library** (`sce/libsndn2/sound.c`, on the main CPU, so the port can compile it): picks a voice, works out volume and pitch, keeps the
+   sound's own small sequence. Once a tick, 60 times a second (`SgSetTickMode(60)`), it sends a list of up to 255 commands of four words:
+   number and three values.
+3. **Driver** (on the IOP): turns each command into settings of the sound chip, keeps the streams going, and sends 512 bytes back.
+4. **Chip** (SPU2): 48 voices in two cores of 24, 48 kHz, 2 MB of memory.
+
+**The port replaces 3 and 4** and takes the command list as it is. The list goes over with call number 0x64; `SgInit` alone uses 0x65, for command 0x1E.
+
+## Commands the game uses
+
+"Voice" is 0 to 47: core = voice / 24. Two masks of 24 bits stand for both cores' voices. In the library's order: a, b, c.
+
+| Command | From | Values | What the driver does |
+|---|---|---|---|
+| 0x01 | sounds | voice, left, right | The voice's volume |
+| 0x02 | sounds | voice, two envelope words | The voice's envelope (ADSR1, ADSR2). 0, 0 when a voice is cut off |
+| 0x03 | sounds | voice, address | Where its sample starts, in the chip's memory |
+| 0x04 | sounds | voice, notes and bend | The voice's pitch, see below |
+| 0x0A, 0x0B | sounds | 0, two masks | Start, release these voices. Sent last in a tick |
+| 0x0C | sounds | 0, two masks | Which voices go to the reverb, left and right alike. Only when it changes |
+| 0x0D | sounds | 0, two masks | Which voices are noise. Only when it changes; no sound of the disc asks for it |
+| 0x14 | start | core, end | Where the reverb's work memory ends: 0x1FFFFF and 0x1DFFFF |
+| 0x15 | start | core, kind | Kind of reverb: 4 for both cores (libsd's third studio), depth 0, then turns it on |
+| 0x16 | each area | core, left, right | Depth of the reverb: the area's percentage of 32767 |
+| 0x1E, 0x1F | start, end | hot or not | Start: chip on, no voice to the reverb. End |
+| 0x20 | loading | number, from, to, size | Copies a bank's samples to the chip. The number comes back when it is done |
+| 0x28 | start, areas | core, left, right | Main volume: 0 at the start, 0x3FFF from the first area on |
+| 0x32 | start | 10, mode | Digital output, of no use here. With 8 the noise's speed, only with noise |
+| 0x3C | start | | Forgets all streams |
+| 0x3E, 0x3F | streams | packed, see below; voice | Opens, closes a stream's voice |
+| 0x40 | streams | two masks, left and right | Volume of these voices |
+| 0x41 | streams | two masks, Hz | Pitch of these voices: Hz * 4096 / 48000. Sent each tick; 0 pauses |
+| 0x42, 0x43 | streams | two masks | Start, stop |
+
+0x46 to 0x4F are the sound of movies. The driver also knows 0x17, 0x18 (reverb time and feedback), 0x21, 0x22 (copy back, ask); the game never sends them.
+
+**Not used at all:** music from notes. The library has it (`SgBgm...`), but the disc has no such file. Of about 5,500 sample entries in the disc's banks none asks for
+noise or vibrato; nearly all go to the reverb.
+
+## Pitch (0x04)
+
+The second value holds the sample's own note, the note wanted, a fine step (signed) and a bend (64 is none); the third a bend range and the sample's own pitch
+(4096 is as recorded). The driver looks up 2 to the power of 1/192 steps in a table, then multiplies by 441/480 (samples count from 44100 Hz) and by the own pitch / 4096.
+
+The table is not quite a formula. Entries are rounded down or to the nearest, and two are off by more: 64 is 0x938 where 0x983 belongs (3% low), 172 is 0xD0C
+where 0xE0C belongs (7% low). Probably typing mistakes in Sony's table: the digits say so, their neighbours and the same notes an octave up are right, and the
+chip never gets these numbers themselves, only after the multiplications above. PCSX2 has no special case for a pitch either. Whether a sound of the game lands
+on them is not checked. To sound the same the port should read the table from the user's own `SNDN2DRV.IRX`.
+
+## Streams
+
+101 `.int` files on the disc (104 in the game's table), 53 minutes, all stereo and nearly all at 44100 Hz; 9 loop from a later place than their start.
+
+- The game reads a file into one of two rings of 0x5C000 bytes. Left and right take turns every 1024 bytes in each 2048-byte sector.
+- Each voice has a small buffer in the chip's memory that loops. When the voice plays its first half, the driver fills the second, and the other way round. It looks once a tick, one
+  copy at a time, up to 128 waiting.
+- The driver sets the loop marks itself in each half it copies: start of the loop at the first block of the first half, end at the last block of the second.
+- Starting a stream fills only the first half, then starts its voices together.
+- 0x3E packs: voice (8 bits), channels (8), buffer size (16, a multiple of 256), buffer in the chip (24), ring size (24), ring (24).
+
+## What goes back to the game
+
+512 bytes in two copies in turn. The game's behaviour depends on these, so the mixer must give them:
+
+| Place | What | Used for |
+|---|---|---|
+| 0x000 | Each voice's envelope now, 48 words | A voice under 2 is free again, and its sound over (`_SgSeqSeRrEnd`) |
+| 0x0C0 | How far each stream voice has read its ring, 48 words | Reading on from the disc, loops, the end of a stream (`SgStAdpcmIopReadAddr`) |
+| 0x180 | The same for movies | |
+| 0x1C0 | Number of the last finished copy | Loading waits for it (`SgGetDmaTransferStatus`) |
+
+## What the mixer needs
+
+- 48 voices: PS2 ADPCM with loop marks, the chip's pitch steps with its own smoothing between samples (4 points), the envelope, volume left and right.
+- One reverb of the "studio" kind for each core, 2 stereo sums, main volume. Core 0 goes into core 1.
+- 48 kHz out, which the PS3 takes directly.
+- Four voices are kept for two streams; 44 at most for sounds.
+
+## Open
+
+- Where the mixer runs: the graphics use all six SPUs for a part of each frame. To be measured.
+- How the chip rounds, its smoothing table, and the reverb's settings (they are in `LIBSD.IRX`): from the hardware's behaviour, to be compared with the real PS2.
+- Vibration that starts with a sound, and what scripts wait for, come back by themselves once 0x000 and 0x0C0 are right. To be checked.
