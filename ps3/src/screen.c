@@ -63,7 +63,7 @@ static void *local(u32 size, u32 *offset)
 /* Zcull needs the depth in tiled memory: lines of certain lengths, 64 KB at a time. Without it all works, only slower. */
 static void startDepth(void)
 {
-    u32 pitch = gcmGetTiledPitchSize(PICTURE_W * 4), high = (PICTURE_H + 63) & ~63, size = (pitch * high + 0xFFFF) & ~0xFFFF;
+    u32 pitch = gcmGetTiledPitchSize(PICTURE_W * 4), high = DEPTH_H + SMALLER * 448, size = (pitch * high + 0xFFFF) & ~0xFFFF;
     char s[60];
     int e;
 

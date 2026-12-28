@@ -7,5 +7,7 @@ enum { PICTURE_W = 960, PICTURE_H = 720, SHOWN_H = 720 };
 #else
 enum { PICTURE_W = 512, PICTURE_H = 448, SHOWN_H = 224 };
 #endif
+/* the depth's lines; below them, for a picture larger than the PS2's, the depth at its size, see draw() */
+enum { DEPTH_H = (PICTURE_H + 63) & ~63, SMALLER = PICTURE_W != 512 };
 #define ACROSS(x, wide) ((wide) == 512 ? (int)(x) * PICTURE_W / 512 : (int)(x)) /* a place in a target with lines this wide */
 #define DOWN(y, wide) ((wide) == 512 ? (int)(y) * PICTURE_H / 448 : (int)(y))

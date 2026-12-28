@@ -51,13 +51,13 @@ static Upload uploads[1 << 14]; /* by place in the GS's memory */
 static Texture textures[TEXTURES];
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[16];
+static u32 verticesAt, programAt[17];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[16] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
-                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp};
+static unsigned char *const programs[17] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
+                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp, depth_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -287,8 +287,15 @@ static gcmTexture *texture(u64 tex0)
                 NOT_YET("another drawn texture whose alpha depends on its colour");
             }
             if (counting == 2 && from->page == 0x142) {
-                drawnTexture.offset = depthAt, drawnTexture.pitch = depthPitch;
+                drawnTexture = plainTexture(WIDTH, HEIGHT, depthAt + SMALLER * DEPTH_H * depthPitch);
+                drawnTexture.pitch = depthPitch;
+                result.pitch = WIDTH * 4;
                 redraw(12, &drawnTexture, NULL, &result);
+                result.pitch = PICTURE_W * 4;
+                seenW = w < WIDTH ? w : WIDTH, seenH = h < HEIGHT ? h : HEIGHT;
+                drawnTexture = plainTexture(WIDTH, seenH, result.offset);
+                drawnTexture.width = seenW;
+                return &drawnTexture;
             } else {
                 redraw(4, &drawnTexture, NULL, &result);
             }
@@ -561,7 +568,11 @@ static void redraw(int program, gcmTexture *from, gcmTexture *palette, gcmTextur
     screenRoom();
     rsxSetWaitForIdle(rsx);
     rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
-    screenTarget(to->offset, WIDTH, HEIGHT);
+    if (program == 12 || program == 16) {
+        screenPart(to->offset, to->pitch, WIDTH, HEIGHT, WIDTH);
+    } else {
+        screenTarget(to->offset, WIDTH, HEIGHT);
+    }
     mode(0);
     rsxLoadFragmentProgramLocation(rsx, (rsxFragmentProgram *)programs[program], programAt[program], GCM_LOCATION_RSX);
     setTexture(0, from);
@@ -975,7 +986,12 @@ static void draw(const Model *model)
     copy = dust ? enlarged(t, (used - first) / 4, clamp) : NULL;
     if (into->page == 0x142 && !over) {
         counting = COUNT && whole && into->wide == WIDTH && !model && !textured && !BITS(regs[PRIM], 6, 1) && !*(u32 *)vertices[first].color;
-        if (counting) {
+        if (counting && SMALLER) {
+            gcmTexture depth = plainTexture(PICTURE_W, PICTURE_H, depthAt), small = plainTexture(WIDTH, HEIGHT, depthAt + DEPTH_H * depthPitch);
+            depth.pitch = small.pitch = depthPitch;
+            redraw(16, &depth, NULL, &small); /* the stencil is 0 then */
+        }
+        if (counting) { /* the large one too when it is not used: without this, the blended models after it take twice as long on the console */
             screenRoom();
             rsxSetScissor(rsx, 0, 0, PICTURE_W, PICTURE_H);
             rsxSetStencilMask(rsx, 255);
@@ -1127,6 +1143,16 @@ static void draw(const Model *model)
         }
     }
     if (counts) {
+        /* A larger picture's shadows are counted at the PS2's size: Shadow.c only reads them at half of it and less. In the same depth memory, below
+         * the picture's. */
+        if (SMALLER) {
+            float scale[4] = {WIDTH / 2, HEIGHT / -2.0f, 1, 0}, middle[4] = {WIDTH / 2, DEPTH_H + HEIGHT / 2, 0, 0};
+            screenRoom();
+            screenPart(into->at, PICTURE_W * 4, WIDTH, DEPTH_H + HEIGHT, WIDTH); /* its colours are not written */
+            rsxSetViewport(rsx, 0, DEPTH_H, WIDTH, HEIGHT, 0.0f, 1.0f, scale, middle);
+            rsxSetScissor(rsx, BITS(box, 0, 11), DEPTH_H + BITS(box, 32, 11), BITS(box, 16, 11) + 1 - BITS(box, 0, 11), BITS(box, 48, 11) + 1 - BITS(box, 32, 11));
+            rsxSetZCullEnable(rsx, GCM_FALSE, GCM_FALSE);
+        }
         counting = 2;
         rsxSetAlphaTestEnable(rsx, GCM_FALSE);
         rsxSetBlendEnable(rsx, GCM_FALSE);
@@ -1144,6 +1170,10 @@ static void draw(const Model *model)
             rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, backs, firstBack - backs);
         }
         rsxSetStencilTestEnable(rsx, GCM_FALSE);
+        if (SMALLER) {
+            rsxSetWaitForIdle(rsx);
+            screenTarget(into->at, into->wide, HEIGHT);
+        }
         return;
     }
     if (!over && onAlpha && fail) {

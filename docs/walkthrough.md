@@ -1482,3 +1482,142 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Stage 40's median:** 24.7 to 23.1 ms at 960x720 (over 33.3 ms: 325 to 293 of 1800 frames), 11.7 to 10.7 at 512x448 (over 16.7 ms: 163 to 35). Stages 45 and 3 as before. After the dust in all: 21.4 to 20.3 and 9.7 to 9.1 ms.
 - **For 1440x1080** in a straight line: 41 ms (median) after the dust, before 43. An estimate.
 - **Left:** what the 293 frames of stage 40 over 33.3 ms at 960x720 have in common.
+
+## DATE: 2026-12-28 09:28:03 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: stage 40's slow frames at 960x720 are its cage scene, mostly shadows
+
+- **Where** (existing logs): 289 of the 293 frames over 33.3 ms are two stretches, 12020 to 12196 (median 38.7 ms) and 12279 to 12398 (36.3). The others: 10815 (room just loaded) and 11714 to 11716. At 512x448 the same frames take 15.5 to 16.1 ms.
+- **What is on the screen** (RPCS3): the cutscene with the hanging cage seen from near, its shadow over much of the picture.
+- **What costs more there,** 12374 (36.8 ms) against 11046 (25.2): laying the shadow over the picture (`shadow.fp`, 173 instructions) 5.9 to 1.9 ms, shadow volumes 4.3 to 0.4, solid rooms 5.3 to 2.8, second passes for textures with mixed alpha 3.0 to 1.0.
+  Shadows are 8 of the 11.6 ms. The SPUs' trips (5.8) and the rest are about the same.
+- **Not known:** the first and slower stretch has no detailed log. A measuring version for it (frames 12100 to 12107 drawn piece by piece) is built, not run.
+- No source changed.
+
+## DATE: 2026-12-28 09:44:01 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: see-through letterbox bars in RPCS3 were a setting, not the port
+
+- **Reported:** the bars in the cage scene's screenshots look too transparent. True for those pictures: they came from RPCS3 (and were brightened x2).
+- **On the PS3** the bars are solid black (0 in every pixel, picture 11046, both sizes). The game asks for full strength (128) there in RPCS3 too.
+- **Cause:** RPCS3 with `Write Color Buffers` off. The picture that goes to the SPUs and back is then out of step with RPCS3's own copy. With the setting on, same program: bars 0, mean
+  difference from the console's 11046 0.51 levels (13.34 before), alphas 14 and 255 as on the console (all 0 before).
+- **Left:** the last 0.51 (at most 42 in one pixel) is not explained; the RPCS3 run also starts drawing later (11030, console 10300).
+- **Earlier RPCS3 pictures** since the effects moved to the SPUs have this fault. "Old and new are equal" there compared two pictures with the same fault; for the last changes the console's pictures were equal too.
+- From now on RPCS3 runs have `Write Color Buffers: true`. No source changed.
+
+## DATE: 2026-12-28 09:57:34 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the cage scene's slowest stretch is counting shadow volumes
+
+- **RPCS3 first** (`Write Color Buffers` on), the same file: 12100 and 12180 drawn, bars black. **Then one console run** (user's OK, unsupervised), 960x720: DONE, game state the same in all 13,724 frames, bars 0.
+- **RSX per frame,** sum of the logged kinds, medians of 8 frames, drawn piece by piece (so a little more than in normal play):
+
+| | 11046 (usual) | 12100 to 12107 (first stretch) | 12372 to 12379 (second) |
+|---|---|---|---|
+| counting the shadow volumes (one draw) | 0.4 | 9.9 | 4.2 |
+| laying the shadow over the picture | 1.8 | 6.6 | 5.9 |
+| solid rooms | 2.8 | 3.5 | 5.3 |
+| all | 23.7 | 40.4 | 38.1 |
+
+- **Shadows are 14.3 of the 16.7 ms** that the first stretch costs more than a usual frame.
+- **Corrected:** "skip the empty parts of the shadow's rectangle" is no new idea: `shadowParts()` has the SPU leave them out already.
+- **Not tried:** the volumes only count in the stencil, but the colour picture stays attached (masked). Without it the RSX may count faster; only the console can show that.
+- **Seen again:** the first column at 960x720 is not black in the bars (up to 55), as in RPCS3. Known, part of the real 720p mode. No source changed.
+
+## DATE: 2026-12-28 10:08:56 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: counting shadows without a colour picture: no gain, taken out
+
+- **Tried:** no colour picture attached while the shadow volumes are counted (RSX command 0x220), instead of only a colour mask.
+- **RPCS3:** 12100 and 12180 at 960x720, old and new equal in all pixels. **One console run** (user's OK, unsupervised): DONE, game state the same in all 13,724 frames, both pictures equal to the old version's.
+- **Result:** 9.91 to 9.90 ms (median of 12100 to 12107); frame 12150 as a whole 40.6 before and after. The mask alone is as quick. Taken out; no source changed.
+- **Next idea, not tried:** Shadow.c's picture is only read at 256 pixels wide or less, but its volumes are counted at 960x720. Counting at the PS2's 512x448 is a third of the pixels. It needs a small
+  copy of the depth, and the shadow's edge would change a little, probably towards the PS2's.
+
+## DATE: 2026-12-28 10:36:58 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: larger pictures count shadows at the PS2's size
+
+- **What:** when the picture is larger than 512x448, the shadow volumes are counted in a depth and stencil of 512x448 (`gs.c`, `SMALLER`). `depth.fp` draws the depth into it once a frame, each pixel the
+  nearest one's, and sets the stencil to 0. `count.fp`'s picture is 512x448 then too. Shadow.c only reads it to make its picture of 256, so the finished shadow is no coarser.
+- **RPCS3** (`Write Color Buffers` on), 512x448: 12100 and 12180 equal in all pixels. 960x720, old and new: 11045, 12100, 12180, 12325, 12405 differ in 2,144 to 7,158 of 691,200 pixels, by at most 5
+  (more than 2 in at most 27).
+- **Shadow.c's own 256x256 picture against the one of the 512x448 version:** 832 pixels differ at 12100 (before 910), 668 at 12180 (755). So the new way is a little nearer to the PS2's size. Not compared with the PS2 itself.
+- **First tried with the RSX's scaled copy** for the depth: the shadow moved by 0.06 pixels, and RPCS3 ignored a start one pixel further in. How the console rounds there is not known, so it is drawn instead.
+- **Known difference:** the shadow's edge at 960x720 by up to 5 levels against the version before, as above.
+- **Not known: the time.** The small depth has no Zcull and is not tiled, which costs something. Only the console shows it. Nothing under `ico2/` or `sce/` changed.
+
+## DATE: 2026-12-28 10:48:21 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the smaller shadow count on the PS3: half the time, but what follows got slower
+
+- **One console run** (user's OK, unsupervised, the same file in RPCS3 first), 960x720: DONE, game state the same in all 13,724 frames. Old and new pictures: 3,640 and 3,578 pixels differ, by at most 3, as in RPCS3.
+- **12100 to 12107:** counting 9.90 to 4.96 ms, but blended models after it 7.0 to 12.8. **Stage 40 as a whole got slower:** median 32.6 to 34.6 ms, over 33.3 ms 284 to 327 of 585 frames.
+- **Probable cause:** the separate small depth. When the surface got other depth memory, the RSX seems to have lost what Zcull knew, so the mist ran its program for hidden pixels again. Not proven.
+- **Now** the small depth lies in the same memory, below the picture's own (`DEPTH_H`), and the Zcull area covers both. RPCS3: 12100 and 12180 at 960x720 equal to the separate small depth's, 512x448 equal
+  to the version before all this. **Not run on the PS3 yet;** if Zcull is lost there too, the change is taken out.
+
+## DATE: 2026-12-28 10:53:35 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the small depth below the picture's own does not help the mist; taken out
+
+- **One console run** (user's OK, unsupervised, the same file in RPCS3 first), 960x720: DONE, Zcull accepted for the larger area, game state the same in all frames compared, pictures as in the run before.
+
+| ms (12100 to 12107), 960x720 | before | separate small depth | in the same memory |
+|---|---|---|---|
+| counting the shadow volumes | 9.90 | 4.96 | 3.72 |
+| blended models after it | 7.00 | 12.80 | 12.79 |
+| stage 40's median frame (585) | 32.6 | 34.6 | 33.8 |
+| stage 40, frames over 33.3 ms | 284 | 327 | 300 |
+
+- **So "other depth memory" is not the cause,** or not the only one. What both versions share, and the version before did not: the count is drawn with Zcull off, the large stencil is not cleared, and the
+  surface is 512 across while depth is tested. Which of these slows the mist, or whether it is Zcull at all, is not known.
+- **The first stretch did gain** (median 38.8 to 37.1), the second lost (36.1 to 39.1): the count is cheaper there to begin with, the mist's loss the same.
+- **Taken out,** the source is as committed. The change is kept as a patch outside the repository.
+- **If the mist kept its speed,** the first stretch would come to about 32.5 ms (38.7 less 6.2, in the frames drawn piece by piece), just under 33.3. An estimate.
+
+## DATE: 2026-12-28 11:00:51 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: a test for what slows the mist after the smaller shadow count
+
+- **One program, six ways in turn, a new one each frame:** 0 as committed; 1 the smaller count; 2 as 0, the count without Zcull; 3 as 1, the large stencil cleared too; 4 as 0, with a change to the other
+  surface size and back; 5 as 0, with the small depth drawn but not used. A test only, not in the source; kept as a patch outside the repository.
+- **RPCS3,** 960x720, 12180 to 12185 against the committed version: at most 3 levels different, in at most 4,251 pixels. The pictures saved are one frame behind the way's number.
+- **Not run on the PS3 yet.**
+
+## DATE: 2026-12-28 11:09:36 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: found what slowed the mist: the large stencil was no longer cleared
+
+- **One console run of the six-way test** (user's OK, unsupervised), 960x720: DONE, game state the same in all frames compared.
+
+| ms, one frame each, 12100 to 12107 | counting | blended models | all |
+|---|---|---|---|
+| as committed (0, 5, 4) | 9.9 to 10.1 | 6.9 to 7.8 | 38.5 to 39.4 |
+| 1: smaller count | 3.7 | 13.0 | 38.4 |
+| 2: as committed, count without Zcull | 10.9 | 7.7 | 40.2 |
+| 3: smaller count, large stencil cleared too | 3.7 | 6.9 | 32.3 |
+
+- **Whole frames** against the committed version (median; the frame's line in the log is one behind the way's number): way 3 is 6.2 ms faster in 12020 to 12196 and 2.1 ms in 12279 to 12398.
+- **Why** clearing a stencil that nothing uses then helps is not known; it probably keeps Zcull useful. That the other depth memory or the surface's size does it is ruled out for this case (ways 4 and 5 cost nothing).
+- **Back in the source:** the smaller count with that clear. RPCS3: 512x448 equal in all pixels (12100, 12180); 960x720 12180 to 12185 against the committed version: 3,744 to 5,747 pixels differ, by at most 3.
+- **Left:** one console run of the version itself.
+
+## DATE: 2026-12-28 11:28:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the smaller shadow count confirmed on the PS3
+
+- **One console run** (user's OK, unsupervised, the same file in RPCS3 first), 960x720: DONE, game state the same in all 13,724 frames; 12180 against the version before: 3,578 pixels differ, by at most 3.
+
+| RSX, 960x720 | before | now |
+|---|---|---|
+| 12100 to 12107, all | 38.7 ms | 32.4 |
+| counting the shadow volumes there | 9.9 | 3.7 |
+| 12020 to 12196, median; over 33.3 ms | 38.8; 162 of 169 | 32.4; 41 |
+| 12279 to 12398, median; over 33.3 ms | 36.1; 120 of 120 | 34.1; 99 |
+| stage 40 from 11990, median; over 33.3 ms | 32.6; 284 of 585 | 29.2; 143 |
+| stage 3, median | 16.8 | 16.6 |
+
+- **512x448** draws as before (RPCS3, equal in all pixels). Nothing under `ico2/` or `sce/` changed.
+- **Left:** 143 frames, nearly all in the cage scene. Largest there now: blended models 7.0 ms, laying the shadow over the picture 6.6, the SPUs' trips 5.8.
