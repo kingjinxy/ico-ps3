@@ -311,6 +311,9 @@ The slow path costs more than the recompiled code. How often the game takes it i
   `vaddfp` and `vmaddfp` in the objects, or run on the console.
 - **A cold path can slow the usual one.** Returning a struct of floats from a rarely called function made GCC pass the usual result through
   memory (`stfs`, then `lwz`), a store-to-load stall: `_ApplyMatrix` 381 cycles instead of 168. Hand it pointers to copies instead.
+- **Check for tiny numbers once, not at each step.** With a check around every operation GCC runs out of registers and goes through memory. Calculate plainly, store nothing, and start again in an exact slow
+  version when an input or a result is tiny. Profile on the console first: one such function was near half of the game's work in a room (`vu0VolumeEdge`).
+- **Look for calls without arguments that rely on a leftover register** (`self->proc()` in ICO's sound). They work on the PS3 only by luck.
 - **A test reference needs the PS2's rules for tiny numbers too.** The recompiler leaves tiny inputs to the host, so set DAZ on x86. Its
   `vmax` and `vmini` use the host's float compare; the VU compares bits (PCSX2 does too), which differs for -0 and tiny numbers.
 - `vu0.h` and `libvu0.c` hold no game code and could serve SH2's native replacements as they are, once SH2 rounds toward zero or accepts

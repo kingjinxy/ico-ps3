@@ -98,11 +98,6 @@ void vu0ProjectXYZW(void *dst, const void *p)
     project(dst, applyCurrent(p, load(p)));
 }
 
-static void vu0ProjectPoint(void *dst, const void *p)
-{
-    project(dst, applyCurrent(p, point(p)));
-}
-
 /* tiny numbers become 0 as integers anyway */
 INLINE Vec projectForInt(const void *p)
 {
@@ -243,49 +238,99 @@ void vu0QuatToRotation(void *dst, const void *q)
         store(d + 8, vec(S(kx, yw, z), A(A(yk, xw, z), 0.0f, z), S(1.0f, A(yy, xx, z), z), 0.0f)));
 }
 
-/* The last three edges, as the PS2 keeps them in vf10 to vf15 (vertices) and vf20 to vf25 (projected). */
+/* The last three edges, as the PS2 keeps them in vf10 to vf15 (vertices) and vf20 to vf25 (projected). The PS2 moves them down by one for each
+ * new edge; here the place where they begin moves, as copies of what was just stored stall the PPU. */
 static struct {
     Vec dir;    /* vf1 */
     Vec p[6];   /* two rows of three: the edges' first ends, their second ends */
     Vec v[6];   /* the same, projected */
     Vec end[2]; /* vf18, vf19: the newest edge around the screen's middle */
+    int first;  /* where the oldest edge is */
+    int tiny, tinyEdge[3]; /* are there small numbers in the matrix and direction, or in an edge? */
 } volume;
+
+/* the place of edge i (0 to 2), and of vertex i (0 to 5) */
+INLINE int edgeAt(int i)
+{
+    i += volume.first;
+    return i < 3 ? i : i - 3;
+}
+
+INLINE int vertexAt(int i)
+{
+    return i < 3 ? edgeAt(i) : edgeAt(i - 3) + 3;
+}
 
 void vu0VolumeStart(const void *m, const void *dir)
 {
     vu0Current = loadM(m);
     volume.dir = load(dir);
+    volume.tiny = tinyMtx(m) | tinyBelow(dir, 4, TINY_LENGTH);
 }
+
+/* The usual path calculates plainly, stores nothing until the end, and leaves the edge to the slow one (z = 1 everywhere) when a flush could matter:
+ * with vertices of at least 2^-10 (or 0) and a direction of at least 2^-28, no difference, product or difference of products gets below 2^-126; the
+ * products with 1 / w and the last sums still can, and are looked at. The slow one takes 0 there too, with the same result. */
+INLINE float keepEdge(Vec a, Vec b, Vec va, Vec vb, Vec ea, Vec eb, void *oa, void *ob, float facing)
+{
+    int i = edgeAt(2);
+    volume.p[i] = a, volume.p[i + 3] = b, volume.v[i] = va, volume.v[i + 3] = vb;
+    volume.end[0] = ea, volume.end[1] = eb;
+    store(oa, ea), store(ob, eb);
+    return facing;
+}
+
+static __attribute__((noinline, cold)) float volumeEdgeTiny(const void *a, const void *b, const void *origin, void *oa, void *ob)
+{
+    Vec pa = point(a), pb = point(b), o = load(origin), va, vb, n, p1 = volume.p[edgeAt(1)];
+    project(&va, applyCurrent(a, pa)), project(&vb, applyCurrent(b, pb));
+    n = cross(sub(volume.p[edgeAt(0)], p1, 1), sub(pa, p1, 1), 1);
+    return keepEdge(pa, pb, va, vb, sub(va, o, 1), sub(vb, o, 1), oa, ob,
+                    A(A(A(0.0f, M(volume.dir.x, n.x, 1), 1), M(volume.dir.y, n.y, 1), 1), M(volume.dir.z, n.z, 1), 1));
+}
+
+#define LOW(x) __builtin_expect(!(__builtin_fabsf(x) >= 1.17549435e-38f), 0)
 
 float vu0VolumeEdge(const void *a, const void *b, const void *origin, void *oa, void *ob)
 {
-    Vec n, o = load(origin);
-    int i;
-    for (i = 0; i < 6; i++) {
-        if (i != 2 && i != 5) {
-            volume.p[i] = volume.p[i + 1], volume.v[i] = volume.v[i + 1];
-        }
+    Vec pa, pb, va, vb, n, o, p1;
+    float q, facing;
+    volume.first = edgeAt(1);
+    volume.tinyEdge[edgeAt(2)] = tinyBelow(a, 4, 0x3A800000) | tinyBelow(b, 4, 0x3A800000);
+    if (__builtin_expect(volume.tiny | volume.tinyEdge[0] | volume.tinyEdge[1] | volume.tinyEdge[2] | tinyVec(origin), 0)) {
+        goto tiny;
     }
-    volume.p[2] = point(a), volume.p[5] = point(b);
-    vu0ProjectPoint(&volume.v[2], a);
-    vu0ProjectPoint(&volume.v[5], b);
-    n = cross(sub(volume.p[0], volume.p[1], 1), sub(volume.p[2], volume.p[1], 1), 1);
-    volume.end[0] = sub(volume.v[2], o, 1), volume.end[1] = sub(volume.v[5], o, 1);
-    store(oa, volume.end[0]), store(ob, volume.end[1]);
-    return A(A(A(0.0f, M(volume.dir.x, n.x, 1), 1), M(volume.dir.y, n.y, 1), 1), M(volume.dir.z, n.z, 1), 1);
+    pa = point(a), p1 = volume.p[edgeAt(1)];
+    n = cross(sub(volume.p[edgeAt(0)], p1, 0), sub(pa, p1, 0), 0);
+    facing = 0.0f + volume.dir.x * n.x + volume.dir.y * n.y;
+    if (LOW(facing)) goto tiny;
+    facing += volume.dir.z * n.z;
+    if (LOW(facing)) goto tiny;
+    va = applyWith(vu0Current, pa, 0);
+    if (LOW(va.w)) goto tiny;
+    q = 1.0f / va.w, va = scale4(va, q, 0);
+    if (LOW(q) || LOW(va.x) || LOW(va.y) || LOW(va.z) || LOW(va.w)) goto tiny;
+    pb = point(b), vb = applyWith(vu0Current, pb, 0);
+    if (LOW(vb.w)) goto tiny;
+    q = 1.0f / vb.w, vb = scale4(vb, q, 0);
+    if (LOW(q) || LOW(vb.x) || LOW(vb.y) || LOW(vb.z) || LOW(vb.w)) goto tiny;
+    o = load(origin);
+    return keepEdge(pa, pb, va, vb, sub(va, o, 0), sub(vb, o, 0), oa, ob, facing);
+tiny:
+    return volumeEdgeTiny(a, b, origin, oa, ob);
 }
 
 /* moves an end (0 or 1) of the newest edge to t of the way from the other end */
 void vu0VolumeSlide(int end, float t, const void *origin)
 {
-    Vec *v = &volume.v[end ? 5 : 2], r = blend(volume.end[!end], S(1.0f, t, 1), volume.end[end], t, 1);
+    Vec *v = &volume.v[vertexAt(end ? 5 : 2)], r = blend(volume.end[!end], S(1.0f, t, 1), volume.end[end], t, 1);
     r.w = v->w;
     *v = add(r, load(origin), 1);
 }
 
 float vu0VolumeFaceZ(int a, int b, int c)
 {
-    Vec m = volume.v[b - 20], v = volume.v[a - 20], u = volume.v[c - 20];
+    Vec m = volume.v[vertexAt(b - 20)], v = volume.v[vertexAt(a - 20)], u = volume.v[vertexAt(c - 20)];
     return A(0.0f, S(M(S(v.x, m.x, 1), S(u.y, m.y, 1), 1), M(S(u.x, m.x, 1), S(v.y, m.y, 1), 1), 1), 1);
 }
 
@@ -293,7 +338,7 @@ void vu0VolumeVerts(void *dst)
 {
     int i, *d = dst;
     for (i = 0; i < 6; i++, d += 4) {
-        Vec v = volume.v[i];
+        Vec v = volume.v[vertexAt(i)];
         d[0] = (int)(v.x * 16.0f), d[1] = (int)(v.y * 16.0f), d[2] = (int)(v.z * 16.0f), d[3] = (int)(v.w * 16.0f);
     }
 }

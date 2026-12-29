@@ -1048,7 +1048,11 @@ static void sound3DParamSet(SeSlot *self)
     self->level1 = 0x1000;
     self->level0 = 0x1000;
     if (self->proc != 0) {
+#ifdef TARGET_PS3 /* the PS2 leaves self in the register of the first argument */
+        ret = self->proc(self);
+#else
         ret = self->proc();
+#endif
         if (ret > 0) {
             self->flag.bit.audible = 1;
             self->flag.bit.placed = 0;

@@ -1901,3 +1901,29 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   30 s later; fixed, not run again.
 - **Scenes 5 and 38** had other lengths than on the PS2 only through how the test began them (`docs/cutscenes.md`). `ps3/tests/scenes.c` now sends a switch's message 300 frames after the room is there, not 60.
   Scene 5 then takes 334 frames in RPCS3 against 342; not run on the console yet. The PS3's speeds for the switch scenes are from before this change.
+
+## DATE: 2026-12-29 10:50:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: what takes the game's time in room 4
+
+- **`PROFILE=1` in `ps3/tests/console.sh`** counts which of the game's functions runs, 5,000 times a second, a file for each scene; `ps3/tests/profile.py` names them. Only the game's thread counts.
+  Small functions called often look slower than they are, as each call is reported.
+- **A fault it showed:** `sound3DParamSet` calls a sound's own function without its argument; the PS2 happens to have it in the right register. On the PS3 that was luck. Now it is passed (`TARGET_PS3`), PAL check passes.
+- **Room 4 on the PS3 (scenes 4 and 5):** waiting 47 to 49%, `vu0VolumeEdge` 23 to 25%, that is near half of the game's work; the next one is `clipVolumeEdge` (3.5%), then all are below 2%.
+  It projects one edge of a shadow volume. It treated tiny numbers as 0 at each single step without asking whether there are any, which made GCC keep its numbers in memory (stored, then loaded at once),
+  and it copied the last three edges on each call.
+- **Now** it calculates plainly and gives the edge to the exact slow version when an input or result is tiny; the place where the three edges begin moves instead of the edges.
+- **Same results:** 96 million random edges on the PC, rounding toward zero, with the clipping, faces and vertices after them: no bit differs from the old code. In RPCS3 scene 5 never takes the slow version. Its
+  drawing lists differ from the old code's in as many shadow strips (150 to 180 of 756 to 908) as two runs of the old code differ from each other, so one thing in the room moves differently each time.
+- **On the PS3** (from scene 4, 260 s, sound 1 block of 50,310 too late), before and after, the game's own work as the median:
+
+  | Scene | Room | FPS before | after | late before | after | game's work before | after |
+  |---|---|---|---|---|---|---|---|
+  | 4 | 4 | 23.0 | 29.2 | 30% | 5% | 28.7 ms | 19.9 ms |
+  | 5 | 4 | 14.9 | 28.3 | 100% | 11% | 37.8 ms | 26.1 ms |
+  | 6 | 4 | 29.9 | 29.9 | 0% | 0% | 27.9 ms | 18.9 ms |
+  | 7 | 4 | 29.8 | 30.0 | 1% | 0% | 26.0 ms | 16.9 ms |
+  | 8 | 4 | 29.6 | 29.6 | 2% | 1% | 31.4 ms | 22.6 ms |
+
+  Scene 5 begins differently than in the run before (its message is sent later, Ico stands elsewhere; 335 frames, not 217), so its two rows are not quite the same scene; scenes 6 to 8 are.
+- **Left in scene 5:** the RSX needs 32 ms in the middle, 36 at the 95% mark, and a frame has 33.3. The other rooms were not measured with it yet.

@@ -22,6 +22,9 @@ Still under 27 FPS: scene 5 in room 4 (14.9), scene 4 in room 4 (23.0), scene 11
 119 in room 63 (3 frames) mostly for loading. The staff roll's last part went from 15.5 to 29.6. Of the late frames most still have over 33.4 ms in the game's own part, then the RSX.
 Scenes 13, 16 and 17 (room 8) did not begin: the test's fault (the switch's message came before the room listened), fixed on 2026-12-29.
 
+**Room 4 since then (2026-12-29, faster shadow edges, `docs/walkthrough.md`):** scene 4 29.2 FPS (5% late), scene 5 28.3 (11%), and 8 to 12 ms less of the game's work a frame in scenes 4 to 8. What is still late there is
+mostly the RSX and the list. The tables on this page are from before.
+
 ## Beside the PS2 game in PCSX2, 2026-12-29
 
 `tools/ps2_record/scenes.py NAME`: all 119 scenes begin and end, in 20 minutes. The 141 parts that both logs have:

@@ -655,6 +655,53 @@ int __wrap_sceGsSwapDBuff(void *db, int id)
 int sceneNow(void) { return step == 3 ? scene + 1 : 0; }
 #endif
 
+#ifdef PROFILE
+/* Which of the game's functions is running: they are compiled to say so when they begin and when they are back in their caller (console.sh), and a thread
+ * looks 5000 times a second. One file for each scene, for profile.py. The small functions that are called most look slower than they are. */
+static volatile u32 running; /* a function, or a place in the caller */
+static u32 seen[0x300000 / 4]; /* how often, by address */
+static u64 game; /* the game's thread, by its r13 (thread-local data); the drawing list, sound and others do not count */
+#define THREAD ({ u64 r; __asm__("mr %0,13" : "=r"(r)); r; })
+void __cyg_profile_func_enter(void *function, void *from) { if (THREAD == game) running = (u32)(u64)function; }
+void __cyg_profile_func_exit(void *function, void *from) { if (THREAD == game) running = (u32)(u64)from; }
+
+/* only for a part of Texture.c that never runs, and is kept because it says so too */
+void sceGsSetDefLoadImage(void) {}
+void sceGsExecLoadImage(void) {}
+
+static void look(void *unused)
+{
+    for (;;) {
+        u32 at = running;
+        if (step == 3 && current_layout_id == 55 && at < sizeof seen) {
+            seen[at / 4]++;
+        }
+        sysUsleep(200);
+    }
+}
+
+static void profile(void)
+{
+    static int last;
+    static sys_ppu_thread_t id;
+    if (!id) {
+        game = THREAD;
+        sysThreadCreate(&id, look, 0, 50, 0x4000, 0, "look");
+    }
+    if (last && last != sceneNow()) {
+        char name[80];
+        s32 f;
+        u64 n;
+        sprintf(name, "/dev_hdd0/tmp/ico_profile.%d.raw", last);
+        sysLv2FsOpen(name, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &f, 0666, 0, 0);
+        sysLv2FsWrite(f, seen, sizeof seen, &n);
+        sysLv2FsClose(f);
+        memset(seen, 0, sizeof seen);
+    }
+    last = sceneNow();
+}
+#endif
+
 /* the frame that just ended, with what it read from the controller */
 static void state(void *data)
 {
@@ -729,6 +776,9 @@ static void state(void *data)
     __real_scePadRead(0, 0, data);
 #ifdef SCENES
     scenesFrame(data);
+#ifdef PROFILE
+    profile();
+#endif
     {
         static int last;
         int now = step == 3 && current_layout_id == 55 ? scene * 100 + stage_no : last;
