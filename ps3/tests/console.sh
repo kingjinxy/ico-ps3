@@ -14,7 +14,7 @@
 # MOVIE=N[,N...]: saves what the TV gets in those half pictures of a movie, see console.c.
 # SCENES=1: the cutscenes one after the other, see scenes.c; SCENES=N starts with the Nth. With TIMED=1 SECONDS_MAX=14400 STATE=1 PART=80 WORK=99999999 for tests/scenes.py.
 # LATE=1, without TIMED: each list is only read when the game waits for it; pictures and STATE must be the same as without.
-# SHOT=N[,N...]: saves the pictures of those game frames.
+# SHOT=N[,N...]: saves the pictures and the drawing lists of those game frames; with SCENES scene * 1000000 + stage * 10000 + frame since the scene came to that room.
 cd "$(dirname "$0")/.."; P=${PS3DEV:-$HOME/ps3dev}; O=build/console
 mkdir -p $O
 $P/ppu/bin/powerpc64-ps3-elf-gcc -O2 -mcpu=cell -std=gnu99 -DTIMED=${TIMED:-0} -DSTEP=${STEP:-2} -DSTAGE=${STAGE:-0} -DSTATE=${STATE:-0} -DSHOT=${SHOT:--1} -DRECORD=${RECORD:-0} -DFROM=${FROM:-0} -DPART=${PART:-0} ${BIG:+-DBIG} ${EFFECTS_ALL:+-DEFFECTS_ALL} ${ROOMS:+-DROOMS=$ROOMS} ${WORK:+-DWORK=$WORK} ${SOUNDS:+-DSOUNDS} ${SILENT:+-DSILENT} ${MOVIE:+-DMOVIE=$MOVIE} ${SCENES:+-DSCENES -DSCENES_FROM=$((SCENES-1))} ${BEEP:+-DBEEP=$BEEP} ${SECONDS_MAX:+-DSECONDS=$SECONDS_MAX} -I$P/ppu/include -c tests/console.c -o $O/console.o || exit 1

@@ -20,7 +20,7 @@ Scenes 1 to 107 in one run, which froze at 108 (a fault of the new thread, fixed
 
 Still under 27 FPS: scene 5 in room 4 (14.9), scene 4 in room 4 (23.0), scene 118 in room 47 (25.5, 21% late), scene 52 in room 19 (25.9); scenes 1 and 2 in room 3 (26.1) and
 119 in room 63 (3 frames) mostly for loading. The staff roll's last part went from 15.5 to 29.6. Of the late frames most still have over 33.4 ms in the game's own part, then the RSX.
-Scenes 13, 16 and 17 (room 8) did not begin.
+Scenes 13, 16 and 17 (room 8) did not begin: the test's fault (the switch's message came before the room listened), fixed on 2026-12-29.
 
 ## Before that, on the PS3, 2026-12-28, 512x448, 30 FPS wanted
 

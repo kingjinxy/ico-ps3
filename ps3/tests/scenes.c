@@ -173,6 +173,8 @@ static void scenesFrame(unsigned char *pad)
             put(s, sprintf(s, "BEGIN %d frame %d\n", scene + 1, lock_execIcoMisc));
         } else if (HOW & (HAND | SWORD) && stepFrames & 8) {
             pad[3] &= ~(HOW & HAND ? 0x08 : 0x20);
+        } else if (scenes[scene].mail && stepFrames % 300 == 0) { /* the room's script was perhaps still loading */
+            ACTSendMailCorrect(isysGObjSearchFromObjLayoutID(scenes[scene].object), scenes[scene].mail);
         }
     }
     if (step == 3) { /* over: back to play for half a second, at the title, or something else for a long time */

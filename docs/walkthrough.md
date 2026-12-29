@@ -1872,3 +1872,27 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Left:** the game's own part in room 4 (scenes 4, 5) and room 47; scenes 13, 16, 17.
 - **The PC's memory:** on 2026-12-28 19:01 the desktop session was killed during an RPCS3 run. `/tmp` is a RAM disk and was full of session files, swap too. RPCS3 runs now need 4.6 GB free, end below 1.5 GB,
   and are the first to be killed; this session's files moved to `/var/tmp`.
+
+## DATE: 2026-12-29 08:34:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: movie mode on the PS2 game, in PCSX2
+
+- **`tools/ps2_record/scenes.py`** lets the original PAL program play the same cutscenes by itself: `ps3/tests/scenes.c`, compiled with the game's own compiler, lies in free memory below the game, and
+  the calls it answers are redirected there, only those from other source files (as the linker does for the PS3). The program is otherwise untouched, so nothing had to be rebuilt.
+- **Each game frame:** its number, screens passed (so the frame rate), room, layout, the boy's place, and the EE's time for the game's work. PCSX2 does not count waiting for memory: the PS2 needs more.
+- **`--shot`** saves the PS2's memory at given frames; **`lists.py`** reads the drawing list of that frame out of it: every register written to the GS, textures with a sum, vector programs started.
+- **PCSX2 2.8.2 quits in the second room with drawing switched off** (Renderer 11, three times at the same place), so it draws in software. No keystrokes, no window, 2 GB cap, not under 4 GB free.
+- **It asked for 60 Hz too:** the PS2 game asks 50 or 60 Hz at the start; both answers now mean 60. Then the opening's first room lasts 1,288 game frames, as on the PS3.
+- **A hang in room 43, solved:** a finished bolt's animation reads the key behind its last one (`bga_GetMotionLightning`, frame held at the last key) and multiplies it by 0. On the PS2 a huge number
+  times 0 is 0; PCSX2's normal settings give garbage, and the bolt is drawn without end. `scenes.py` turns on PCSX2's accurate numbers. **Risk on the PS3:** the same read gives a harmless tiny number
+  there only because the two halves of that word are the other way round; other data behind a key could give "not a number".
+- **All 119 scenes in one run, to the end** (`recordings/ps2c`, 105,000 frames). Its event lines were garbled by a fault in `scenes.py`, fixed since, and no switch scene began: the message was sent once,
+  before the room's script listened. `ps3/tests/scenes.c` now repeats it each 300 frames. With that scenes 13, 16 and 17 begin on the PS2 and on the PS3, played to the end on the console: the test's fault, not the port's.
+- **The PS3's drawing lists:** `SHOT` in `ps3/tests/console.sh` now saves them as well, with SCENES at a scene, room and frame since then (loading takes a little longer or shorter each time).
+  `lists.py STATE.p2s LIST.raw` compares. Without loading, the boy is at the same place frame for frame in both.
+- **Result, 6 moments in 4 rooms, lists from the console:** 5,651 to 24,466 commands each, the same ones in the same order in all six. The PS3's frame before the one that `--shot` names fits.
+  - Room 41, three moments: of the values only 69, 0 and 3,434 differ, nearly all of them in the depth's last digit; all textures are the same (one lies in the PS3's byte order). Of 510,000 to 770,000
+    numbers for the vector unit 118 to 192 differ by more than 1/10000.
+  - Rooms 42, 43, 45: 1,500 to 5,400 places differ by more than that, and up to two textures. Not looked into: chance (`randNext`) or one frame off are likely. **Open.**
+  - The PS2 chooses the routine for models across the view's edge (36, not 32) for a few models more (6 to 74 a frame; `gsb_ClipBox`). No difference in the picture: gs.c treats both the same. Cause **open**.
+- **Left:** a clean run of all scenes on the PS2 for the table beside the PS3's; the open points above.

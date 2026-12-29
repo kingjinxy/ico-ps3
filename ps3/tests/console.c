@@ -407,6 +407,18 @@ void __wrap_movieField(int odd)
 
 int __wrap_debug_TryToGetStartStage(void) { return STAGE ? STAGE : __real_debug_TryToGetStartStage(); }
 
+static const int shots[] = {SHOT};
+static int roomStart; /* with SCENES: the first frame of a scene in a room */
+static int shotName(int frame) /* what SHOT calls it: the game frame; with SCENES scene * 1000000 + stage * 10000 + frames since then, as loading takes a little longer or shorter each time */
+{
+#ifdef SCENES
+    extern int sceneNow(void);
+    return sceneNow() * 1000000 + stage_no * 10000 + frame - roomStart;
+#else
+    return frame;
+#endif
+}
+
 static char copy[PICTURE_W * PICTURE_H * 4]; /* files cannot go straight to or from the RSX's memory */
 
 static void save(int asShown)
@@ -418,7 +430,7 @@ static void save(int asShown)
     s32 f;
     u64 n;
 
-    sprintf(name, asShown ? PICTURE ".tv" : PICTURE, lock_execIcoMisc);
+    sprintf(name, asShown ? PICTURE ".tv" : PICTURE, shotName(lock_execIcoMisc));
     sysLv2FsOpen(name, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &f, 0666, 0, 0);
     memcpy(copy, p, bytes);
     sysLv2FsWrite(f, copy, bytes, &n);
@@ -442,7 +454,6 @@ static void stamp(int i)
 void __real_screenShrink(int red, int green, int blue);
 void __wrap_screenShrink(int red, int green, int blue)
 {
-    static const int shots[] = {SHOT};
     int i, shot = wanted;
 
     if (SKIPPED) {
@@ -451,7 +462,7 @@ void __wrap_screenShrink(int red, int green, int blue)
     sceGsSyncPath(0, 0);
     wanted = 0;
     for (i = 0; i < sizeof shots / sizeof *shots; i++) {
-        shot |= lock_execIcoMisc == shots[i];
+        shot |= shotName(lock_execIcoMisc) == shots[i];
     }
     if (shot) {
         extern void *screenPicture(int asShown, unsigned int *bytes);
@@ -513,6 +524,39 @@ int __wrap_sceDmaSend(void *channel, void *list)
     return __real_sceDmaSend(channel, list);
 }
 
+/* with SHOT: the drawing list of those frames, each piece's two words and data in the order they are read, for tools/ps2_record/lists.py */
+static void saveList(u32 at)
+{
+    char name[80];
+    u32 back[2];
+    s32 f;
+    u64 done;
+    int depth = 0, more = 1, pieces = 0;
+
+    sprintf(name, "/dev_hdd0/tmp/ico_list.%d.raw", shotName(listFrame));
+    sysLv2FsOpen(name, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &f, 0666, 0, 0);
+    while (more && pieces++ < 100000) {
+        const u32 *tag = (u32 *)(u64)at;
+        u32 n = tag[0] & 0xFFFF, kind = tag[0] >> 28 & 7, address = tag[1] & 0x7FFFFFFF, data = at + 16, next = data + 16 * n;
+
+        if (kind == 0 || kind == 3 || kind == 4) {
+            data = address, next = at + 16;
+        } else if (kind == 2) {
+            next = address;
+        } else if (kind == 5 && address >= 16) { /* else a program of the vector unit, see gs.c */
+            back[depth++ & 1] = next, next = address;
+        }
+        more = kind && kind != 7;
+        if (kind == 6 && (more = depth > 0)) {
+            next = back[--depth & 1];
+        }
+        sysLv2FsWrite(f, tag + 2, 8, &done);
+        sysLv2FsWrite(f, (void *)(u64)data, 16 * n, &done);
+        at = next;
+    }
+    sysLv2FsClose(f);
+}
+
 /* on the thread for it */
 void __real_gsList(u32 list);
 void __wrap_gsList(u32 list)
@@ -520,6 +564,11 @@ void __wrap_gsList(u32 list)
     extern gcmContextData *rsx;
     int i, mine = RECORD || PART, n = (lists - 1) & 3;
 
+    for (i = 0; i < sizeof shots / sizeof *shots; i++) {
+        if (shotName(listFrame) == shots[i]) {
+            saveList(list);
+        }
+    }
 #ifdef ROOMS
     if (mine) { /* the last of each PART frames once in each way (see gs.c), then as always */
         extern int rooms, roomsModels, roomsVertices;
@@ -603,6 +652,7 @@ int __wrap_sceGsSwapDBuff(void *db, int id)
 
 #ifdef SCENES
 #include "scenes.c"
+int sceneNow(void) { return step == 3 ? scene + 1 : 0; }
 #endif
 
 /* the frame that just ended, with what it read from the controller */
@@ -679,6 +729,14 @@ static void state(void *data)
     __real_scePadRead(0, 0, data);
 #ifdef SCENES
     scenesFrame(data);
+    {
+        static int last;
+        int now = step == 3 && current_layout_id == 55 ? scene * 100 + stage_no : last;
+        if (now != last) {
+            roomStart = lock_execIcoMisc;
+            last = now;
+        }
+    }
 #endif
     memcpy(d, data, 8);
 }
