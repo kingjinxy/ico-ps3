@@ -8,9 +8,9 @@
  * for tools/ps2_record/picture.py.
  * With RECORD somebody plays, at real speed and without a limit; the log is then for replay.py, which makes the pad script that repeats it.
  * L3 and R3 together save the picture and write MARK; held for three seconds they end it. The numbers after the last bar: the frame's
- * milliseconds, those without waiting for the screen, the RSX's (two frames before). It beeps once at the start and twice at the end.
+ * milliseconds, those without waiting for the screen, the RSX's (three frames before). It beeps once at the start and twice at the end.
  * With FROM nothing is drawn before that game frame, which gets a long replay there much sooner; the game itself does not notice.
- * With PART only that many of each 80 frames are drawn, and with STATE the RSX's times follow: a list two before, the last picture's shrinking.
+ * With PART only that many of each 80 frames are drawn, and with STATE the RSX's times follow: a list three before, the last picture's shrinking.
  * Everything the mixer makes goes to SOUND: 48 kHz, stereo, 16 bits, high byte first.
  * With STATE a line for each frame instead, as in recordings/NAME/state.txt of tools/ps2_record.
  * With SCENES the cutscenes one after the other, see scenes.c; the sound is not saved, the disk would fill up.
@@ -172,12 +172,17 @@ static void flush(void)
 
 static void put(const char *s, unsigned long n)
 {
+    static int taken; /* the list's thread writes too */
     unsigned long i;
+    while (__sync_lock_test_and_set(&taken, 1)) {
+        sysUsleep(20);
+    }
     for (i = 0; i < n; i++) {
         waiting[(filled + i) % sizeof waiting] = s[i];
     }
     __sync_synchronize();
     filled += n;
+    __sync_lock_release(&taken);
 }
 
 static void beep(int times)
@@ -443,6 +448,7 @@ void __wrap_screenShrink(int red, int green, int blue)
     if (SKIPPED) {
         return;
     }
+    sceGsSyncPath(0, 0);
     wanted = 0;
     for (i = 0; i < sizeof shots / sizeof *shots; i++) {
         shot |= lock_execIcoMisc == shots[i];
@@ -486,7 +492,8 @@ static int place(char *s, unsigned int obj)
 }
 
 /* the RSX's time for each frame's list */
-static int lists;
+static int lists, listFrame; /* begun so far; the game frame of the last */
+extern int sceGsSyncPath(int mode, int timeout); /* 0: waits until the last one is done */
 extern struct Work { unsigned long wait, textureTime, modelTime; u32 textures, bytes, thrown, models; } gsWork; /* gs.c */
 static struct Work work[4];
 static unsigned long built[4];
@@ -494,11 +501,25 @@ int __real_sceDmaSend(void *channel, void *list);
 int __wrap_sceDmaSend(void *channel, void *list)
 {
     extern gcmContextData *rsx;
-    int i, r = 0, mine = (RECORD || PART) && rsx && (u32)(u64)list >= 16;
 
     if (SKIPPED) {
         return 0;
     }
+    if (rsx && (u32)(u64)list >= 16) {
+        sceGsSyncPath(0, 0);
+        lists += RECORD || PART;
+        listFrame = lock_execIcoMisc;
+    }
+    return __real_sceDmaSend(channel, list);
+}
+
+/* on the thread for it */
+void __real_gsList(u32 list);
+void __wrap_gsList(u32 list)
+{
+    extern gcmContextData *rsx;
+    int i, mine = RECORD || PART, n = (lists - 1) & 3;
+
 #ifdef ROOMS
     if (mine) { /* the last of each PART frames once in each way (see gs.c), then as always */
         extern int rooms, roomsModels, roomsVertices;
@@ -519,8 +540,8 @@ int __wrap_sceDmaSend(void *channel, void *list)
             put(s, n + sprintf(s + n, "\n"));
             frame = 0;
         }
-        if (lock_execIcoMisc % 80 == PART - 1) {
-            frame = lock_execIcoMisc, stage = stage_no;
+        if (listFrame % 80 == PART - 1) {
+            frame = listFrame, stage = stage_no;
             rsxSetZPixelCountEnable(rsx, 1);
             *rsx->current++ = 0x000417C8; /* the pixel counter from 0: it stops at 2^32 */
             *rsx->current++ = 1;
@@ -534,41 +555,39 @@ int __wrap_sceDmaSend(void *channel, void *list)
                 roomsModels = roomsVertices = 0;
                 stamp(920 + 2 * i);
                 t = now();
-                r = __real_sceDmaSend(channel, list);
+                __real_gsList(list);
                 built[i] = ms(now() - t);
                 stamp(921 + 2 * i);
                 rsxFlushBuffer(rsx);
             }
-            return r;
+            return;
         }
     }
 #endif
 #ifdef EFFECTS_ALL
     extern int effectsMode;
-    effectsMode = lock_execIcoMisc / 80 % 3;
+    effectsMode = listFrame / 80 % 3;
 #endif
 #ifdef WORK
     { /* each draw's time, for the frames WORK to WORK + 7 and the group 640 later */
         extern int rooms;
-        rooms = lock_execIcoMisc >= WORK && (lock_execIcoMisc - WORK) % 664 < 8;
+        rooms = listFrame >= WORK && (listFrame - WORK) % 664 < 8;
     }
 #endif
     for (i = 0; i < 2; i++) {
         if (i) {
-            built[lists % 4] = now();
-            r = __real_sceDmaSend(channel, list);
-            built[lists % 4] = now() - built[lists % 4];
-            work[lists % 4] = gsWork;
+            built[n] = now();
+            __real_gsList(list);
+            built[n] = now() - built[n];
+            work[n] = gsWork;
         }
         if (mine) {
-            stamp(lists % 4 * 2 + i);
+            stamp(n * 2 + i);
             if (i) { /* else it waits for the PPU's next commands */
                 rsxFlushBuffer(rsx);
             }
         }
     }
-    lists += mine;
-    return r;
 }
 
 int __real_sceGsSwapDBuff(void *db, int id);
@@ -596,8 +615,8 @@ static void state(void *data)
     n += place(s + n, boyGObj);
     n += place(s + n, girlGObj);
     n += sprintf(s + n, " | %04x %d %d %d %d", (d[2] << 8 | d[3]) ^ 0xFFFF, d[6], d[7], d[4], d[5]);
-    if (PART && !SKIPPED && lists > 2) {
-        n += sprintf(s + n, " | %.2f %.2f", (gcmGetTimeStamp((lists - 2) % 4 * 2 + 1) - gcmGetTimeStamp((lists - 2) % 4 * 2)) / 1e6,
+    if (PART && !SKIPPED && lists > 3) {
+        n += sprintf(s + n, " | %.2f %.2f", (gcmGetTimeStamp((lists - 3) % 4 * 2 + 1) - gcmGetTimeStamp((lists - 3) % 4 * 2)) / 1e6,
                      (gcmGetTimeStamp(9) - gcmGetTimeStamp(8)) / 1e6);
         {
             extern int effectsMode, effectsTrips, effectsSprites;
@@ -606,11 +625,11 @@ static void state(void *data)
         }
     }
 #ifdef WORK /* what the PPU did for the same list */
-    if (PART && !SKIPPED && lists > 2) {
+    if (PART && !SKIPPED && lists > 3) {
         static unsigned long before;
-        struct Work *w = &work[(lists - 2) % 4];
+        struct Work *w = &work[(lists - 3) % 4];
         unsigned long t = now();
-        n += sprintf(s + n, " | frame %.1f list %.1f wait %.1f textures %u %uk %.1f thrown %u models %u %.1f", ms(t - before), ms(built[(lists - 2) % 4]), ms(w->wait), w->textures,
+        n += sprintf(s + n, " | frame %.1f list %.1f wait %.1f textures %u %uk %.1f thrown %u models %u %.1f", ms(t - before), ms(built[(lists - 3) % 4]), ms(w->wait), w->textures,
                      w->bytes >> 10, ms(w->textureTime), w->thrown, w->models, ms(w->modelTime));
         before = t;
         {
@@ -642,7 +661,7 @@ static void state(void *data)
         int both = !(d[2] & 6); /* L3 and R3 */
 
         n += sprintf(s + n, " | %.1f %.1f %.1f", ms(t - (before ? before : t)), ms(t - (before ? before : t)) - ms(kernelWaited - waited),
-                     lists > 2 ? (gcmGetTimeStamp((lists - 2) % 4 * 2 + 1) - gcmGetTimeStamp((lists - 2) % 4 * 2)) / 1e6 : 0);
+                     lists > 3 ? (gcmGetTimeStamp((lists - 3) % 4 * 2 + 1) - gcmGetTimeStamp((lists - 3) % 4 * 2)) / 1e6 : 0);
         before = t, waited = kernelWaited;
         held = both ? held + 1 : 0;
         if (held == 1) {

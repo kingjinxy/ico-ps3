@@ -1814,3 +1814,23 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **User:** sound cut out in the first room of the ending (scene 118, room 47): that room ran at 15 FPS for long parts; the mixer kept up.
 - **RPCS3** reached its 2.6 GB cap after 3 to 20 minutes of this; the user moved the test to the PS3.
 - **Left:** the user's test of the chain fix; less PPU work (first the list); scenes 13 and 17.
+
+## DATE: 2026-12-28 20:51:10 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the drawing list on a thread of its own
+
+- **Committed and pushed:** the movie mode and its fixes (`40c019a79`). The normal version with them is in ICOBOOT, not started.
+- **New:** `screen.c` turns the game's list into RSX commands (`gsList`, `gs.c`) on a second PPU thread while the game makes the next frame. The PS2's DMA works alongside the game in the
+  same way, so the game's own rules protect the data: two of each list, cloth and changing face, memory freed two frames later, and `sceGsSyncPath`, which now really waits or answers "busy".
+- **If a list takes longer than its frame:** the game tries the swap again at the next screen (`scheduler`, `main.c`), as on the PS2.
+- **Known difference:** the game resets the GS after eleven screens of "busy". Here `sceGsSyncPath` waits after nine, because a new room's textures may take longer than on the PS2.
+- **RPCS3, exact runs, old and new:** the game's state in 2,414 frames and 8 pictures (as drawn and as shown) are the same. In such runs the scheduler always waits for the list, so they do not show the timing.
+- **The log's RSX and list times** are now from three frames before their line, not two.
+- **PS3, first try, 10 minutes:** nothing measured. The controller was off from the start, so movie mode never began and the game stayed at the title, but it ran to the end without a fault
+  (sound 1 block of 114,799 too late). Claude took this for a crash at first: its check for the running game looked for the wrong name.
+- **Movie mode:** now also starts with the controller off, and does not vibrate (user's wish).
+- **PS3, second try, 10 minutes, scenes 1 to 9,** the same 15,858 frames as in the last run: 28.8 FPS instead of 23.2, 3.3% of the frames late instead of 28.4%. The room at 16.6 FPS (43) now has 29.8.
+  Median: the game's part 20.4 ms (before 27.1 with the list), the list 12.3 (before 9.7: the two threads share a core). Sound: 0.52 ms for each 5.33, 1 block of 116,336 too late.
+- **Still slow:** room 4 (scene 5: 14.9 FPS, scene 4: 23.3). Of 527 late frames 482 had over 33.4 ms in the game's part, 183 on the RSX, 6 in the list.
+- **Console:** the normal version with all of this is in ICOBOOT, not started.
+- **Left:** the user's test of it (chain in the second room); the game's own part, first room 4; the whole movie mode again.

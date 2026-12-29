@@ -34,13 +34,14 @@ enum { /* registers; those for the second context follow at + 1 */
 typedef struct { u32 image, w, h, psm; } Upload;
 typedef struct { float x, y, z, u, v; u8 color[4]; float normal[4]; } __attribute__((aligned(8))) ModelVertex; /* 40 bytes */
 typedef struct { ModelVertex v; float bones[4]; } __attribute__((aligned(8))) BodyVertex; /* 56 bytes; which bone * 4, its weight, twice */
-typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; u8 alpha[2], color[4], colors; } Model; /* count -1: to be made anew; alpha: lowest, highest; color: the first, colors: others too */
+typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; u8 alpha[2], color[4], colors, old; } Model; /* old: to be made anew; alpha: lowest, highest; color: the first, colors: others too */
 typedef struct { u32 page, wide, height, at; int live; } Target; /* FRAME's FBP; live: not overwritten by a texture since */
 typedef struct { u32 image, palette, sum, look, texa, list; void *pixels; gcmTexture t; u8 alpha[2], peaks[PARTS][PARTS]; } Texture; /* list: the last one that used it; alpha: lowest, highest; peaks: the highest in each part, see sprinkle() */
 
 extern gcmContextData *rsx; /* screen.c */
 extern void screenRoom(void);
 extern void screenWait(void);
+extern int sceGsSyncPath(int mode, int timeout);
 extern void screenTarget(u32 color, int wide, int height);
 extern void screenPart(u32 color, int line, int w, int lines, int full);
 extern u32 screenSent, pictureAt, shownAt, depthAt, depthPitch;
@@ -172,6 +173,7 @@ static void convert(u32 *out, int w, int h, const Upload *up, u64 tex0, const u3
 void gsForget(u32 image)
 {
     int i;
+    sceGsSyncPath(0, 0);
     for (i = 0; i < textureCount; i++) {
         if (textures[i].image == image + 32) { /* the pixels come after two quadwords of commands */
             textures[i].image = 0; /* its memory is used again by the next of the same size */
@@ -1365,13 +1367,15 @@ static void set(int r, u64 value)
 
 static struct { int program, routine; u32 unpack; const float *data, *matrix; } vector; /* what the vector unit would run, and what was last sent to it */
 
-/* the vertices at this address are new ones (Packet.c, RegistPacket.c) */
+/* The vertices at this address are new ones (Packet.c, RegistPacket.c). The list before may still be on its way: it does not use these, as the game
+ * has two of each that changes, but it can move models[] around meanwhile. So this only sets a mark, which does no harm in a wrong place. */
 void gsForgetModel(u32 data)
 {
     int i;
+    __sync_synchronize(); /* the vertices first */
     for (i = data / 16 % MODELS; models[i].data; i = (i + 1) % MODELS) {
         if (models[i].data == data) {
-            models[i].count = -1;
+            models[i].old = 1;
         }
     }
 }
@@ -1474,10 +1478,10 @@ static void model(const u32 *data, int quads)
             modelCount = 1, modelUsed = 0;
             m = &models[at / 16 % MODELS];
         }
-        m->data = at, m->count = -1;
+        m->data = at, m->old = 1;
     }
-    if (m->count < 0 || (vector.program == 4 && m->list != screenSent)) { /* the game writes cloth again for each picture */
-        m->list = screenSent;
+    if (m->old || (vector.program == 4 && m->list != screenSent)) { /* the game writes cloth again for each picture */
+        m->list = screenSent, m->old = 0;
         u64 began = ticks();
         copy(m, data, quads);
         gsWork.modelTime += ticks() - began, gsWork.models++;
@@ -1776,16 +1780,13 @@ static void start(void)
     }
 }
 
-/* dl_Swap: the whole frame */
-int sceDmaSend(void *channel, void *list)
+/* the whole frame, on the thread for it (screen.c) */
+void gsList(u32 at)
 {
     static const float still[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    u32 at = (u32)(u64)list, back[2], bytes;
+    u32 back[2], bytes;
     int depth = 0, more = 1;
 
-    if (!rsx || at < 16) { /* the vector unit's programs, for the port only numbers (DisplayP2O.c) */
-        return 0;
-    }
     if (!vertices) {
         start();
     }
@@ -1856,5 +1857,4 @@ int sceDmaSend(void *channel, void *list)
     mark(0xFF, 0);
     rsxSetReferenceCommand(rsx, ++screenSent);
     rsxFlushBuffer(rsx);
-    return 0;
 }

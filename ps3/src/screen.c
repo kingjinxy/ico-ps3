@@ -12,6 +12,8 @@
 #include <rsx/rsx.h>
 #include <sys/memory.h>
 #include <sys/process.h>
+#include <sys/sem.h>
+#include <sys/thread.h>
 #include <sysutil/sysutil.h>
 #include <sysutil/video.h>
 #include "shaders.h"
@@ -171,6 +173,74 @@ void screenWait(void)
     }
 }
 
+/*
+ * The game's lists are turned into commands for the RSX (gs.c) on a thread of their own while the game makes the next frame, as the PS2's DMA sends
+ * them. The game is made for that: it waits with sceGsSyncPath, has two of all that changes, and frees memory two frames later (delayFreeManager.c).
+ * Whoever else gives the RSX commands or looks at its pictures waits here first.
+ */
+extern void gsList(u32 list);
+extern int kernelTimed;
+static volatile int listBusy;
+static u32 listAt;
+static sys_sem_t listStart;
+
+static void lists(void *arg)
+{
+    __asm__ __volatile__("mtfsfi 7,1"); /* round toward zero, see main() in kernel.c */
+    for (;;) {
+        CHECK(sysSemWait(listStart, 0));
+        gsList(listAt);
+        __sync_synchronize();
+        listBusy = 0;
+    }
+}
+
+static void listWait(void)
+{
+    while (listBusy) {
+        usleep(50);
+    }
+    __sync_synchronize();
+}
+
+/* mode 1: is the list still on its way? The game then tries again at the next screen, but resets the GS after eleven times; a list with a new room's
+ * textures can take longer here than on the PS2, so before that this waits. It always does in runs that must repeat exactly. */
+int sceGsSyncPath(int mode, int timeout)
+{
+    static int asked;
+
+    if (mode && listBusy && kernelTimed == 1 && ++asked < 10) {
+        return 1;
+    }
+    asked = 0;
+    listWait();
+    return 0;
+}
+
+/* dl_Swap */
+int sceDmaSend(void *channel, void *list)
+{
+    if (!rsx || (u32)(u64)list < 16) { /* the vector unit's programs, for the port only numbers (DisplayP2O.c) */
+        return 0;
+    }
+    listWait();
+    if (!listStart) {
+        sys_sem_attr_t attr = {SYS_SEM_ATTR_PROTOCOL, SYS_SEM_ATTR_PSHARED, 0, 0, 0, "lists"};
+        sys_ppu_thread_t id;
+        s32 priority;
+
+        CHECK(sysSemCreate(&listStart, &attr, 0, 1));
+        CHECK(sysThreadGetId(&id));
+        CHECK(sysThreadGetPriority(id, &priority));
+        CHECK(sysThreadCreate(&id, lists, 0, priority, 0x20000, 0, "lists"));
+    }
+    listAt = (u32)(u64)list;
+    listBusy = 1;
+    __sync_synchronize(); /* all that was written before */
+    CHECK(sysSemPost(listStart, 1));
+    return 0;
+}
+
 /* where the game's picture goes on the TV, see show() */
 static int shownW(void) { return tvWidth == 1280 ? 896 : 640; }
 
@@ -312,6 +382,7 @@ void screenShrink(int red, int green, int blue)
     if (!rsx) {
         return;
     }
+    listWait();
     screenRoom();
     rsxSetWaitForIdle(rsx);
     screenTarget(shownAt, WIDTH, SHOWN);
@@ -373,6 +444,7 @@ void movieClear(u32 color)
 {
     int w = movieW(), high = movieH();
 
+    listWait();
     filmNow = filmLast = 0;
     movieLeft = 2;
     screenRoom();
@@ -593,6 +665,7 @@ void screenAgain(void)
 /* the game's swap, once a frame */
 int sceGsSwapDBuff(void *db, int id)
 {
+    listWait();
     sysUtilCheckCallback();
     if (rsx) {
         show();
@@ -608,6 +681,7 @@ int sceGsSwapDBuff(void *db, int id)
 void *screenTv(unsigned int *bytes)
 {
     *bytes = tvWidth * tvHeight * 4;
+    listWait();
     rsxFinish(rsx, ++screenSent);
     return tv[!tvNext];
 }
@@ -616,6 +690,7 @@ void *screenTv(unsigned int *bytes)
 void *screenPicture(int asShown, unsigned int *bytes)
 {
     *bytes = PICTURE_W * (asShown ? SHOWN_H : PICTURE_H) * 4;
+    listWait();
     if (rsx) {
         rsxFinish(rsx, ++screenSent);
     }

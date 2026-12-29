@@ -119,9 +119,13 @@ void __wrap_GetRootPosition(float *pos, void *obj)
     }
 }
 
-/* the controller switches itself off after 10 minutes, and without one the game would neither ask for its buttons nor go on */
+/* Always there: it switches itself off after 10 minutes, and without one the game would neither ask for its buttons nor go on. Do not ask the real
+ * function: it would forget the kind of controller each time, and the game would never get past setting it up. */
 int __real_scePadGetState(int port, int slot);
-int __wrap_scePadGetState(int port, int slot) { int r = __real_scePadGetState(port, slot); return port || r ? r : 6; }
+int __wrap_scePadGetState(int port, int slot) { return port ? __real_scePadGetState(port, slot) : 6; }
+
+/* nobody holds the controller: no vibration */
+int __wrap_scePadSetActDirect(int port, int slot, unsigned char *motor) { return 1; }
 
 static void scenesFlags(int late)
 {

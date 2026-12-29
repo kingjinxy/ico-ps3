@@ -634,3 +634,12 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
   Against ffmpeg's bwdif the result differs by 0.5 of 255 on average. Measure on your own film first: on ICO's trailer bwdif gains 1 to 3 dB in calm shots, nothing in fast ones.
 - **PSL1GHT's `cgcomp -a` drops numbers written in a pixel program (`{0.5, ...}`) without a word** and turns `CMP` into something else. Pass numbers in through the corners (texture
   coordinates), use `SGE`/`SLT` with `MAD`, and check that the output has as many instructions as the source.
+
+## The drawing list on a second PPU thread (2026-12-28)
+
+- **Translate the list beside the game, as the PS2's DMA reads it beside the game.** The PS2 game is already made for that: two of each thing that changes, memory freed later, `sceGsSyncPath` before
+  anything risky. Make that call real and little else is needed. In ICO's opening: 28.8 FPS instead of 23.2, 3.3% late frames instead of 28.4%.
+- **A list that is late must answer "busy", not hold up the game's vsync thread.** Check first what the game does then: ICO tries again at the next screen, but resets the GS after eleven.
+- **Each thread gets slower** (the list by about a quarter), as both share one core.
+- **In runs that must repeat exactly, wait for the list each time**; compare old and new there, and the timing on the console.
+- **An empty process list proves little:** look for the game by its own name (`..._main_EBOOT.BIN`) and at whether its log ends properly before calling it a crash.

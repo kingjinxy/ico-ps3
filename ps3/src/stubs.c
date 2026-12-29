@@ -83,7 +83,7 @@ int sceScfGetLanguage(void)
 TODO(LoadExecPS2)
 
 /* ---- drawing: replaced by RSX code (step 5) ---- */
-LATER(sceGsResetPath, 0) LATER(sceGsResetGraph, 0) LATER(sceGsSyncPath, 0) LATER(sceGsPutDispEnv, 0)
+LATER(sceGsResetPath, 0) LATER(sceGsResetGraph, 0) LATER(sceGsPutDispEnv, 0)
 LATER(sceGsSetDefDBuff, 0) LATER(sceGsSetDefDispEnv, 0) LATER(sceGsSetHalfOffset, 0)
 LATER(sceGsPutIMR, 0) LATER(sceGsGetIMR, 0) LATER(sceDmaReset, 0)
 
