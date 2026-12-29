@@ -13,6 +13,7 @@
 # SILENT=1: mixes nothing, to see what mixing costs; sounds then never end and music does not move on.
 # MOVIE=N[,N...]: saves what the TV gets in those half pictures of a movie, see console.c.
 # SCENES=1: the cutscenes one after the other, see scenes.c; SCENES=N starts with the Nth. With TIMED=1 SECONDS_MAX=14400 STATE=1 PART=80 WORK=99999999 for tests/scenes.py.
+# LATE=1, without TIMED: each list is only read when the game waits for it; pictures and STATE must be the same as without.
 # SHOT=N[,N...]: saves the pictures of those game frames.
 cd "$(dirname "$0")/.."; P=${PS3DEV:-$HOME/ps3dev}; O=build/console
 mkdir -p $O
@@ -20,4 +21,4 @@ $P/ppu/bin/powerpc64-ps3-elf-gcc -O2 -mcpu=cell -std=gnu99 -DTIMED=${TIMED:-0} -
 rm -f $O/ps3/src/{gs,screen}.o $O/strips.o # nor BIG, EFFECTS and COUNT
 rm -f $O/ico.elf # make does not know console.o
 W=; for f in write main scePadRead swapFile sceCdRead debug_TryToGetStartStage screenShrink sceDmaSend gsList sceGsSwapDBuff sysUtilRegisterCallback mixer_mix ${SOUNDS:+mixer_tick SgSePlay} ${MOVIE:+gcmSetWaitFlip movieField moviePicture vdecGetPicture vdecDecodeAu sceCdStRead} ${SCENES:+GetRootPosition scePadGetState scePadSetActDirect $(sed -n 's/^ANSWER([^,]*, \([a-zA-Z_]*\), (.*/\1/p' tests/scenes.c)}; do W=$W,--wrap=$f; done
-EXTRA="${BIG:+-DBIG} -DEFFECTS=${EFFECTS:-1} -DCOUNT=${COUNT:-1} ${ROOMS:+-DCOMMANDS=0x400000}" make -s -j${JOBS:-4} OUT=$O CHECKLINK="$O/console.o -Wl$W -llv2"
+EXTRA="${BIG:+-DBIG} ${LATE:+-DLATE} -DEFFECTS=${EFFECTS:-1} -DCOUNT=${COUNT:-1} ${ROOMS:+-DCOMMANDS=0x400000}" make -s -j${JOBS:-4} OUT=$O CHECKLINK="$O/console.o -Wl$W -llv2"

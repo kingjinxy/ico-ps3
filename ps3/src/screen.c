@@ -179,8 +179,11 @@ void screenWait(void)
  * Whoever else gives the RSX commands or looks at its pictures waits here first.
  */
 extern void gsList(u32 list);
-extern int kernelTimed;
+extern int kernelTimed, systemStatus[];
 static volatile int listBusy;
+#ifdef LATE /* a test: each list only when somebody waits for it, so that whatever changes too early shows, the same in each run */
+static int listHeld;
+#endif
 static u32 listAt;
 static sys_sem_t listStart;
 
@@ -197,6 +200,12 @@ static void lists(void *arg)
 
 static void listWait(void)
 {
+#ifdef LATE
+    if (listHeld) {
+        listHeld = 0;
+        CHECK(sysSemPost(listStart, 1));
+    }
+#endif
     while (listBusy) {
         usleep(50);
     }
@@ -237,7 +246,16 @@ int sceDmaSend(void *channel, void *list)
     listAt = (u32)(u64)list;
     listBusy = 1;
     __sync_synchronize(); /* all that was written before */
+#ifdef LATE
+    listHeld = 1;
+#else
     CHECK(sysSemPost(listStart, 1));
+#endif
+    /* While a room is changed: the first list is still of the last room, whose memory is free already. The PS2's disc was too slow to bring anything new
+     * in time, the PS3's is not. */
+    if (systemStatus[6]) {
+        listWait();
+    }
     return 0;
 }
 

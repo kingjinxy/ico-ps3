@@ -1834,3 +1834,28 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Still slow:** room 4 (scene 5: 14.9 FPS, scene 4: 23.3). Of 527 late frames 482 had over 33.4 ms in the game's part, 183 on the RSX, 6 in the list.
 - **Console:** the normal version with all of this is in ICOBOOT, not started.
 - **Left:** the user's test of it (chain in the second room); the game's own part, first room 4; the whole movie mode again.
+
+## DATE: 2026-12-28 21:34:49 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the user's test on the PS3
+
+- **Committed and pushed:** the drawing list's thread (`ede1d2155`).
+- **The chain in the second room works** (user). The fix for "not a number" values is thus confirmed on the PS3.
+- **Log of that session** (rooms 3, 5 and 4, about 3.5 minutes): 28.7 to 29.9 FPS in play; no errors.
+- **Wish for later, in `PLAN.md`:** no vibration choice in the game's menus; it follows the PS3's setting.
+
+## DATE: 2026-12-28 22:25:16 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the whole movie mode with the list's thread; a freeze at a room change
+
+- **PS3:** scenes 1 to 107 of 119, then stuck. In the 114 parts both runs have (47,570 frames): 29.4 FPS instead of 23.7, 2.0% late instead of 26.3%. 104 parts reach 29 FPS (before 53);
+  only scenes 4 and 5 in room 4 stay under 25. Scenes 13, 16 and 17 (room 8) did not begin. Not measured again: 108 to 119, among them the staff roll and the queen's rooms.
+- **The freeze (scene 108, room 35 to 34):** "RSX stuck", and before it warnings that a list was read wrongly; two such warnings also at earlier room changes.
+- **Cause:** at a room change the game waits for the list on its way and frees the old room's memory, and then still sends one list made for the old room. On the PS2 the disc is too slow to bring
+  anything new in time. Before today the port finished each list before anything else went on. With the thread, the new room is loaded over what the list still reads.
+- **Fix (`screen.c`):** while a room changes (`systemStatus[6]`) `sceDmaSend` waits for the list, as before.
+- **New test:** `LATE=1` for `ps3/tests/console.sh` reads each list only when the game waits for it, the same in each run; pictures and state must not change.
+- **Console:** restarted over the network, HEN off. The movie mode without the fix is still in ICOBOOT.
+- **The fix checked in RPCS3, exact runs:** three room changes (stages 1, 4, 6, 7), pictures of the 12 frames around each, 1,630 frames of state. With `LATE=1` and the fix all are the same as before.
+  With `LATE=1` and without the fix 8 pictures after the change from room 4 to 6 are wrong, with the same warning ("fog") as on the PS3 there. The freeze itself was not repeated on the PC.
+- **Left:** the normal version with the fix on the PS3 (built, not installed); movie mode again from scene 107; room 4.

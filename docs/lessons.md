@@ -643,3 +643,6 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **Each thread gets slower** (the list by about a quarter), as both share one core.
 - **In runs that must repeat exactly, wait for the list each time**; compare old and new there, and the timing on the console.
 - **An empty process list proves little:** look for the game by its own name (`..._main_EBOOT.BIN`) and at whether its log ends properly before calling it a crash.
+- **Look at what the game sends right after it frees memory.** At a room change ICO still sends one list of the old room; the PS2's slow disc made that safe, the PS3's fast one froze the RSX
+  after 107 scenes. Wait for each list while a room changes.
+- **Test such a thread with every list as late as the game allows** (`LATE=1`), not with luck: the fault that took the console 38 minutes then shows in the first room change with models, the same in each run.
