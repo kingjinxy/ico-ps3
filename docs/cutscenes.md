@@ -33,7 +33,9 @@ Scenes 13, 16 and 17 (room 8) did not begin: the test's fault (the switch's mess
 
 \* without waiting for memory, which PCSX2 leaves out: a real PS2 needs more, and may be late where this is not. The PS3 takes 2.2 times as long (median of the parts).
 The most work on the PS2: scene 20 in room 9 (15.7 ms; PS3 29.7), scene 18 in room 9 (15.1; 28.1), scene 5 in room 4 (14.9; 37.8). Scene 4 in room 4: 11.7; 28.7. Scene 118 in room 47: 7.2; 19.9.
-The parts' lengths differ by the loading at their start. More than that: scene 5 (342 frames, PS3 217) and scene 38 (202, PS3 365). **Open.**
+The parts' lengths differ by the loading at their start. Two differed more, both by how the test begins them, not by the port:
+- Scene 5 (342 frames, PS3 217): on the PS3 the switch's message came while Ico still arrived, which cut off his movement of 160 frames. Now it is sent after 300 frames: 334 (RPCS3).
+- Scene 38 (202, PS3 365): Ico was in another movement when it began. In a run that began at scene 35 he was not: 194.
 
 ## Before that, on the PS3, 2026-12-28, 512x448, 30 FPS wanted
 

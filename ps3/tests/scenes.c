@@ -163,9 +163,6 @@ static void scenesFrame(unsigned char *pad)
         } else if (stepFrames > 60 && obj) {
             step = 2, stepFrames = 0;
             scenesFlags(1);
-            if (scenes[scene].mail) {
-                ACTSendMailCorrect(obj, scenes[scene].mail);
-            }
         }
     } else if (step == 2) {
         if (current_layout_id == 55) {
@@ -173,7 +170,7 @@ static void scenesFrame(unsigned char *pad)
             put(s, sprintf(s, "BEGIN %d frame %d\n", scene + 1, lock_execIcoMisc));
         } else if (HOW & (HAND | SWORD) && stepFrames & 8) {
             pad[3] &= ~(HOW & HAND ? 0x08 : 0x20);
-        } else if (scenes[scene].mail && stepFrames % 300 == 0) { /* the room's script was perhaps still loading */
+        } else if (scenes[scene].mail && stepFrames % 300 == 0) { /* not sooner: on the PS2 the room's script is still loading, and on the PS3 Ico still arrives, which cuts off his part */
             ACTSendMailCorrect(isysGObjSearchFromObjLayoutID(scenes[scene].object), scenes[scene].mail);
         }
     }

@@ -1893,8 +1893,11 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Result, 6 moments in 4 rooms, lists from the console:** 5,651 to 24,466 commands each, the same ones in the same order in all six. The PS3's frame before the one that `--shot` names fits.
   - Room 41, three moments: of the values only 69, 0 and 3,434 differ, nearly all of them in the depth's last digit; all textures are the same (one lies in the PS3's byte order). Of 510,000 to 770,000
     numbers for the vector unit 118 to 192 differ by more than 1/10000.
-  - Rooms 42, 43, 45: 1,500 to 5,400 places differ by more than that, and up to two textures. Not looked into: chance (`randNext`) or one frame off are likely. **Open.**
+  - Rooms 42, 43, 45: 1,500 to 5,400 places differ, by at most 1/16 of a pixel, the GS's smallest step, and a little in depth. (Room 42's first comparison was two frames off; the right one is from RPCS3.
+    Find the frame by Ico's place in both logs, as loading differs.) Some matrices of single objects and one or two 64-byte colour tables differ more, probably from random numbers. **Open.**
   - The PS2 chooses the routine for models across the view's edge (36, not 32) for a few models more (6 to 74 a frame; `gsb_ClipBox`). No difference in the picture: gs.c treats both the same. Cause **open**.
 - **Left:** the open points above.
 - **The clean run** (`recordings/ps2full`): all 119 scenes, none left out, 30.0 FPS in every part. Table and what is open in `docs/cutscenes.md`. `scenes.py` did not notice the end by itself and stopped
   30 s later; fixed, not run again.
+- **Scenes 5 and 38** had other lengths than on the PS2 only through how the test began them (`docs/cutscenes.md`). `ps3/tests/scenes.c` now sends a switch's message 300 frames after the room is there, not 60.
+  Scene 5 then takes 334 frames in RPCS3 against 342; not run on the console yet. The PS3's speeds for the switch scenes are from before this change.
