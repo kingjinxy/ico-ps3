@@ -1859,3 +1859,16 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **The fix checked in RPCS3, exact runs:** three room changes (stages 1, 4, 6, 7), pictures of the 12 frames around each, 1,630 frames of state. With `LATE=1` and the fix all are the same as before.
   With `LATE=1` and without the fix 8 pictures after the change from room 4 to 6 are wrong, with the same warning ("fog") as on the PS3 there. The freeze itself was not repeated on the PC.
 - **Left:** the normal version with the fix on the PS3 (built, not installed); movie mode again from scene 107; room 4.
+
+## DATE: 2026-12-29 07:50:03 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: movie mode to its end with the fix
+
+- **Committed and pushed:** the fix for room changes and `LATE=1` (`324c2143f`).
+- **PS3, scenes 107 to 119 with the fix:** to the end of the staff roll, no warning, sound 1 block of 174,477 too late. The room change that froze (35 to 34) passed.
+- **Together with last night's run:** 29.3 FPS instead of 23.8, 2.2% late instead of 25.8% (`docs/cutscenes.md`). The last part of the staff roll: 29.6 instead of 15.5.
+- **Room 47 of the ending,** where the user heard the sound cut out: 25.5 FPS instead of 20.8, 21% late. Not settled yet.
+- **Console:** the normal version with the fix is in ICOBOOT, not started.
+- **Left:** the game's own part in room 4 (scenes 4, 5) and room 47; scenes 13, 16, 17.
+- **The PC's memory:** on 2026-12-28 19:01 the desktop session was killed during an RPCS3 run. `/tmp` is a RAM disk and was full of session files, swap too. RPCS3 runs now need 4.6 GB free, end below 1.5 GB,
+  and are the first to be killed; this session's files moved to `/var/tmp`.

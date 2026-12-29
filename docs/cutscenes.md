@@ -4,7 +4,25 @@
 itself in the story's order and logs each frame (`ps3/tests/scenes.c`: how); `ps3/tests/scenes.py LOG` makes the table below. SCENES=N starts
 with the Nth. Rooms are not as a player leaves them, so it is for times and crashes, not for looks. Not in it: the pipe in room 32 (Ico must hang on it).
 
-## On the PS3, 2026-12-28, 512x448, 30 FPS wanted
+## With the drawing list on its own thread, 2026-12-28 and 29, 512x448
+
+Scenes 1 to 107 in one run, which froze at 108 (a fault of the new thread, fixed since), and 107 to 119 with the fix. The same 142 parts (a scene in a room), 72,300 frames:
+
+| | before | with the thread |
+|---|---|---|
+| Frames each second | 23.8 | 29.3 |
+| Late frames | 25.8% | 2.2% |
+| Parts with 29 or more | 66 | 128 |
+| 25 to 29; 20 to 25; under 20 | 23; 18; 35 | 11; 1; 2 |
+| Median ms: the game's part, the list, the RSX | 27.6*, 11.2, 16.6 | 20.2, 14.6, 19.1 |
+
+\* with the list in it, as the game waited for that.
+
+Still under 27 FPS: scene 5 in room 4 (14.9), scene 4 in room 4 (23.0), scene 118 in room 47 (25.5, 21% late), scene 52 in room 19 (25.9); scenes 1 and 2 in room 3 (26.1) and
+119 in room 63 (3 frames) mostly for loading. The staff roll's last part went from 15.5 to 29.6. Of the late frames most still have over 33.4 ms in the game's own part, then the RSX.
+Scenes 13, 16 and 17 (room 8) did not begin.
+
+## Before that, on the PS3, 2026-12-28, 512x448, 30 FPS wanted
 
 - 74,966 frames in 52 minutes, 23.9 a second; 25% late. 97% of the late frames had over 33.4 ms of PPU work, 2% over 33.4 ms of the RSX's.
 - Median of the late frames: PPU 38.5 ms, of which 16.5 ms turning the game's list into the RSX's commands (gs.c) and 21 ms the rest; RSX 22.8 ms.
