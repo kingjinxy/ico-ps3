@@ -58,6 +58,9 @@ static inline Vec vec(float x, float y, float z, float w)
  * The VU reads numbers below 2^-126 as 0 and turns such results into 0. The PPU keeps them and has no mode for it, so M, A
  * and S (multiply, add, subtract) do that when z is set. It is slow, so functions check their inputs once (tiny): when
  * every nonzero input is at least 2^-50, no product or sum here gets below 2^-126, and plain arithmetic gives the same.
+ *
+ * The VU has no infinity and no "not a number" either: those bits are large numbers there, and 0 times one is 0. The game
+ * leaves w unset in many vectors, so leftovers from the stack get here. z also reads them as the largest float.
  */
 #define INLINE static inline __attribute__((always_inline))
 #define TINY 0x26800000        /* 2^-50 */
@@ -75,7 +78,7 @@ static inline Vec vec(float x, float y, float z, float w)
         }                                 \
     } while (0)
 
-/* Is any of n floats nonzero and below the limit? Two at a time as integers; the top bit of each half is the answer. */
+/* Is any of n floats nonzero and below the limit, or infinite or not a number? Two at a time as integers; the top bit of each half is the answer. */
 INLINE int tinyBelow(const void *p, int n, unsigned int limit)
 {
     const unsigned long long *q = p, ones = 0x100000001ULL;
@@ -84,7 +87,7 @@ INLINE int tinyBelow(const void *p, int n, unsigned int limit)
 #pragma GCC unroll 8
     for (i = 0; i < n / 2; i++) {
         m = q[i] & 0x7FFFFFFF * ones;
-        bad |= (m + 0x7FFFFFFF * ones) & ~(m + (0x80000000U - limit) * ones);
+        bad |= ((m + 0x7FFFFFFF * ones) & ~(m + (0x80000000U - limit) * ones)) | (m + 0x00800000 * ones);
     }
     return (bad & 0x80000000U * ones) != 0;
 }
@@ -107,12 +110,12 @@ INLINE int tinyDiff(const void *a, const void *b)
 
 INLINE int tinyFloat(float x)
 {
-    return __builtin_fabsf(x) < 8.8817842e-16f && x != 0.0f;
+    return (__builtin_fabsf(x) < 8.8817842e-16f && x != 0.0f) || !(__builtin_fabsf(x) <= __FLT_MAX__);
 }
 
 INLINE float flush(float x)
 {
-    return __builtin_fabsf(x) < 1.17549435e-38f ? x * 0.0f : x;
+    return __builtin_fabsf(x) < 1.17549435e-38f ? x * 0.0f : __builtin_fabsf(x) <= __FLT_MAX__ ? x : __builtin_copysignf(__FLT_MAX__, x);
 }
 
 INLINE float M(float a, float b, int z)

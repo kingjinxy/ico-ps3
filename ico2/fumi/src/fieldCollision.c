@@ -1033,7 +1033,13 @@ static void _Clip(ClipWork *self, int mode)
             do {
                 m = (char *)clipMatrix;
                 sub = obj->dobj;
+#ifdef TARGET_PS3
+                /* while a room loads, the list still has the last room's objects, some of
+                   them removed; the PS2 can read address 0x74 */
+                if (sub != 0 && sub->disp != 0) {
+#else
                 if (sub->disp != 0) {
+#endif
                     if (x != 0) {
                         if (obj == self->filter.o.obj) {
                             if (self->filter.o.node < 0) {

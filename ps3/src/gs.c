@@ -1793,6 +1793,10 @@ int sceDmaSend(void *channel, void *list)
     gsWork.wait = ticks();
     screenWait(); /* the last list still uses the vertices */
     gsWork.wait = ticks() - gsWork.wait;
+    if (modelUsed > MODEL_BYTES / 4 * 3) { /* earlier rooms' models: start over while the RSX uses none */
+        memset(models, 0, sizeof models);
+        modelCount = modelUsed = 0;
+    }
     effectsNew();
     showKinds();
     used = drawn = sprinkled = marked = counting = shadowCount = 0;

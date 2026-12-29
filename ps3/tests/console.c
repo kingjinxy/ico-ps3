@@ -13,6 +13,7 @@
  * With PART only that many of each 80 frames are drawn, and with STATE the RSX's times follow: a list two before, the last picture's shrinking.
  * Everything the mixer makes goes to SOUND: 48 kHz, stereo, 16 bits, high byte first.
  * With STATE a line for each frame instead, as in recordings/NAME/state.txt of tools/ps2_record.
+ * With SCENES the cutscenes one after the other, see scenes.c; the sound is not saved, the disk would fill up.
  */
 #include <stdio.h>
 #include "../src/size.h"
@@ -104,6 +105,9 @@ void __wrap_mixer_mix(short *out, int count)
     return;
 #endif
     __real_mixer_mix(out, count);
+#ifdef SCENES
+    return;
+#endif
     for (i = 0; i < count * 4; i++) {
         heard[(heardIn + i) % sizeof heard] = ((char *)out)[i];
     }
@@ -578,6 +582,10 @@ int __wrap_sceGsSwapDBuff(void *db, int id)
     return __real_sceGsSwapDBuff(db, id);
 }
 
+#ifdef SCENES
+#include "scenes.c"
+#endif
+
 /* the frame that just ended, with what it read from the controller */
 static void state(void *data)
 {
@@ -615,6 +623,16 @@ static void state(void *data)
         }
     }
 #endif
+#ifdef SCENES /* the frame's milliseconds, and those without waiting for the screen */
+    {
+        extern long kernelWaited;
+        static unsigned long before;
+        static long waited;
+        unsigned long t = now();
+        n += sprintf(s + n, " | busy %.1f %.1f", ms(t - before), ms(t - before) - ms(kernelWaited - waited));
+        before = t, waited = kernelWaited;
+    }
+#endif
     if (RECORD) {
         extern long kernelWaited;
         static unsigned long before;
@@ -636,7 +654,13 @@ static void state(void *data)
         }
     }
     put(s, n + sprintf(s + n, "\n"));
+#ifdef SCENES
+    memcpy(data, "\0\x73\xFF\xFF\x80\x80\x80\x80", 8); /* stays so when the controller has switched itself off */
+#endif
     __real_scePadRead(0, 0, data);
+#ifdef SCENES
+    scenesFrame(data);
+#endif
     memcpy(d, data, 8);
 }
 

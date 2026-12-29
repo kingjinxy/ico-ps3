@@ -1788,3 +1788,29 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Frame rate:** the title's scene holds 29.97 FPS but for a few late frames.
 - **Console:** the fixed version is in ICOBOOT, running.
 - **Left:** the user's judgement of the game's sound.
+
+## DATE: 2026-12-28 17:59:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: freeze when grabbing a chain; slow cutscenes; plan for a cutscene mode
+
+- **Freeze (user, second room, PS3):** Ico jumped onto a chain, the picture froze, the torch still sounded.
+- **Cause, from the stuck game's memory:** all links of the chain and Ico's place were `ffffffff`. `ChainPendulumSwing` (`chain.c`) leaves `v[3]` unset and multiplies the vector with a
+  matrix. On the PS2 any leftover times 0 is 0. On the PS3 `ffffffff` is "not a number", and so is everything it touches; a table was then read far outside its end.
+- **Fixed in `ps3/include/vu0.h`** for all vector code: infinite and "not a number" inputs count as the largest float. Known difference: the VU's largest number is twice that.
+  On the PC: the fault repeated and gone, 3 million ordinary vectors with the same results as before. Not run on the PS3 yet. Numbers outside this vector code are not covered.
+- **Slow cutscenes (user, log):** stage 43 ran at 15 FPS from 281 to 329 s, stage 45 at 10 to 21 in places, at 512x448. The scene then runs at half speed and the sound ends early.
+  PPU or RSX is not known yet. The medians noted so far hide this.
+- **Careful with webMAN:** about 60 memory reads a second made it stop answering for some minutes; the game went on. Since then 7 a second at most, without trouble.
+- **Cutscene mode (user's wish):** all cutscenes after another, to measure without playing. Found so far: a cutscene sets layout 55; each is started by a function `...Chk` of its
+  stage (`ico2/script/src`), by story flags (`gflagOn`) or by where Ico stands; the large ones are numbered `Conte01` to `Conte14` in the story's order. Left: how to start each.
+
+## DATE: 2026-12-28 20:39:35 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+### Walkthrough: all cutscenes play by themselves on the PS3; what slows them down
+- **Movie mode** (`ps3/tests/scenes.c`, `scenes.py`, `docs/cutscenes.md`): goes to each room as the debug menu does, sets the flags a scene wants and answers its script that what it waits for is so. 119 scenes in the story's order, from the opening through the staff roll. Ran to its end on the PS3; 2 scenes did not begin there.
+- **Result:** 23.9 FPS on average, 25% of the frames late, nearly always because of the PPU (median 38.5 ms), not the RSX (22.8 ms). Turning the list into RSX commands takes 16.5 ms of that.
+- **Crash in the ending, fixed:** while a room loads, `_Clip` (`fieldCollision.c`) goes through the last room's objects, one of them already without data, and reads address 0x74; the PS2 can. Under TARGET_PS3 such an object is skipped. PAL check: PASS. The PS3 run went past it.
+- **Models no longer drawn after many rooms, fixed:** `gs.c` never gave the models' memory free. It now starts over between two pictures at 3/4 full. The PS3 run never reported it full.
+- **The controller switches itself off after 10 idle minutes;** the game then reads no buttons, and the log, written there, stops. Not a freeze. Movie mode acts as if one is connected.
+- **User:** sound cut out in the first room of the ending (scene 118, room 47): that room ran at 15 FPS for long parts; the mixer kept up.
+- **RPCS3** reached its 2.6 GB cap after 3 to 20 minutes of this; the user moved the test to the PS3.
+- **Left:** the user's test of the chain fix; less PPU work (first the list); scenes 13 and 17.
