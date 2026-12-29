@@ -82,7 +82,7 @@ def patched_elf(first):
 
 def follow(alive, log, shots):
     p, rows, text, last = None, 0, 0, time.time()
-    events = b""
+    events, done = b"", False
     while alive():
         time.sleep(0.05)
         try:
@@ -103,6 +103,7 @@ def follow(alive, log, shots):
                 a = [(text // 4 * 4 + 4 * i) for i in range((w[1] - text // 4 * 4 + 3) // 4)]
                 b = struct.pack(f"<{len(a)}I", *p.words(*[OUT + 8 + ROW.size * ROWS + x % TEXT for x in a]))
                 events = b[text % 4:][:w[1] - text]
+                done = b"DONE" in events
             for i in range(rows, w[0], 32):
                 n = range(i, min(i + 32, w[0]))
                 v = p.words(*[OUT + 8 + ROW.size * (j % ROWS) + 4 * k for j in n for k in range(8)])
@@ -121,7 +122,7 @@ def follow(alive, log, shots):
             log.flush()
             if r[3] == 55 and p.words(record.STATUS)[0]:
                 sys.exit("the game is in 50 Hz mode")
-            if b"DONE" in events:
+            if done:
                 log.write(events.decode())
                 return
         except OSError:

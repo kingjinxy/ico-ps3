@@ -1895,4 +1895,6 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
     numbers for the vector unit 118 to 192 differ by more than 1/10000.
   - Rooms 42, 43, 45: 1,500 to 5,400 places differ by more than that, and up to two textures. Not looked into: chance (`randNext`) or one frame off are likely. **Open.**
   - The PS2 chooses the routine for models across the view's edge (36, not 32) for a few models more (6 to 74 a frame; `gsb_ClipBox`). No difference in the picture: gs.c treats both the same. Cause **open**.
-- **Left:** a clean run of all scenes on the PS2 for the table beside the PS3's; the open points above.
+- **Left:** the open points above.
+- **The clean run** (`recordings/ps2full`): all 119 scenes, none left out, 30.0 FPS in every part. Table and what is open in `docs/cutscenes.md`. `scenes.py` did not notice the end by itself and stopped
+  30 s later; fixed, not run again.

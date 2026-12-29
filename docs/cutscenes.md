@@ -22,6 +22,19 @@ Still under 27 FPS: scene 5 in room 4 (14.9), scene 4 in room 4 (23.0), scene 11
 119 in room 63 (3 frames) mostly for loading. The staff roll's last part went from 15.5 to 29.6. Of the late frames most still have over 33.4 ms in the game's own part, then the RSX.
 Scenes 13, 16 and 17 (room 8) did not begin: the test's fault (the switch's message came before the room listened), fixed on 2026-12-29.
 
+## Beside the PS2 game in PCSX2, 2026-12-29
+
+`tools/ps2_record/scenes.py NAME`: all 119 scenes begin and end, in 20 minutes. The 141 parts that both logs have:
+
+| | PS2 game in PCSX2 | PS3 |
+|---|---|---|
+| Frames each second | 30.0 in every part, none late | 29.35 |
+| Median ms: the game's work (PS3: without the list) | 9.5* | 20.5 |
+
+\* without waiting for memory, which PCSX2 leaves out: a real PS2 needs more, and may be late where this is not. The PS3 takes 2.2 times as long (median of the parts).
+The most work on the PS2: scene 20 in room 9 (15.7 ms; PS3 29.7), scene 18 in room 9 (15.1; 28.1), scene 5 in room 4 (14.9; 37.8). Scene 4 in room 4: 11.7; 28.7. Scene 118 in room 47: 7.2; 19.9.
+The parts' lengths differ by the loading at their start. More than that: scene 5 (342 frames, PS3 217) and scene 38 (202, PS3 365). **Open.**
+
 ## Before that, on the PS3, 2026-12-28, 512x448, 30 FPS wanted
 
 - 74,966 frames in 52 minutes, 23.9 a second; 25% late. 97% of the late frames had over 33.4 ms of PPU work, 2% over 33.4 ms of the RSX's.
