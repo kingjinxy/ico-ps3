@@ -2114,7 +2114,7 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 
 - **What it is:** the glow (`staticBlur.c`, "Post Effect" 1 in 27 of the disc's 61 room settings; the others 0 or 8) shows only the sun, an object `SEFFECT` of some rooms, and only while the camera faces it. No setting fills it with
   light. Without the sun its 20 passes add black. Now left out then (`TARGET_PS3`), at every size. Title (frames 1206, 1210) and room 4's cutscene, 512x448: the same bytes as before, alpha too. In the title's scene that was 11.7 ms
-  of the RSX at 1280x720, in room 4 4.6 ms at 512x448. **Not yet timed on the console.**
+  of the RSX at 1280x720, in room 4 4.6 ms at 512x448.
 - **First try was never used:** the source's buffer places 0x3000 and 0x3400 are other versions'; PAL sets 0x2E00 and 0x3000. Seen because the pictures were the same to the last pixel.
 - **With the sun** (first cutscene of the cage, frames 393 to 433) against PCSX2, matched by the sun's place in the game's memory, as the two are not in step by frame number. Two old errors at every size, both because alpha above
   128 is kept as 128, and the glow marks open sky with 192:
@@ -2124,4 +2124,6 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Language menu:** the sun counts as on the screen there; no glow is seen, as on the PS2.
 - **PCSX2's save states do not show the glow:** the aura clears that memory later in each frame.
 - **PAL check passes.**
-- **Left:** time on the console. **New find:** in the same cutscene two windows show bright sky behind their lattice on the PS2, and dull grey here, at 512x448 too. Not looked into.
+- **Console** (user's OK), session 2 at 1280x720: the same game state in all 13,724 frames. RSX with the last step, 3,889 frames, median (over 33.3 ms): 35.0 (55%) before today, 32.3 (43%) after softening, **28.8 (31%)** now.
+  Title's scene 45.7 (80%) to 39.0 (56%), room 41 34.6 (63%) to 23.5 (1%); the rooms without glow as before. Above the limit most often now: room 42, 39.0 (84%), then the title.
+- **Left:** time with the sun on the screen. **New find:** in the same cutscene two windows show bright sky behind their lattice on the PS2, and dull grey here, at 512x448 too. Not looked into.
