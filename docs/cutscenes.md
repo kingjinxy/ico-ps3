@@ -22,8 +22,26 @@ Still under 27 FPS: scene 5 in room 4 (14.9), scene 4 in room 4 (23.0), scene 11
 119 in room 63 (3 frames) mostly for loading. The staff roll's last part went from 15.5 to 29.6. Of the late frames most still have over 33.4 ms in the game's own part, then the RSX.
 Scenes 13, 16 and 17 (room 8) did not begin: the test's fault (the switch's message came before the room listened), fixed on 2026-12-29.
 
-**Room 4 since then (2026-12-29, faster shadow edges, `docs/walkthrough.md`):** scene 4 29.2 FPS (5% late), scene 5 28.3 (11%), and 8 to 12 ms less of the game's work a frame in scenes 4 to 8. What is still late there is
-mostly the RSX and the list. The tables on this page are from before.
+## With faster shadow edges, 2026-12-29
+
+All 119 scenes in one run (54 minutes), none left out, no freeze; sound 1 block of 606,494 too late. The same 142 parts as above (the others are scenes 13, 16 and 17):
+
+| | before | now |
+|---|---|---|
+| Frames each second | 29.3 | 29.6 |
+| Late frames | 2.2% | 1.3% |
+| Parts with 29 or more | 128 | 133 |
+| 25 to 29; 20 to 25; under 20 | 11; 1; 2 | 8; 0; 1 |
+| Median ms: the game's part, the list, the RSX | 20.2, 14.6, 19.1 | 15.5, 14.5, 18.9 |
+
+Of the 967 late frames 479 have over 32.5 ms in the game's part, 318 more on the RSX. The parts under 29 FPS now:
+
+- Loading only: scene 119 in room 63 (4 frames), scenes 1 and 2 in room 3 (26.2; two pauses of a second), scene 118 in room 49 (28.0; one pause of a second).
+- The RSX: scene 52 in room 19 (26.1, 23% late), scene 99 in room 31 (27.6, 17%; 28.1 before), scene 5 in room 4 (28.8, 7%; 14.9 before).
+- The game's own part: scene 118 in room 47 (27.0, 11% late; 25.5 and 21% before), in some stretches only.
+- Scene 118 in room 52 (28.8, 1% late).
+
+The tables above and below are from before.
 
 ## Beside the PS2 game in PCSX2, 2026-12-29
 

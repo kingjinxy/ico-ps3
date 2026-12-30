@@ -1926,4 +1926,6 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   | 8 | 4 | 29.6 | 29.6 | 2% | 1% | 31.4 ms | 22.6 ms |
 
   Scene 5 begins differently than in the run before (its message is sent later, Ico stands elsewhere; 335 frames, not 217), so its two rows are not quite the same scene; scenes 6 to 8 are.
-- **Left in scene 5:** the RSX needs 32 ms in the middle, 36 at the 95% mark, and a frame has 33.3. The other rooms were not measured with it yet.
+- **Left in scene 5:** the RSX needs 32 ms in the middle, 36 at the 95% mark, and a frame has 33.3. The other rooms: below.
+- **Movie mode, all 119 scenes on the PS3** (54 minutes, to the end): 29.6 FPS instead of 29.3, 1.3% late instead of 2.2%, the game's part 15.5 ms instead of 20.2 (medians). Table and what is left in `docs/cutscenes.md`.
+- **Left:** room 47 (the game's part, in stretches; profile it), rooms 19 and 31 (the RSX).
