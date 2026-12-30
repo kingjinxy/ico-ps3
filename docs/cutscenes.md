@@ -55,6 +55,22 @@ The same again with a faster search for textures (`docs/walkthrough.md`, room 31
 - Room 31's slow stretch: 23 ms a frame instead of 40; none of the scene's frames is over 33.4 ms (128 before).
 - Least to spare now: scene 5 in room 4 (34.9 FPS), 26 in room 10 (36.5), 66 in room 22 (37.4). Of the 385 frames over 33.4 ms: rooms 4 (64), 62 (51), 37 (24).
 
+And once more with the shadow volumes' corners in main memory (`docs/walkthrough.md`, room 4 again), 72,844 frames, no freeze:
+
+| | first run | texture search | shadow corners |
+|---|---|---|---|
+| Frames each second, on average | 48.7 | 52.6 | 57.9 |
+| A frame: median, 95%, 99% | 20.0, 28.9, 34.0 ms | 18.7, 26.3, 30.2 ms | 17.1, 23.0, 26.6 ms |
+| Frames over 33.4 ms | 849 | 385 | 321 |
+| Frames within 16.7 ms | 26% | 35% | 47% |
+| Median ms: the game's part, the list, the RSX | 17.4, 13.0, 17.9 | 16.7, 11.2, 16.4 | 16.4, 8.5, 13.8 |
+| Parts with 60 or more; 50 to 60; 40 to 50; 30 to 40 | 15; 50; 58; 20 | 27; 58; 51; 7 | 49; 59; 34; 1 |
+
+- **The game's own part is now the largest** in 77% of the frames over 16.7 ms, the RSX in 23%. Within 16.7 ms by themselves: the game's part in 53% of all frames, the RSX in 74%, the list in 98%.
+  The game's part holds the mixing of the sound in these runs (above), so in play it is smaller.
+- Least to spare: scene 5 in room 4 (39.1 FPS), 66 in room 22 (40.8), 37 in room 16 (43.3), 25 in room 10 (44.1).
+- Of the 321 frames over 33.4 ms: the game's part 249, the RSX 3, the list 3; in 66 none of them explains it. 54 are among the first five of a scene in a room. Rooms 11 (32), 62 (18), 4, 37 (13).
+
 ## With faster shadow edges, 2026-12-29
 
 All 119 scenes in one run (54 minutes), none left out, no freeze; sound 1 block of 606,494 too late. The same 142 parts as above (the others are scenes 13, 16 and 17):

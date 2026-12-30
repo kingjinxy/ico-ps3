@@ -2013,4 +2013,5 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   Late frames at 30 FPS: scene 4 23 and 18, scene 5 14 and 6; in scene 4's slowest 80 frames 16 and 4. The game's part 1 to 2 ms less.
 - **So the blended models were not slow, as written above from the first run:** the RSX waited at that place for the shadow corners.
 - **Pictures** of both frames: 18,743 and 297 pixels differ, on the curtains, Ico's cloth and hair and a few bright spots, which hang a little differently in each run (the lists show it too); walls and their shadows are the same.
-- **Left:** the late frames that remain; all scenes again without a limit.
+- **All 119 scenes without a limit once more** (user's OK), 28 minutes, no freeze: 57.9 FPS instead of 52.6; 47% of the frames within 16.7 ms instead of 35%. No volume that is not of triangles. Table in `docs/cutscenes.md`.
+- **Left:** the game's own part is now the slow one nearly everywhere; most of the 321 frames over 33.4 ms are its single long frames, not looked into.
