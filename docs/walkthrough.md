@@ -2035,3 +2035,13 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **1280x720, 16:9 (user):** the plan is `docs/720p.md`. Its step 1 is begun: `BIG=1` now draws 1280x720 (before 960x720); full-picture layers begin at the first column and line; a layer that reads a drawn picture
   without making it smaller reads its real pixels (`layer()` in `gs.c`); the SPUs take lines of 1280 pixels.
 - **First replay at that size** (user's OK) ended after 60 s at frame 1318, as its time limit was too short (my mistake), so there are no pictures yet. RSX median: 33 ms at the title's menu, 56 to 65 in its scene.
+
+## DATE: 2026-12-29 22:38:14 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: audit of the effects for 1280x720
+
+- **Asked (user):** which effects were cheap on the PS2 but are expensive on newer chips, and which of the newer chip's functions do the same; the SPUs where there is none. Written: `docs/effects-hd.md`.
+- **From** the game's source, our drawing code, times already measured, the RSX functions in PSL1GHT, the 57 different room settings on the disc, and a simulation of the rounding. Nothing built or run.
+- **Result:** most of the cost is copying the PS2's rounding. Large layers go to the RSX's own smoothing and blending, the glow (20 passes, too bright if rounded to nearest) to the SPUs. All rooms use motion blur, fog and shadows,
+  25 the glow, 27 the softening, none the depth blur.
+- **Left:** everything in its list, motion blur first. The gains are guesses until measured.
