@@ -2171,3 +2171,26 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   shafts beside the windows, not looked into.
 - **Wrong turns:** smaller texture sizes, old copies of the models, blend by the texture's alpha.
 - **Title** (1206, 1210) at 512x448: the same colours in every pixel. Normal version builds. No change under `ico2/`, so no PAL check needed. Not on the console yet.
+
+## DATE: 2026-12-30 14:26:57 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the last 3% is the wind, and a test build that was wrong
+
+- **"Light shafts" are curtains.** The cloth beside the windows moves by random wind and by gusts counted since power-on, so it cannot be in step with the PS2. With random numbers and gusts held still on both sides (a changed copy of the
+  PS2 program; ours only for the test) all 35 pieces hang within 0.012 units of the PS2's.
+- **A fault in `tests/console.sh`, not in the game:** after a 1280x720 test build, a 512x448 one kept the SPU program of the larger size, which looks for the smoothing weights in the wrong place. Motion blur and softening then were not smoothed,
+  and the picture sat 0.2 pixels to the right and down. **All 512x448 test pictures between 2026-12-29 21:32 and today 14:11 have it**; the normal version has its own folder and never had it, nor did 1280x720. Now that program is
+  built anew each time (`make -W`). Found by fitting which pixels the PS2 and we mix, and by the RSX's own way (`EFFECTS=0`) being right.
+- **512x448 against exact PS2 frames, RPCS3**, pixels more than 16 off: 2.2, 2.2, 1.5, 1.3% in the real scene (3.0 to 3.6% noted before). **With the wind held still: 0.02 and 0.11%**, shift at most 0.02 pixels. Title: SPUs and RSX give the same bytes (1206, 1210).
+- **1280x720**, wind held still: 0.8 and 1.3%, mostly finer edges as far as the numbers tell; not looked at further.
+- **Correction to the FBA change** (`efbfea120`): solid models of one colour (`layer.fp`) did not get the scaled alpha, so they would have kept the shadow. Now they do.
+- **Short programs for models at larger sizes:** `quick.fp` (about 10 instructions for 24) and `quicklayer.fp` (7 for 17). The RSX smooths and blends; what the PS2 loses by rounding down is taken off as an average. Against the exact ones at 1280x720:
+  0.00 to 0.17 of 255 on average, blocks at most 3.1 off, 0.02% of pixels more than 8 off; against the PS2 as good as before (3.2, 3.4, 3.0, 2.8% with the wind). 512x448 keeps the exact programs.
+- **Solid characters too** (`quick.fp` with `body.vp`), and more scenes, against the exact programs at 1280x720, average: bridge with mist 0.04, opening at sea 0.06 to 0.19, the dream with Ico close up 0.2, no pixel there more than 8 off.
+- **The dream found two faults** (1.4 too bright at first, in a picture of about 30): `quicklayer.fp` did not stop at 255 before the blend, so film grain with doubled colours went over it; and a layer that is taken from the picture (ALPHA 42, 62)
+  had its correction the wrong way round. Both fixed.
+- **An older fault at every size, found with it:** the PS2 rounds such a subtraction down, which takes away more; ours took away less, up to a step for each layer. Now right in `layer.fp`'s models. Against exact PS2 frames of the dream (400131 to 400133
+  and 400252 of scene 2; which one is ours is not certain, and the grain and cloth move), 512x448: average difference at frame 240 from 2.1 to 0.8, middle value from 2 to 1.
+  **Not done:** models with several colours or light that are taken from the picture (`mesh.fp`); none looked for.
+- **Not known:** how much time they save. RPCS3 cannot tell; the console has not run the haze, FBA or these programs.
+- Normal version builds. Nothing changed under `ico2/`, so no PAL check needed.

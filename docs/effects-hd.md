@@ -26,6 +26,7 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | Last step, with the room's tint | each pixel once; lines are only averaged at 512x448 | `screenShrink()`, `tint.fp` | RPCS3, console |
 | Brightness the PS2 loses by rounding down | added up for each layer, taken off once in the last step | `owed` in `gs.c`, `tint.fp` | RPCS3, 3 places |
 | Models: which texture size is chosen | solid ones finer by the picture's height; see-through ones as the PS2, as finer leaves and mist cover less and look darker | `draw()` in `gs.c` | RPCS3, 2 places |
+| Models; characters only where solid | the RSX smooths and blends; half a step less makes up for the PS2's rounding down | `draw()` in `gs.c`, `quick.fp`, `quicklayer.fp` | RPCS3, 5 scenes: at most 0.2 of 255 from the exact programs on average |
 | Glow: left out while the sun is not on the screen | it then adds only black; the game drew its 20 passes all the same. At every size, 512x448 too | `staticBlur.c` (`glowBlack`) | RPCS3, 2 scenes: same bytes |
 | Glow, sun on the screen: its two large layers and first small copy | smoothed reads, as motion blur and softening | `pastes()`, `halves()` | RPCS3, 1 scene, against 4 exact PS2 frames: haze within 4 of 255 (1 at 512x448) |
 

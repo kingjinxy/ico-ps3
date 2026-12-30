@@ -21,6 +21,6 @@ cd "$(dirname "$0")/.."; P=${PS3DEV:-$HOME/ps3dev}; O=build/console
 mkdir -p $O
 $P/ppu/bin/powerpc64-ps3-elf-gcc -O2 -mcpu=cell -std=gnu99 -DTIMED=${TIMED:-0} -DSTEP=${STEP:-2} -DSTAGE=${STAGE:-0} -DSTATE=${STATE:-0} -DSHOT=${SHOT:--1} -DRECORD=${RECORD:-0} -DFROM=${FROM:-0} -DPART=${PART:-0} ${BIG:+-DBIG} ${EFFECTS_ALL:+-DEFFECTS_ALL} ${ROOMS:+-DROOMS=$ROOMS} ${WORK:+-DWORK=$WORK} ${SOUNDS:+-DSOUNDS} ${SILENT:+-DSILENT} ${MOVIE:+-DMOVIE=$MOVIE} ${SCENES:+-DSCENES -DSCENES_FROM=$((SCENES-1))} ${BEEP:+-DBEEP=$BEEP} ${PROFILE:+-DPROFILE=$PROFILE} ${SECONDS_MAX:+-DSECONDS=$SECONDS_MAX} -I$P/ppu/include -c tests/console.c -o $O/console.o || exit 1
 rm -f $O/ps3/src/{gs,screen}.o $O/strips.o # nor BIG, EFFECTS and COUNT
-rm -f $O/ico.elf # make does not know console.o
+rm -f $O/ico.elf # make does not know console.o; -W: nor that BIG changes the SPU program
 W=; for f in write main scePadRead swapFile sceCdRead sceCdReadIOPm debug_TryToGetStartStage screenShrink sceDmaSend gsList sceGsSwapDBuff sysUtilRegisterCallback mixer_mix ${SOUNDS:+mixer_tick SgSePlay} ${MOVIE:+gcmSetWaitFlip movieField moviePicture vdecGetPicture vdecDecodeAu sceCdStRead} ${SCENES:+gcmSetFlipMode sceGsSyncPath GetRootPosition scePadGetState scePadSetActDirect $(sed -n 's/^ANSWER([^,]*, \([a-zA-Z_]*\), (.*/\1/p' tests/scenes.c)}; do W=$W,--wrap=$f; done
-EXTRA="${BIG:+-DBIG} ${LATE:+-DLATE} -DEFFECTS=${EFFECTS:-1} -DCOUNT=${COUNT:-1} ${ROOMS:+-DCOMMANDS=0x400000}" make -s -j${JOBS:-4} OUT=$O CHECKLINK="$O/console.o -Wl$W -llv2"
+EXTRA="${BIG:+-DBIG} ${LATE:+-DLATE} -DEFFECTS=${EFFECTS:-1} -DCOUNT=${COUNT:-1} ${ROOMS:+-DCOMMANDS=0x400000}" make -W spu/effects.c -s -j${JOBS:-4} OUT=$O CHECKLINK="$O/console.o -Wl$W -llv2"

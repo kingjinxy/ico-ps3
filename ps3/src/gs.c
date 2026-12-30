@@ -54,13 +54,14 @@ static u8 allPeaks[TEXTURES][PARTS][PARTS];
 static Texture *lastTexture; /* what texture() found last; NULL: a texture was sent or drawn over since */
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[19];
+enum { PROGRAMS = 21 };
+static u32 verticesAt, programAt[PROGRAMS];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[19] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
-                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp, depth_fp, paste_fp, halve_fp};
+static unsigned char *const programs[PROGRAMS] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
+                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp, depth_fp, paste_fp, halve_fp, quick_fp, quicklayer_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -89,7 +90,7 @@ static u32 spare[12]; /* for whole pictures, taken before the textures fill the 
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp, 11 with fogged.fp, 15 with paste.fp, 16 with halve.fp; does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp, 11 with fogged.fp, 15 with paste.fp, 16 with halve.fp, 17 mesh.vp with quick.fp, 18 with quicklayer.fp, 19 body.vp with quick.fp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -531,12 +532,12 @@ static void blend(float *factor, int exact)
     rsxSetBlendEquation(rsx, src < 0 && D != 0 ? GCM_FUNC_REVERSE_SUBTRACT : GCM_FUNC_ADD, GCM_FUNC_ADD);
 }
 
-enum { LAYER = 13, PASTE = 15, HALVE }; /* layer.fp: programs[LAYER + 2]; paste.fp, halve.fp */
+enum { LAYER = 13, PASTE = 15, HALVE, QUICK, QUICKLAYER, QUICKBODY }; /* layer.fp: programs[LAYER + 2]; paste.fp, halve.fp, quick.fp, quicklayer.fp; quick.fp for characters */
 
 static void mode(int model)
 {
-    rsxVertexProgram *vp = model == 2 ? (rsxVertexProgram *)body_vp : model == 1 || model == LAYER ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
-    int pixels = model > 3 ? model + 2 : model == 3 ? 3 : !!model;
+    rsxVertexProgram *vp = model == 2 || model == QUICKBODY ? (rsxVertexProgram *)body_vp : model == 1 || model == LAYER || model >= QUICK ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
+    int pixels = model == QUICKBODY ? QUICK + 2 : model > 3 ? model + 2 : model == 3 ? 3 : !!model;
     void *code;
     u32 bytes;
 
@@ -544,10 +545,10 @@ static void mode(int model)
     modelProgram = model;
     rsxVertexProgramGetUCode(vp, &code, &bytes);
     rsxLoadVertexProgram(rsx, vp, code);
-    if (model != 2) {
+    if (model != 2 && model != QUICKBODY) {
         rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX7, 0, 0, 0, 0, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     }
-    if (model == 1 || model == 2 || model == LAYER) {
+    if (model == 1 || model == 2 || model == LAYER || model >= QUICK) {
         return; /* the vertices are set for each model */
     }
     rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_POS, 0, verticesAt, sizeof(Vertex), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
@@ -915,6 +916,15 @@ static int pastes(int count)
         : ((place == 0x2800 && size == (4 | 8 << 12 | 8 << 16)) || (place == 0x2C00 && size == (2 | 7 << 12 | 7 << 16))) && BITS(tex0, 34, 3) == 1 ? 2 : 0;
 }
 
+/* How much the PS2 loses on average by rounding a model's blend down: nothing with alpha 128. With 127 a colour that is only added loses a whole step, as
+ * 127/128 of it is just under the next number; that shows where dozens of faint beams of light lie over each other. One that is taken from the picture (0x42, 0x62) takes more. alpha: the one it blends by */
+static int taken(void) { return BITS(regs[PRIM], 6, 1) && (reg(ALPHA) & 0xCF) == 0x42; }
+
+static float blendLoss(int blended, float alpha)
+{
+    return !blended || alpha >= 128 ? 0 : taken() ? 1 / 256.0f - 0.5f : alpha > 126.5f && (reg(ALPHA) & 0xCF) == 0x48 ? 1 : 0.5f;
+}
+
 static void draw(const Model *model)
 {
     static const u32 alphaTests[8] = {GCM_NEVER, GCM_ALWAYS, GCM_LESS, GCM_LEQUAL, GCM_EQUAL, GCM_GEQUAL, GCM_GREATER, GCM_NOTEQUAL};
@@ -1080,7 +1090,11 @@ static void draw(const Model *model)
     screenRoom();
     if (way == 1 && textured && !model->colors && !numbers[23][0] && !numbers[23][1] && numbers[23][2] == 1
         && (c[3][2] == 0 || seenAlpha[0] == seenAlpha[1])) {
-        way = LAYER;
+        way = SMALLER ? QUICKLAYER : LAYER;
+    } else if (SMALLER && way == 1 && textured && (!blended || BITS(reg(ALPHA), 0, 8) == 0x44 || BITS(reg(ALPHA), 0, 8) == 0x48)) {
+        way = QUICK;
+    } else if (SMALLER && way == 2 && textured && !blended) {
+        way = QUICKBODY;
     }
     if (modelProgram != way) {
         mode(way);
@@ -1096,8 +1110,9 @@ static void draw(const Model *model)
         u64 offset = reg(XYOFFSET);
         numbers[20][0] = 0.5f - WIDTH / 2 - BITS(offset, 0, 16) / 16.0f;
         numbers[20][1] = 0.5f - HEIGHT / 2 - BITS(offset, 32, 16) / 16.0f;
-        numbers[22][2] = textured ? seenW : 1;
-        numbers[22][3] = textured ? seenH : 1;
+        numbers[21][3] = way == QUICK || way == QUICKBODY ? 1 / 128.0f : 1 / 255.0f;
+        numbers[22][2] = textured && way < QUICK ? seenW : 1;
+        numbers[22][3] = textured && way < QUICK ? seenH : 1;
         if (body) {
             int alone = textured && BITS(tex0, 35, 2) == 1; /* DECAL: the texture's own colours */
             numbers[24][1] = alone ? 128 : 0;
@@ -1141,14 +1156,30 @@ static void draw(const Model *model)
     if (model) {
         c[4][0] /= 128, c[4][1] /= 128;
     }
-    if (way == LAYER) { /* what mesh.fp works out for each pixel */
+    if (way == LAYER || way == QUICKLAYER) { /* what mesh.fp works out for each pixel */
         float a = floorf((seenAlpha[0] * c[3][2] + c[3][3]) * model->color[3] / 128 + 1 / 256.0f);
         a = a > 255 ? 255 : a;
         for (i = 0; i < 3; i++) {
             c[1][i] = model->color[i] / 128.0f;
         }
         c[1][3] = 1 / 256.0f;
-        c[4][0] = a * c[4][0] + c[4][1], c[4][1] = 1 / 256.0f, c[4][3] = a / 128;
+        c[4][0] = a * c[4][0] + c[4][1], c[4][1] = taken() ? 255 / 256.0f : 1 / 256.0f, c[4][3] = a * c[2][3]; /* 1/128, or FBA's */
+        if (way == QUICKLAYER) { /* taken off: what the PS2 loses on average, half a step for the colour and the blend's */
+            for (i = 0; i < 3; i++) {
+                c[1][i] *= c[4][0];
+            }
+            float loss = blendLoss(blended, c[4][0] * 128);
+            c[1][3] = -(0.5f * c[4][0] + loss) / 255;
+            c[4][0] -= loss / 255; /* the most: 255 before the blend */
+        }
+    } else if (way == QUICK || way == QUICKBODY) {
+        float a = (seenAlpha[0] + seenAlpha[1]) * 0.5f * c[3][2] + c[3][3];
+        a *= (model->alpha[0] + model->alpha[1]) / 256.0f; /* 128 is 1 */
+        c[3][2] *= 255 * c[2][3], c[3][3] *= c[2][3];
+        c[2][0] = c[2][1] = c[2][2] = -(0.5f + blendLoss(blended, a) * 128 / (a > 16 ? a : 16)) / 255, c[2][3] = 0;
+        if (blended) {
+            rsxSetBlendFunc(rsx, GCM_SRC_ALPHA, BITS(reg(ALPHA), 0, 8) == 0x44 ? GCM_ONE_MINUS_SRC_ALPHA : GCM_ONE, GCM_ONE, regs[FBA] & 1 ? GCM_ONE : GCM_ZERO);
+        }
     }
     if (paste || half) {
         t->format |= GCM_TEXTURE_FORMAT_UNRM; /* see paste.fp; a drawn picture's is made anew each time */
