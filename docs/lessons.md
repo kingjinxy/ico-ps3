@@ -657,3 +657,6 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **Draws that cost the same whatever their size on the screen are waiting, not drawing.** Room 19's mist: 17 groups at 1.9 ms each, large or small; the SPU that writes their commands was the slow part.
 - **Compare what the SPU program writes, on the PC, with old and new code on the same input.** That is exact and needs no console; pictures of two runs differ as soon as anything in the scene moves by chance.
 - **Before using an old recording's pictures as a reference, compare the game's state in both logs.** Work on other parts (sound, threads) can shift it by some frames.
+- **"RSX time" includes its waiting for the PPU's commands.** Compare it with the time the list's thread worked before calling the RSX the slow part; in room 31 it was the thread.
+- **Keep large data out of tables that are searched often,** and look at how a table grows over a long session: ICO's texture table made every room slower the more rooms had been visited. A test that starts at the slow
+  room hides that.

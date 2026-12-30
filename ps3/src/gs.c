@@ -36,7 +36,7 @@ typedef struct { float x, y, z, u, v; u8 color[4]; float normal[4]; } __attribut
 typedef struct { ModelVertex v; float bones[4]; } __attribute__((aligned(8))) BodyVertex; /* 56 bytes; which bone * 4, its weight, twice */
 typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; u8 alpha[2], color[4], colors, old; } Model; /* old: to be made anew; alpha: lowest, highest; color: the first, colors: others too */
 typedef struct { u32 page, wide, height, at; int live; } Target; /* FRAME's FBP; live: not overwritten by a texture since */
-typedef struct { u32 image, palette, sum, look, texa, list; void *pixels; gcmTexture t; u8 alpha[2], peaks[PARTS][PARTS]; } Texture; /* list: the last one that used it; alpha: lowest, highest; peaks: the highest in each part, see sprinkle() */
+typedef struct { u32 image, palette, sum, look, texa, list; void *pixels; gcmTexture t; u8 alpha[2], (*peaks)[PARTS]; } Texture; /* list: the last one that used it; alpha: lowest, highest; peaks: the highest in each part, see sprinkle() */
 
 extern gcmContextData *rsx; /* screen.c */
 extern void screenRoom(void);
@@ -49,7 +49,9 @@ extern int depthCulls;
 
 static u64 regs[256];
 static Upload uploads[1 << 14]; /* by place in the GS's memory */
-static Texture textures[TEXTURES];
+static Texture textures[TEXTURES]; /* searched for each draw, so what is large is elsewhere */
+static u8 allPeaks[TEXTURES][PARTS][PARTS];
+static Texture *lastTexture; /* what texture() found last; NULL: a texture was sent or drawn over since */
 static int textureCount;
 static Vertex *vertices, corner[3];
 static u32 verticesAt, programAt[17];
@@ -251,7 +253,10 @@ static Target *drawInto(u64 frame)
     }
     overwritten(page * 32);
     t->live = 1;
-    uploads[page * 32].image = 0;
+    if (uploads[page * 32].image) {
+        uploads[page * 32].image = 0;
+        lastTexture = NULL;
+    }
     return t;
 }
 
@@ -265,6 +270,8 @@ static gcmTexture *texture(u64 tex0)
     Upload *up = &uploads[BITS(tex0, 0, 14)];
     int w = 1 << BITS(tex0, 26, 4), h = 1 << BITS(tex0, 30, 4), psm = BITS(tex0, 20, 6), i, old = -1, levels = 1, size = w * h, bytes;
     static u32 colors[256];
+    static u64 lastRegs[4];
+    u64 now[4] = {tex0, reg(TEX1), reg(MIPTBP), regs[TEXA]};
     Upload *smaller[4] = {up};
     u32 palette = psm == 0x13 || psm == 0x14 ? uploads[BITS(tex0, 37, 14)].image : 0, sum = 0, look = BITS(tex0, 20, 14) | BITS(tex0, 51, 10) << 14;
     Texture *t;
@@ -313,6 +320,11 @@ static gcmTexture *texture(u64 tex0)
         NOT_YET("a texture that was drawn, or stored in another way");
         return NULL;
     }
+    if ((t = lastTexture) && t->list == screenSent && t->image == up->image && !memcmp(lastRegs, now, sizeof now)) { /* most models have the one before's */
+        memcpy(seenAlpha, t->alpha, 2), seenPeaks = t->peaks;
+        return &t->t;
+    }
+    memcpy(lastRegs, now, sizeof now), lastTexture = NULL;
     if (BITS(reg(TEX1), 6, 3) > 1) { /* smaller sizes for the distance */
         for (; levels <= BITS(reg(TEX1), 2, 3) && levels < 4; levels++) {
             smaller[levels] = &uploads[BITS(reg(MIPTBP), 20 * (levels - 1), 14)];
@@ -335,6 +347,7 @@ static gcmTexture *texture(u64 tex0)
         t = &textures[i];
         if (t->image == up->image && t->palette == palette && t->look == look && t->sum == sum && (!psm || t->texa == (u32)(regs[TEXA] ^ regs[TEXA] >> 32))) {
             t->list = screenSent;
+            lastTexture = t;
             memcpy(seenAlpha, t->alpha, 2), seenPeaks = t->peaks;
             return &t->t;
         }
@@ -363,11 +376,13 @@ static gcmTexture *texture(u64 tex0)
             }
             rsxFree(t->pixels);
             gsWork.thrown++;
+            Texture away = *t;
             *t = textures[--textureCount];
-            t = &textures[textureCount];
+            t = &textures[textureCount], *t = away; /* its peaks[] are free */
             pixels = rsxMemalign(128, size);
         }
         t->pixels = pixels;
+        t->peaks = t->peaks ? t->peaks : allPeaks[textureCount];
         textureCount++;
         rsxAddressToOffset(t->pixels, (u32 *)&i);
         t->t = plainTexture(w, h, i);
@@ -382,7 +397,8 @@ static gcmTexture *texture(u64 tex0)
     memset(t->pixels, 0, size);
     gsWork.bytes += size;
     t->alpha[0] = 255, t->alpha[1] = 0;
-    memset(t->peaks, 0, sizeof t->peaks);
+    memset(t->peaks, 0, PARTS * PARTS);
+    lastTexture = t;
     for (i = size = 0; i < levels; i++) {
         int wide = w >> i ? w >> i : 1, high = h >> i ? h >> i : 1;
         convert((u32 *)t->pixels + size, wide, high, smaller[i], tex0, colors, bytes, t->alpha, i ? NULL : t->peaks);
@@ -1558,6 +1574,7 @@ static void quadword(const u32 *p)
                 draw(NULL);
                 overwritten(BITS(to, 32, 14));
                 uploads[BITS(to, 32, 14)] = (Upload){(u32)(u64)p, BITS(regs[TRXREG], 0, 12), BITS(regs[TRXREG], 32, 12), BITS(to, 56, 6)};
+                lastTexture = NULL;
             }
             if (regs[TRXPOS] || p == gif.part) {
                 NOT_YET("a picture sent in parts");

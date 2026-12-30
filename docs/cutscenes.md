@@ -37,8 +37,23 @@ All 119 scenes in one run without waiting for the clock or the TV (`SCENES=1` wi
 
 - Least to spare: scene 5 in room 4 (32.2 FPS), 26 and 25 in room 10 (32.7, 34.2), 66 in room 22 (35.4), 37 in room 16 (35.7), 77 in room 26 (35.9). Most: scenes 1 to 3 in rooms 40 and 3 (66 to 73).
 - The 849 frames over 33.4 ms: most in rooms 4 (139), 31 (128), 47 (77), 56 (71), 62 (57), 19 (42).
+- The RSX's time also holds its waiting for commands that the list's thread still makes. In 85% of the frames where it is the largest it is more than 2 ms above the list's own time, so there it is the slow part itself;
+  of the 483 such frames over 33.4 ms only in 303. In room 31's slow stretch the list's thread is the slow part (about 36 of 40 ms), not the RSX.
 - The game's part is a little too high: in such runs it mixes the sound itself, else the sound's own thread does (17.4 ms here, 15.5 in the run at 30 FPS). The list's own time here leaves out waiting for the RSX.
 - At a real 60 FPS the game counts in smaller steps; what that costs is not measured.
+
+The same again with a faster search for textures (`docs/walkthrough.md`, room 31), 72,839 frames, no freeze:
+
+| | before | now |
+|---|---|---|
+| Frames each second, on average | 48.7 | 52.6 |
+| A frame: median, 95%, 99% | 20.0, 28.9, 34.0 ms | 18.7, 26.3, 30.2 ms |
+| Frames within 33.4 ms; within 16.7 ms | 98.8%; 26% | 99.5%; 35% |
+| Median ms: the game's part, the list, the RSX | 17.4, 13.0, 17.9 | 16.7, 11.2, 16.4 |
+| Parts with 60 or more; 50 to 60; 40 to 50; 30 to 40; under 30 | 15; 50; 58; 20; 0 | 27; 58; 51; 7; 0 |
+
+- Room 31's slow stretch: 23 ms a frame instead of 40; none of the scene's frames is over 33.4 ms (128 before).
+- Least to spare now: scene 5 in room 4 (34.9 FPS), 26 in room 10 (36.5), 66 in room 22 (37.4). Of the 385 frames over 33.4 ms: rooms 4 (64), 62 (51), 37 (24).
 
 ## With faster shadow edges, 2026-12-29
 

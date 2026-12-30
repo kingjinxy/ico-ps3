@@ -1974,3 +1974,17 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **One console run** (user's OK), all 119 scenes in 33 minutes with loading, no freeze: 48.7 FPS on average, 98.8% of the frames within 33.4 ms, 26% within 16.7. Table in `docs/cutscenes.md`.
 - **The normal version on the PS3** now has the faster shadows, lightning and mist.
 - **Left:** rooms 4, 10 and 31 have the least to spare; the RSX is the larger part in most slow frames.
+
+## DATE: 2026-12-29 19:47:46 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: room 31, looking up textures
+
+- **`WORK`** in `ps3/tests/console.sh` now also logs the PPU's time to make each kind of draw's commands (`PPU` lines, `ps3/src/effects.h`).
+- **Cause of the slow stretch** (scene 99): not the RSX. It draws 860 models a frame, and for each one `texture()` (`ps3/src/gs.c`) searched the table of textures. Since the dust each entry held a map of 4 KB, so each step read
+  slow memory. The table is never emptied: 487 textures when the scene is started by itself, more after many rooms. So the list took 30 ms by itself and 40 in the run of all scenes: **the longer the game ran, the slower.**
+- **Now** the maps lie outside the table, and a texture is taken again without a search while nothing was sent or drawn over in between (554 of the 860 models have the same one as the model before).
+- **On the PS3,** with and without the short way in turns: 1.5 and 7 to 8 ms for the lookups of a frame; the list 18 to 25 ms instead of 30, both started at this scene.
+- **Next in this stretch:** 8 to 10 ms for about 14,000 small pieces of the list between the models.
+- **All 119 scenes without a limit again** (user's OK), 30 minutes, no freeze: 52.6 FPS instead of 48.7, frames over 33.4 ms 385 instead of 849. Every 16th list searched anyway: 430,474 lookups, none gave another texture.
+  The table was full (1,024) at the end, so taking the place of the oldest texture was tried too. Table in `docs/cutscenes.md`.
+- **Left:** rooms 4 and 10 have the least to spare.

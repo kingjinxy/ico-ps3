@@ -307,6 +307,7 @@ static int effectsTake(int first, int textured, int exact, int shadow)
 enum { FIRST = 16, MARKS = 900 };
 static u8 kinds[MARKS + 1];
 static int markCount;
+static u64 marksAt[MARKS]; /* and when the PPU came there */
 static struct { u64 prim, alpha, test, frame, zbuf, tex0, tex1, texa, box; int corners; float x[2], y[2], u[2], v[2]; u8 color[4]; } sprites[MARKS]; /* with ROOMS */
 
 static void mark(int kind, int corners)
@@ -324,6 +325,7 @@ static void mark(int kind, int corners)
             }
             memcpy(sprites[markCount].color, v[2].color, 4);
         }
+        marksAt[markCount] = ticks();
         kinds[markCount++] = kind;
     }
 }
@@ -332,7 +334,7 @@ static void mark(int kind, int corners)
 static void showKinds(void)
 {
     extern int lock_execIcoMisc, stage_no;
-    u64 sum[256] = {0};
+    u64 sum[256] = {0}, built[256] = {0};
     u32 pixels[256] = {0};
     int count[256] = {0}, i, n;
     char s[800];
@@ -349,12 +351,20 @@ static void showKinds(void)
                 write(1, s, n);
             }
             sum[kinds[i]] += gcmGetTimeStamp(FIRST + i + 1) - gcmGetTimeStamp(FIRST + i), count[kinds[i]]++;
+            built[kinds[i]] += marksAt[i + 1] - marksAt[i];
             pixels[kinds[i]] += gcmGetReportDataAddress(FIRST + i + 1)->value - gcmGetReportDataAddress(FIRST + i)->value;
         }
         n = sprintf(s, "KINDS %d stage %d:", lock_execIcoMisc - 1, stage_no);
         for (i = 0; i < 256 && n < 740; i++) {
             if (count[i]) {
                 n += sprintf(s + n, " %02x %d %.2f %u", i, count[i], sum[i] / 1e6, pixels[i]);
+            }
+        }
+        write(1, s, n + sprintf(s + n, "\n"));
+        n = sprintf(s, "PPU %d:", lock_execIcoMisc - 1); /* ms to make the commands */
+        for (i = 0; i < 256 && n < 780; i++) {
+            if (count[i]) {
+                n += sprintf(s + n, " %02x %.2f", i, built[i] / 79800.0);
             }
         }
         write(1, s, n + sprintf(s + n, "\n"));
