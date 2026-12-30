@@ -660,3 +660,6 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **"RSX time" includes its waiting for the PPU's commands.** Compare it with the time the list's thread worked before calling the RSX the slow part; in room 31 it was the thread.
 - **Keep large data out of tables that are searched often,** and look at how a table grows over a long session: ICO's texture table made every room slower the more rooms had been visited. A test that starts at the slow
   room hides that.
+- **Write vertices that change each frame to main memory, not to the RSX's own,** and only what the draw needs. ICO's shadow volumes: 1.1 MB a frame in 8-byte writes to the RSX's memory took the PPU 14 to 15 ms; places alone
+  in main memory about 3.
+- **A kind of draw that looks slow can be the place where the RSX waits:** the blended models "took" 16 ms until the shadows after them were made faster, then 4.6.

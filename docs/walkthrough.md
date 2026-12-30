@@ -1988,3 +1988,29 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **All 119 scenes without a limit again** (user's OK), 30 minutes, no freeze: 52.6 FPS instead of 48.7, frames over 33.4 ms 385 instead of 849. Every 16th list searched anyway: 430,474 lookups, none gave another texture.
   The table was full (1,024) at the end, so taking the place of the oldest texture was tried too. Table in `docs/cutscenes.md`.
 - **Left:** rooms 4 and 10 have the least to spare.
+
+## DATE: 2026-12-29 20:40:01 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: room 4 again, the shadow volumes' corners
+
+- **Three parts are near the limit in its slow stretches** (uncapped, scene 4 at its slowest; scene 5): the RSX 33; 27 to 30 ms, the game 25; 27, the list 20; 21 to 23.
+- **Two console runs** (user's OK), 24 timed frames in each scene and a profile of both:
+  - RSX: blended models 15 to 16 ms, near half. The game draws 72 to 128 of its 150 to 334 models with blending on, many of them solid-looking walls.
+  - List: 14 to 15 ms for the shadow volumes' corners, 9,000 to 10,600 a frame, that is over 4,000 cycles each.
+  - Game (corrected profile, waiting left out): `clipVolumeEdge` 10 to 12%, `shadow_RenderVolume` and `...Multi` 10 to 11% together, then many small ones.
+- **Cause in the list:** each triangle became four corners of 32 bytes, written 8 bytes at a time to the RSX's own memory, about 1.1 MB a frame, though counting only needs places.
+- **Now** (`ps3/src/gs.c`, `strip()`) triangles of three corners of 12 bytes in main memory, which the RSX reads itself, and a whole strip is read at once. In `add()` and `kick()` the counting is gone.
+- **On the PC,** old and new code with the same lists, rounding toward zero: every triangle's corners, side and the bounds are the same, for the two frames' 15,696 triangles and 2.7 million made-up ones, at both sizes. Three
+  faults put in on purpose all showed.
+- **Known difference:** points, lines and rectangles as part of a shadow volume are now left out with a "not yet" in the log; none was seen, and the game's volumes are strips.
+- **On the PS3** (user's OK), the same scenes before and after, medians in ms:
+
+  | | list, 24 timed frames | shadow corners | RSX, timed frames | blended models |
+  |---|---|---|---|---|
+  | Scene 4 | 21.5, 10.9 | 15.2, 3.6 | 35.3, 24.4 | 16.3, 4.6 |
+  | Scene 5 | 24.3, 14.6 | 13.6, 2.9 | 32.1, 21.3 | 15.0, 4.1 |
+
+  Late frames at 30 FPS: scene 4 23 and 18, scene 5 14 and 6; in scene 4's slowest 80 frames 16 and 4. The game's part 1 to 2 ms less.
+- **So the blended models were not slow, as written above from the first run:** the RSX waited at that place for the shadow corners.
+- **Pictures** of both frames: 18,743 and 297 pixels differ, on the curtains, Ico's cloth and hair and a few bright spots, which hang a little differently in each run (the lists show it too); walls and their shadows are the same.
+- **Left:** the late frames that remain; all scenes again without a limit.

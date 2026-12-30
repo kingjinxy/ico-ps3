@@ -75,7 +75,11 @@ static struct { gcmTexture t; u8 color[4]; } shadows[3]; /* Shadow.c's three siz
 static int shadowCount;
 static u32 depthCopy; /* where the GS's memory has a copy of the depth */
 static int used, drawn, corners;
-static int backs = VERTICES, backsDrawn = VERTICES; /* the sides that count down are stored from the end of vertices[] */
+enum { SIDES = 3 << 15 };
+typedef struct { float x, y, z; } Side; /* a corner of a shadow volume's triangles */
+static Side *sides; /* in main memory, which is quicker to write; NULL: none. The ones that count down are stored from the end. */
+static u32 sidesAt;
+static int sidesUsed, sidesDrawn, backs, backsDrawn;
 static int seenW, seenH; /* the size of the texture now, in the game's pixels */
 static int sprinkled; /* the last draw was dust, and its alphas became 0 first */
 static u32 largeAt; /* for enlarged() */
@@ -904,10 +908,10 @@ static void draw(const Model *model)
     int fogs = way == 6 && BITS(tex0, 20, 6) == 0x1B && depthCopy && BITS(tex0, 0, 14) == depthCopy && BITS(tex0, 34, 3) == 1 && BITS(reg(ALPHA), 0, 8) == 0x44
         && !BITS(test, 14, 1) && !onAlpha && used - first == 4 && *(u32 *)recent[0].color == 0x80808080 && BITS(frame, 16, 6) * 64 == WIDTH && inPlace();
     gcmTexture *colors = NULL;
-    int blended = model && BITS(regs[PRIM], 6, 1), wide = area > WIDTH * HEIGHT / 8, whole = area >= WIDTH * HEIGHT, firstBack = backsDrawn;
-    drawn = used, backsDrawn = backs;
+    int blended = model && BITS(regs[PRIM], 6, 1), wide = area > WIDTH * HEIGHT / 8, whole = area >= WIDTH * HEIGHT, front = sidesDrawn, lastBack = backsDrawn;
+    drawn = used, sidesDrawn = sidesUsed, backsDrawn = backs;
     area = alphas = 0;
-    if (first == used && firstBack == backs && !model) {
+    if (first == used && front == sidesUsed && lastBack == backs && !model) {
         return;
     }
     sprinkled = 0;
@@ -1003,7 +1007,7 @@ static void draw(const Model *model)
         && used - first <= 4 * SPRITES;
     copy = dust ? enlarged(t, (used - first) / 4, clamp) : NULL;
     if (into->page == 0x142 && !over) {
-        counting = COUNT && whole && into->wide == WIDTH && !model && !textured && !BITS(regs[PRIM], 6, 1) && !*(u32 *)vertices[first].color;
+        counting = COUNT && sides && whole && into->wide == WIDTH && !model && !textured && !BITS(regs[PRIM], 6, 1) && !*(u32 *)vertices[first].color;
         if (counting && SMALLER) {
             gcmTexture depth = plainTexture(PICTURE_W, PICTURE_H, depthAt), small = plainTexture(WIDTH, HEIGHT, depthAt + DEPTH_H * depthPitch);
             depth.pitch = small.pitch = depthPitch;
@@ -1179,14 +1183,16 @@ static void draw(const Model *model)
         rsxSetStencilTestEnable(rsx, GCM_TRUE);
         rsxSetStencilMask(rsx, 255);
         rsxSetStencilFunc(rsx, GCM_ALWAYS, 0, 255);
-        if (first < used) {
+        rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_POS, 0, sidesAt, sizeof(Side), 3, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_CELL);
+        if (front < sidesUsed) {
             rsxSetStencilOp(rsx, GCM_KEEP, GCM_KEEP, GCM_INCR_WRAP);
-            rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, first, used - first);
+            rsxDrawVertexArray(rsx, GCM_TYPE_TRIANGLES, front, sidesUsed - front);
         }
-        if (backs < firstBack) {
+        if (backs < lastBack) {
             rsxSetStencilOp(rsx, GCM_KEEP, GCM_KEEP, GCM_DECR_WRAP);
-            rsxDrawVertexArray(rsx, GCM_TYPE_QUADS, backs, firstBack - backs);
+            rsxDrawVertexArray(rsx, GCM_TYPE_TRIANGLES, backs, lastBack - backs);
         }
+        modelProgram = -1; /* the next one sets its own vertices */
         rsxSetStencilTestEnable(rsx, GCM_FALSE);
         if (SMALLER) {
             rsxSetWaitForIdle(rsx);
@@ -1240,8 +1246,8 @@ static void draw(const Model *model)
 static void add(float x, float y, const Vertex *v, const Vertex *flat)
 {
     union { Vertex v; u64 parts[4]; } new = {*v};
-    int i, over = runsOver(), back = over && counting && flat->color[0] > 127;
-    volatile u64 *to = (u64 *)&vertices[back ? --backs : used++];
+    int i, over = runsOver();
+    volatile u64 *to = (u64 *)&vertices[used++];
     u64 offset = reg(XYOFFSET);
 
     memcpy(new.v.color, flat->color, 4);
@@ -1252,10 +1258,7 @@ static void add(float x, float y, const Vertex *v, const Vertex *flat)
             shade[i] = at[i] < shade[i] ? at[i] : shade[i];
             shade[2 + i] = at[i] > shade[2 + i] ? at[i] : shade[2 + i];
         }
-        if (counting && new.v.color[0] != 4 && new.v.color[0] != 252) {
-            NOT_YET("a shadow count other than 1");
-        }
-        if (!counting && new.v.color[0] > 127) {
+        if (new.v.color[0] > 127) {
             for (i = 0; i < 3; i++) {
                 new.v.color[i] = -new.v.color[i];
             }
@@ -1266,11 +1269,57 @@ static void add(float x, float y, const Vertex *v, const Vertex *flat)
     new.v.x = (x - BITS(offset, 0, 16) / 16.0f + 0.5f) / (WIDTH / 2) - 1;
     new.v.y = 1 - (y - BITS(offset, 32, 16) / 16.0f + 0.5f) / (HEIGHT / 2);
     recent[(used - 1) & 3] = new.v;
-    if (!back && used - drawn <= 4 * SPRITES) {
+    if (used - drawn <= 4 * SPRITES) {
         kept[used - drawn - 1] = new.v;
     }
     for (i = 0; i < 4; i++) { /* the console stops at a write of 8 bytes to the RSX's memory that is not on a multiple of 8 */
         to[i] = new.parts[i];
+    }
+}
+
+/* a place on the GS's screen, as add() does it; z: already as the RSX has it */
+static inline Side sideAt(float x, float y, float z, float left, float top, float *within)
+{
+    x -= left, y -= top;
+    within[0] = x < within[0] ? x : within[0], within[1] = y < within[1] ? y : within[1];
+    within[2] = x > within[2] ? x : within[2], within[3] = y > within[3] ? y : within[3];
+    return (Side){(x + 0.5f) / (WIDTH / 2) - 1, 1 - (y + 0.5f) / (HEIGHT / 2), z};
+}
+
+static inline void side(const Side *a, const Side *b, const Side *c, int count)
+{
+    Side *to;
+    if (count != 4 && count != 252) {
+        NOT_YET("a shadow count other than 1");
+    }
+    if (sidesUsed + 3 > backs) {
+        return;
+    }
+    to = &sides[count > 127 ? (backs -= 3) : (sidesUsed += 3) - 3];
+    to[0] = *a, to[1] = *b, to[2] = *c;
+}
+
+/* A strip of a shadow volume (Shadow.c), at most STRIP corners, each a colour and a place. In steps, so that no number is read just after it was stored. */
+enum { STRIP = 64 };
+static void strip(const u32 *p, int n)
+{
+    s64 whole[STRIP][3];
+    Side at[STRIP];
+    u64 offset = reg(XYOFFSET);
+    float left = BITS(offset, 0, 16) / 16.0f, top = BITS(offset, 32, 16) / 16.0f, within[4] = {shade[0], shade[1], shade[2], shade[3]};
+    int i;
+
+    for (i = 0; i < n; i++) {
+        whole[i][0] = p[4 * i + 2] & 0xFFFF, whole[i][1] = p[4 * i + 2] >> 16, whole[i][2] = p[4 * i + 3];
+    }
+    for (i = 0; i < n; i++) {
+        at[i] = sideAt(whole[i][0] / 16.0f, whole[i][1] / 16.0f, whole[i][2] / DEEPEST, left, top, within);
+    }
+    for (i = 2; i < n; i++) {
+        side(&at[i - 2], &at[i - 1], &at[i], p[4 * i] & 255);
+    }
+    if (n > 2) {
+        memcpy(shade, within, sizeof shade);
     }
 }
 
@@ -1305,8 +1354,20 @@ static void kick(u64 xyz, int f, int show)
     if (++corners < n) {
         return;
     }
-    if (show && used + 4 <= backs) {
-        last = &corner[n - 1];
+    last = &corner[n - 1];
+    if (show && counting && runsOver()) {
+        u64 offset = reg(XYOFFSET);
+        float left = BITS(offset, 0, 16) / 16.0f, top = BITS(offset, 32, 16) / 16.0f;
+        if (prim < 3 || prim > 5) {
+            NOT_YET("a shadow volume that is not of triangles");
+        } else {
+            Side s[3];
+            for (i = 0; i < 3; i++) {
+                s[i] = sideAt(corner[i].x, corner[i].y, corner[i].z, left, top, shade);
+            }
+            side(&s[0], &s[1], &s[2], last->color[0]);
+        }
+    } else if (show && used + 4 <= VERTICES) {
         switch (prim) {
         case 0: { /* the nearest pixel */
             int x = a->x + 0.5f, y = a->y + 0.5f;
@@ -1721,6 +1782,11 @@ static void vif(const u32 *p, u32 words)
                 if (!gif.loops) {
                     gif.pixels = 0;
                 }
+            } else if (counting && gif.loops && gif.regs == 0x51 && BITS(gif.tag, 58, 6) == 9 && regs[PRIM] == 0x144 && !corners && gif.loops <= STRIP
+                       && gif.loops <= gif.left && (end - p) / 4 >= gif.loops && runsOver()) { /* RGBAQ and XYZ2 in turns; the next one says PRIM again */
+                strip(p, gif.loops);
+                gif.left -= gif.loops, p += 4 * gif.loops, gif.loops = 0;
+                regs[RGBAQ] = (u64)p[-3] << 32 | p[-4];
             } else {
                 gif.left--;
                 quadword(p);
@@ -1818,7 +1884,8 @@ void gsList(u32 at)
     effectsNew();
     showKinds();
     used = drawn = sprinkled = marked = counting = shadowCount = 0;
-    backs = backsDrawn = VERTICES;
+    sidesUsed = sidesDrawn = 0;
+    backs = backsDrawn = SIDES;
     target = &targets[0];
     depthCopy = 0;
     memset(&gif, 0, sizeof gif);

@@ -73,6 +73,8 @@ static void effectsStart(void)
     e = e ? e : startSpus(effects_elf, SPUS, &setup);
     if (!e && !(e = startSpus(strips_elf, 1, &stripsGate))) {
         slots = (Slot *)(u64)stripsGate.slots;
+        sides = (Side *)(u64)room, sidesAt = roomAt; /* see strip() in gs.c */
+        room += SIDES * sizeof(Side), roomAt += SIDES * sizeof(Side), roomLeft -= SIDES * sizeof(Side);
     }
     effectsOn = e ? -1 : 1;
     write(1, s, sprintf(s, "SPUs: %08x, READY at %08x\n", e, (u32)(u64)readyAt));
