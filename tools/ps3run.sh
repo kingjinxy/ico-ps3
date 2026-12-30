@@ -3,7 +3,7 @@
 # usage: PS3_HOST=<address> tools/ps3run.sh DISC_FOLDER RESULT_PATH OUT [SECONDS]
 #   DISC_FOLDER  holds PS3_DISC.SFB and PS3_GAME/; uploaded to /dev_hdd0/GAMES/<its name>
 #   RESULT_PATH  the file the program writes, such as /dev_hdd0/tmp/ico_results.txt; the old one is deleted first
-#   SECONDS      how long to wait, 960 if not given
+#   SECONDS      how long to wait, 960 if not given; EVERY=N: fetches the file each N seconds, not 10, as a large one costs the console time
 # The program must exit by itself and end its results with a line starting with DONE, STOPPED or NO MEMORY.
 # Leave a minute between runs: sooner launches have hung. Never restarts or shuts down the console.
 [ $# -ge 3 ] && [ -n "$PS3_HOST" ] && [ -f "$1/PS3_GAME/USRDIR/EBOOT.BIN" ] || { sed -n '2,8p' "$0"; exit 1; }
@@ -21,7 +21,7 @@ rm -f "$out.part"
 curl -s -m 30 -o /dev/null "http://$PS3_HOST/play.ps3/dev_hdd0/GAMES/$name"
 t0=$SECONDS; res=1
 while [ $((SECONDS - t0)) -lt "$max" ]; do
-    sleep 10
+    sleep "${EVERY:-10}"
     curl -sf -m 20 "$F$R" -o "$out.part" && tail -n 1 "$out.part" | grep -aqE "^(DONE|STOPPED|NO MEMORY)" &&
         { mv "$out.part" "$out"; echo "finished after about $((SECONDS - t0)) s: $out"; res=0; break; }
 done

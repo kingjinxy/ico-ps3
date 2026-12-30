@@ -655,6 +655,21 @@ int __wrap_sceGsSwapDBuff(void *db, int id)
 }
 
 #ifdef SCENES
+/* without TIMED: as many pictures as the PS3 can make. The TV changes to each at once (they tear), and the game's waiting for the list does not count as its work. */
+void __real_gcmSetFlipMode(const u32 mode);
+void __wrap_gcmSetFlipMode(const u32 mode) { __real_gcmSetFlipMode(TIMED ? mode : GCM_FLIP_HSYNC); }
+int __real_sceGsSyncPath(int mode, int timeout);
+int __wrap_sceGsSyncPath(int mode, int timeout)
+{
+    extern long kernelWaited;
+    unsigned long t = now();
+    int r = __real_sceGsSyncPath(mode, timeout);
+    if (!TIMED) {
+        kernelWaited += now() - t;
+    }
+    return r;
+}
+
 #include "scenes.c"
 int sceneNow(void) { return step == 3 ? scene + 1 : 0; }
 #endif

@@ -1964,3 +1964,13 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   today's version still repeat. Until then its old pictures are no reference. The script needs more than 300 s now.
 - **Left in the slow stretch:** blended models 6 to 9 ms, solid ones 5 to 6, the mist 7, small targets 4.
 - **Left:** room 31 (scene 99, the RSX; not measured with this), the whole movie mode with the lightning and this.
+
+## DATE: 2026-12-29 19:35:42 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: all cutscenes without a limit on the frame rate
+
+- **`SCENES` without `TIMED`** now changes the TV's picture at once instead of at its next refresh (it tears), else nothing would go above 60, and does not count waiting for the list as the game's work
+  (`ps3/tests/console.c`). `EVERY=N` in `tools/ps3run.sh`: how often the log is fetched, as a large one costs the console time.
+- **One console run** (user's OK), all 119 scenes in 33 minutes with loading, no freeze: 48.7 FPS on average, 98.8% of the frames within 33.4 ms, 26% within 16.7. Table in `docs/cutscenes.md`.
+- **The normal version on the PS3** now has the faster shadows, lightning and mist.
+- **Left:** rooms 4, 10 and 31 have the least to spare; the RSX is the larger part in most slow frames.

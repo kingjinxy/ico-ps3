@@ -22,6 +22,24 @@ Still under 27 FPS: scene 5 in room 4 (14.9), scene 4 in room 4 (23.0), scene 11
 119 in room 63 (3 frames) mostly for loading. The staff roll's last part went from 15.5 to 29.6. Of the late frames most still have over 33.4 ms in the game's own part, then the RSX.
 Scenes 13, 16 and 17 (room 8) did not begin: the test's fault (the switch's message came before the room listened), fixed on 2026-12-29.
 
+## As fast as the PS3 can, 2026-12-29
+
+All 119 scenes in one run without waiting for the clock or the TV (`SCENES=1` without `TIMED`), with the faster shadow edges, lightning and mist, 512x448: 25 minutes of scenes, 72,844 frames, no freeze.
+
+| | |
+|---|---|
+| Frames each second, on average | 48.7 |
+| A frame: median, 95%, 99% | 20.0, 28.9, 34.0 ms |
+| Frames within 33.4 ms (30 FPS); within 16.7 ms (60) | 98.8%; 26% |
+| Median ms: the game's part, the list, the RSX | 17.4, 13.0, 17.9 |
+| Parts (a scene in a room) with 60 or more; 50 to 60; 40 to 50; 30 to 40; under 30 | 15; 50; 58; 20; 0 |
+| The largest part of the frames over 16.7 ms | RSX 61%, the game 37%, the list 2% |
+
+- Least to spare: scene 5 in room 4 (32.2 FPS), 26 and 25 in room 10 (32.7, 34.2), 66 in room 22 (35.4), 37 in room 16 (35.7), 77 in room 26 (35.9). Most: scenes 1 to 3 in rooms 40 and 3 (66 to 73).
+- The 849 frames over 33.4 ms: most in rooms 4 (139), 31 (128), 47 (77), 56 (71), 62 (57), 19 (42).
+- The game's part is a little too high: in such runs it mixes the sound itself, else the sound's own thread does (17.4 ms here, 15.5 in the run at 30 FPS). The list's own time here leaves out waiting for the RSX.
+- At a real 60 FPS the game counts in smaller steps; what that costs is not measured.
+
 ## With faster shadow edges, 2026-12-29
 
 All 119 scenes in one run (54 minutes), none left out, no freeze; sound 1 block of 606,494 too late. The same 142 parts as above (the others are scenes 13, 16 and 17):
