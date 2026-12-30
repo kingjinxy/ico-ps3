@@ -768,6 +768,12 @@ static void auraInspireAfter(int mode)
 }
 #endif
 
+#ifdef TARGET_PS3
+/* Without the sun on the screen (dispSun's own test) the glow's buffers stay black and its 20
+   passes add nothing to the picture: they are left out. */
+static int glowBlack;
+#endif
+
 void makeFullScreenFlareBefore(int mode)
 {
     int rect[4] = {-ScreenWidth / 2 * 16, -ScreenHeight / 2 * 16, ScreenWidth * 16,
@@ -895,6 +901,16 @@ void makeFullScreenFlareBefore(int mode)
 
     cleanUpFB();
 
+#ifdef TARGET_PS3
+    glowBlack = !(mode & 2) &&
+                !(sunOn && 0.0f < sunView[2] && -ScreenWidth < sunScreen[0] &&
+                  sunScreen[0] < ScreenWidth && -ScreenHeight < sunScreen[1] &&
+                  sunScreen[1] < ScreenHeight);
+    if (glowBlack) {
+        gif_EndPacket();
+        return;
+    }
+#endif
     fillWork2();
     gif_EndPacket();
 
@@ -1058,6 +1074,11 @@ void makeFullScreenFlareAfter(int mode)
                                        (col->f[2] - 128) * (col->f[3] * rate) / 128,
                                        col->f[3] + 128};
 
+#ifdef TARGET_PS3
+                /* the open sky's alpha 192, which the glow's buffers carry to here, is kept as
+                   128 (gs.c) */
+                cc[3] = cc[3] * 3 / 2;
+#endif
                 gif_SetAlpha(1, 5, 0);
                 gif_SpriteSensitiveOrg(eyeTintRect, 0, &d, cc, 1);
             }
@@ -1104,6 +1125,11 @@ void makeFullScreenFlareAfter(int mode)
         gif_SetZTest(1);
     }
 
+#ifdef TARGET_PS3
+    if (glowBlack) {
+        return;
+    }
+#endif
     gif_StartPacketPri(7);
 
     reduceWork2ToWork0();
@@ -1149,6 +1175,11 @@ static void pasteFullScreenFlare(void)
     SprUV uv;
     SprCol col;
 
+#ifdef TARGET_PS3
+    if (glowBlack) {
+        return;
+    }
+#endif
     gif_StartPacketPri(7);
 
     gif_SetGsReg(6, workBase[3] | 0x20010000 | 0x5C0000000LL);

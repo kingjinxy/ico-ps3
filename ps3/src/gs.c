@@ -888,11 +888,23 @@ static int shadowParts(int first, const int *place, int repeats)
 }
 
 /* Layers over the picture, larger than on the PS2, that the RSX smooths and blends by itself: motion blur (staticBlur.c), the picture shown last, and
- * softening (gsb_antiAlias), its copies of 256 and 128 pixels. 1: they are stored with alpha 128, 2: with the texture's */
+ * softening (gsb_antiAlias), its copies of 256 and 128 pixels. 1: they are stored with alpha 128, 2: with the texture's. The glow (staticBlur.c), 3: added to the
+ * picture, 4: the picture's alpha without its colours, for what glows */
 static int pastes(int count)
 {
     u64 tex0 = reg(TEX0);
     int place = BITS(tex0, 0, 14), size = BITS(tex0, 14, 20); /* width, kind, size */
+
+    if (SMALLER && count == 4 && BITS(regs[PRIM], 0, 3) == 6 && BITS(regs[PRIM], 4, 1) && BITS(reg(TEX1), 5, 1) && !(reg(CLAMP) & 10)
+        && !(reg(TEST) & 0x4000) && BITS(tex0, 34, 3) == 1) {
+        if (BITS(regs[PRIM], 6, 1) && (reg(ALPHA) & 0xFF000000FF) == 0x8000000068 && BITS(reg(FRAME), 0, 9) == 0x40 && place == 0x3000 && !(regs[PABE] & 1)
+            && size == (4 | 8 << 12 | 7 << 16) && *(u32 *)recent[0].color == 0x80808080) {
+            return 3;
+        }
+        if (!BITS(regs[PRIM], 6, 1) && BITS(reg(FRAME), 0, 9) == 0x170 && place == 0x800 && size == (8 | 9 << 12 | 9 << 16) && *(u32 *)recent[0].color == 128) {
+            return 4;
+        }
+    }
 
     if (!SMALLER || count != 4 || BITS(regs[PRIM], 0, 3) != 6 || !BITS(regs[PRIM], 4, 1) || !BITS(regs[PRIM], 6, 1) || BITS(reg(ALPHA), 0, 8) != 0x64
         || !BITS(reg(ALPHA), 32, 8) || BITS(reg(ALPHA), 32, 8) > 128 || (reg(TEST) & 0x4001) || !BITS(reg(TEX1), 5, 1) || (reg(CLAMP) & 10)
@@ -911,6 +923,7 @@ static void draw(const Model *model)
     u64 test = reg(TEST), frame = reg(FRAME), box = reg(SCISSOR), clamp = reg(CLAMP), tex0 = reg(TEX0);
     int first = drawn, textured = BITS(regs[PRIM], 4, 1), onAlpha = BITS(test, 0, 1), z = BITS(test, 16, 1) ? BITS(test, 17, 2) : 1, i;
     int depthOn = !BITS(reg(ZBUF), 32, 1), mask = 0, fail = BITS(test, 12, 2), ref = (BITS(test, 4, 8) * 255 + 64) / 128;
+    ref = ref > 255 ? 171 : ref; /* only the glow's (staticBlur.c): open sky, alpha 192, which is kept as 255, or it and its neighbours smoothed, against 129 */
     float c[5][4] = {{1, 1, 0, 1 / 256.0f}, {0, 0, 1, 1}, {255, 0.5f, 1 / 255.0f, 1 / 128.0f}, {0, 0, 1, 0}, {0, 128, 16, 1 / 16.0f}};
     int body = model && model->perVertex >= 5, bonesTo = 27, over = runsOver(), counts = over && counting;
     /* alpha 0 over the picture (ALPHA 0x44): only the picture's alpha changes, which the RSX does alone */
@@ -1128,8 +1141,13 @@ static void draw(const Model *model)
     }
     if (half) {
         float across = 0.433f * ACROSS(1024, WIDTH) / 1024, down = 0.433f * PICTURE_H / HEIGHT;
-        c[1][0] = 0.25f, c[3][0] = across, c[3][1] = down, c[3][2] = -across, c[3][3] = -down;
+        /* For the glow half a step less, as the PS2 rounds down: its passes make every bit brighter. For softening see owed. */
+        c[1][0] = 0.25f, c[1][1] = BITS(tex0, 0, 14) == 0x800 ? 0 : 0.5f / 255, c[3][0] = across, c[3][1] = down, c[3][2] = -across, c[3][3] = -down;
+    } else if (paste > 2) {
+        c[4][0] = c[4][1] = c[4][2] = paste == 3, c[4][3] = 1;
+        c[3][0] = paste == 3 ? 0.5f / 255 : 0; /* what the PS2 loses in smoothing */
     } else if (paste) {
+        c[4][0] = c[4][1] = c[4][2] = c[4][3] = 1;
         t->remap = paste == 1 ? 0xa9e4 : t->remap; /* alpha 255 */
         i = 63 / BITS(reg(ALPHA), 32, 8); /* whole steps, as the RSX rounds the colour before it blends: under a half after it, so where both are the same, nothing changes */
         c[3][0] = i / 255.0f;
@@ -1365,12 +1383,12 @@ static void strip(const u32 *p, int n)
 /* For a picture larger than the PS2's. A layer begins and ends with the PS2's pixels, not half a one later: moving all by half a pixel, as add() does, is
  * right for models, but would leave out the first columns and lines here. And if it reads a drawn picture without making it smaller, it reads that one's own
  * pixels, or the picture would come out as coarse as the PS2's. */
-/* the first copy that softening (gsb_antiAlias) makes: the picture at half its size */
+/* the first copy that softening (gsb_antiAlias) makes, the picture at half its size, and the glow's (staticBlur.c), what glows at 256x128 */
 static int halves(void)
 {
     u64 tex0 = reg(TEX0), frame = reg(FRAME);
 
-    return SMALLER && BITS(frame, 0, 9) == 0x140 && BITS(frame, 16, 6) == 4 && !BITS(regs[PRIM], 6, 1) && BITS(regs[PRIM], 4, 1) && BITS(tex0, 0, 14) == 0x800
+    return SMALLER && BITS(frame, 0, 9) == 0x140 && BITS(frame, 16, 6) == 4 && !BITS(regs[PRIM], 6, 1) && BITS(regs[PRIM], 4, 1) && (BITS(tex0, 0, 14) == 0x800 || BITS(tex0, 0, 14) == 0x2E00)
         && BITS(tex0, 14, 20) == (8 | 9 << 12 | 9 << 16) && BITS(reg(TEX1), 5, 1) && !(reg(TEST) & 0x4001);
 }
 

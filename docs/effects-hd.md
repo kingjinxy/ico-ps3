@@ -26,6 +26,8 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | Last step, with the room's tint | each pixel once; lines are only averaged at 512x448 | `screenShrink()`, `tint.fp` | RPCS3, console |
 | Brightness the PS2 loses by rounding down | added up for each layer, taken off once in the last step | `owed` in `gs.c`, `tint.fp` | RPCS3, 3 places |
 | Models: which texture size is chosen | solid ones finer by the picture's height; see-through ones as the PS2, as finer leaves and mist cover less and look darker | `draw()` in `gs.c` | RPCS3, 2 places |
+| Glow: left out while the sun is not on the screen | it then adds only black; the game drew its 20 passes all the same. At every size, 512x448 too | `staticBlur.c` (`glowBlack`) | RPCS3, 2 scenes: same bytes |
+| Glow, sun on the screen: its two large layers and first small copy | smoothed reads, as motion blur and softening | `pastes()`, `halves()` | RPCS3, 1 scene, against PCSX2 |
 
 **Works at any size without a change of its own**
 
@@ -42,7 +44,6 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 
 | What | What is wrong |
 |---|---|
-| Glow: its first small copies | read single pixels of a larger picture, as softening did; may flicker |
 | Last step: the black edge | 2 real pixels wide, not 2 of the PS2's |
 | Water, puddles, the queen's barrier, dark spheres, aura | not looked at |
 
@@ -79,7 +80,7 @@ How many rooms use an effect is from the 57 different room settings on the disc;
 | Fog | 57 | one pass, depth texture | 1.79 at 960x720 | yes | Keep. Later: blend between its 256 steps | the later one: smoother bands |
 | Ico's shadow laid over the picture | 57 | 3 sizes, 12 reads and more | 2.72 at 960x720 | yes | 3 smoothed reads in one program | a little, at its soft edges |
 | Counting the shadow volumes | 57 | stencil at 512x448 | 1.30 | no | Keep | no |
-| Glow's small passes | 25 | RSX, about 20 passes | 4.57 in room 4, 4.17 in 19 | no | **SPUs, exact** | no |
+| Glow's small passes | 27 of 61 settings, but only with the sun on the screen | RSX, about 20 passes; since 2026-12-30 left out otherwise | 4.57 in room 4, 4.17 in 19, then without sun | no | **SPUs, exact**, if scenes with the sun are too slow | no |
 | Dust and particles | many | `dust.fp`, one read, rounds down | 5.27 in room 19 | yes | Keep the program. In heavy frames, a target of half the size | half size: softer, and edges against walls need care |
 | Models (solid, blended) | all | about 30 instructions, half of it rounding | 3.84 and 4.93 at 960x720 | yes | A program without rounding: about 5 instructions; near models first, so that Zcull hides more | by 1 or 2 |
 | Water: pool, puddles | few | a 256x256 copy, read by its waves | not measured | the copy does not | Same way, larger copy (512x512) by the RSX's own scaling, which smooths | sharper than the PS2's |

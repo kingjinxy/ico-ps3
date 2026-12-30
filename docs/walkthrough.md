@@ -2107,3 +2107,21 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   the glow's small passes 4.3 (4.2), solid models 3.7 (3.7), one-colour layers 3.3 (3.0), Ico's shadow 2.7 (3.3), fog 2.3 (2.4), see-through characters and cloth 2.1 (2.8), flat fills 1.6 (1.8), motion blur 1.6 (1.6), counting shadows 0.6 (0.8).
   The audit had guessed 7.6 for the glow's large layers.
 - **Left:** the glow's 2 large layers by the RSX's own smoothing, then a short program for see-through models.
+
+## DATE: 2026-12-30 11:42:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the glow
+
+- **What it is:** the glow (`staticBlur.c`, "Post Effect" 1 in 27 of the disc's 61 room settings; the others 0 or 8) shows only the sun, an object `SEFFECT` of some rooms, and only while the camera faces it. No setting fills it with
+  light. Without the sun its 20 passes add black. Now left out then (`TARGET_PS3`), at every size. Title (frames 1206, 1210) and room 4's cutscene, 512x448: the same bytes as before, alpha too. In the title's scene that was 11.7 ms
+  of the RSX at 1280x720, in room 4 4.6 ms at 512x448. **Not yet timed on the console.**
+- **First try was never used:** the source's buffer places 0x3000 and 0x3400 are other versions'; PAL sets 0x2E00 and 0x3000. Seen because the pictures were the same to the last pixel.
+- **With the sun** (first cutscene of the cage, frames 393 to 433) against PCSX2, matched by the sun's place in the game's memory, as the two are not in step by frame number. Two old errors at every size, both because alpha above
+  128 is kept as 128, and the glow marks open sky with 192:
+  - The test for sky (less than 129) took a reference of 257, more than the RSX's 8 bits; what the console does with that is not known. Now 171, that is 129 of 192: 3 of 4 smoothed pixels must be sky, as on the PS2.
+  - The warm haze takes its strength from that alpha: 1.5 times too weak. Made up for in `staticBlur.c`. Dark parts, red: PS2 73, before 45, now 66 to 74 (frames 431 to 433; the PS2's exact frame is not known closer than that).
+- **1280x720 with the sun:** the two large layers and the first small copy by the RSX's own smoothing: 0.45 of 255 darker than the exact program, then corrected a little (0.9 to 0.5 of a step).
+- **Language menu:** the sun counts as on the screen there; no glow is seen, as on the PS2.
+- **PCSX2's save states do not show the glow:** the aura clears that memory later in each frame.
+- **PAL check passes.**
+- **Left:** time on the console. **New find:** in the same cutscene two windows show bright sky behind their lattice on the PS2, and dull grey here, at 512x448 too. Not looked into.
