@@ -35,6 +35,14 @@ static void get(void *to, unsigned int from, unsigned int size, int tag)
     mfc_get(to, from, size, tag, 0, 0);
 }
 
+static void put(const void *from, unsigned int to, unsigned int size, int tag)
+{
+    for (; size > 16384; size -= 16384, to += 16384, from = (const char *)from + 16384) {
+        mfc_put((void *)from, to, 16384, tag, 0, 0);
+    }
+    mfc_put((void *)from, to, size, tag, 0, 0);
+}
+
 static void look(void)
 {
     mfc_getllar(&gate, setup.gate, 0, 0);
@@ -121,7 +129,7 @@ static void sprite(const Op *op)
             }
             line(op, alphas, upper, lower, weight, block[turn] + i * op->toPitch / 4);
         }
-        mfc_put(block[turn], op->to + y * op->toPitch, n * op->toPitch, turn, 0, 0);
+        put(block[turn], op->to + y * op->toPitch, n * op->toPitch, turn);
     }
     done(0xFFFF);
 }

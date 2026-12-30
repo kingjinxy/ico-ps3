@@ -81,6 +81,7 @@ static Side *sides; /* in main memory, which is quicker to write; NULL: none. Th
 static u32 sidesAt;
 static int sidesUsed, sidesDrawn, backs, backsDrawn;
 static int seenW, seenH; /* the size of the texture now, in the game's pixels */
+static int fine; /* what waits in vertices[] reads a larger picture by its own pixels, not the game's, see layer() */
 static int sprinkled; /* the last draw was dust, and its alphas became 0 first */
 static u32 largeAt; /* for enlarged() */
 static u32 spare[12]; /* for whole pictures, taken before the textures fill the memory */
@@ -909,6 +910,7 @@ static void draw(const Model *model)
         && !BITS(test, 14, 1) && !onAlpha && used - first == 4 && *(u32 *)recent[0].color == 0x80808080 && BITS(frame, 16, 6) * 64 == WIDTH && inPlace();
     gcmTexture *colors = NULL;
     int blended = model && BITS(regs[PRIM], 6, 1), wide = area > WIDTH * HEIGHT / 8, whole = area >= WIDTH * HEIGHT, front = sidesDrawn, lastBack = backsDrawn;
+    fine = fine && !model && BITS(regs[PRIM], 0, 3) == 6;
     drawn = used, sidesDrawn = sidesUsed, backsDrawn = backs;
     area = alphas = 0;
     if (first == used && front == sidesUsed && lastBack == backs && !model) {
@@ -948,10 +950,12 @@ static void draw(const Model *model)
         }
         for (i = 0; i < 2; i++) { /* across, down */
             int mode = BITS(clamp, 2 * i, 2), size = i ? seenH : seenW;
+            float times = fine ? (float)(i ? t->height : t->width) / size : 1;
+            size *= times;
             c[0][i] = 1.0f / size;
             c[3][i] = mode == 0;
-            c[1][i] = ((mode == 2 ? BITS(clamp, 4 + 20 * i, 10) : 0) + 0.5f) / size;
-            c[1][2 + i] = ((mode == 2 ? BITS(clamp, 14 + 20 * i, 10) : size - 1) + 0.5f) / size;
+            c[1][i] = ((mode == 2 ? BITS(clamp, 4 + 20 * i, 10) * times : 0) + 0.5f) / size;
+            c[1][2 + i] = ((mode == 2 ? (BITS(clamp, 14 + 20 * i, 10) + 1) * times - 1 : size - 1) + 0.5f) / size;
             if (mode == 3) {
                 NOT_YET("repeating a part of a texture");
             }
@@ -1323,6 +1327,41 @@ static void strip(const u32 *p, int n)
     }
 }
 
+/* For a picture larger than the PS2's. A layer begins and ends with the PS2's pixels, not half a one later: moving all by half a pixel, as add() does, is
+ * right for models, but would leave out the first columns and lines here. And if it reads a drawn picture without making it smaller, it reads that one's own
+ * pixels, or the picture would come out as coarse as the PS2's. */
+static void layer(Vertex *a, Vertex *b, Vertex *p, Vertex *r, Vertex *ur, Vertex *dl, float half, int large)
+{
+    u64 offset = reg(XYOFFSET), tex0 = reg(TEX0);
+    float x = BITS(offset, 0, 16) / 16.0f, y = BITS(offset, 32, 16) / 16.0f, acrossU, downV;
+    int textured = BITS(regs[PRIM], 4, 1), now = 0, across, down;
+    Target *from = textured && BITS(tex0, 20, 6) < 2 ? targetAt(BITS(tex0, 0, 14), BITS(tex0, 14, 6) * 64) : NULL;
+
+    if (a->x == b->x || a->y == b->y) {
+        return;
+    }
+    acrossU = (r->u - p->u) / (b->x - a->x), downV = (r->v - p->v) / (b->y - a->y);
+    if (large || (a->x == floorf(a->x) && a->y == floorf(a->y) && b->x == floorf(b->x) && b->y == floorf(b->y))) {
+        float to[4] = {ceilf(a->x - x) + x - 0.5f, ceilf(a->y - y) + y - 0.5f, ceilf(b->x - x) + x - 0.5f, ceilf(b->y - y) + y - 0.5f};
+        p->u += (to[0] - a->x) * acrossU, p->v += (to[1] - a->y) * downV;
+        r->u += (to[2] - b->x) * acrossU, r->v += (to[3] - b->y) * downV;
+        a->x = to[0], a->y = to[1], b->x = to[2], b->y = to[3];
+    }
+    if (from && from->live && from->wide == WIDTH && from->page != 0x142 && fabsf(acrossU) < 1.01f && fabsf(downV) < 1.01f) {
+        across = 1 << BITS(tex0, 26, 4), down = 1 << BITS(tex0, 30, 4);
+        across = across < WIDTH ? across : WIDTH, down = down < from->height ? down : from->height;
+        float wider = (float)ACROSS(across, WIDTH) / across, higher = (float)(from->height == SHOWN ? down * SHOWN_H / SHOWN : DOWN(down, WIDTH)) / down;
+        p->u = (p->u + half) * wider - half, r->u = (r->u + half) * wider - half;
+        p->v = (p->v + half) * higher - half, r->v = (r->v + half) * higher - half;
+        now = 1;
+    }
+    ur->u = r->u, ur->v = p->v, dl->u = p->u, dl->v = r->v;
+    if (now != fine && used != drawn) {
+        draw(NULL);
+    }
+    fine = now;
+}
+
 static void kick(u64 xyz, int f, int show)
 {
     static const u8 needs[8] = {1, 2, 2, 3, 3, 3, 2, 9};
@@ -1390,6 +1429,9 @@ static void kick(u64 xyz, int f, int show)
             Vertex ur = r, dl = p;
             ur.v = p.v, dl.v = r.v;
             float size = (b->x - a->x) * (b->y - a->y);
+            if (SMALLER) {
+                layer(a, b, &p, &r, &ur, &dl, half, fabsf(size) > WIDTH * HEIGHT / 8);
+            }
             area = size > area ? size : -size > area ? -size : area;
             add(a->x, a->y, &p, b), add(b->x, a->y, &ur, b), add(b->x, b->y, &r, b), add(a->x, b->y, &dl, b);
             break;

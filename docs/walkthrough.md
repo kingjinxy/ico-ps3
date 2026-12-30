@@ -2015,3 +2015,23 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Pictures** of both frames: 18,743 and 297 pixels differ, on the curtains, Ico's cloth and hair and a few bright spots, which hang a little differently in each run (the lists show it too); walls and their shadows are the same.
 - **All 119 scenes without a limit once more** (user's OK), 28 minutes, no freeze: 57.9 FPS instead of 52.6; 47% of the frames within 16.7 ms instead of 35%. No volume that is not of triangles. Table in `docs/cutscenes.md`.
 - **Left:** the game's own part is now the slow one nearly everywhere; most of the 321 frames over 33.4 ms are its single long frames, not looked into.
+
+## DATE: 2026-12-29 22:22:28 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: half of the late frames were the hard disk; the 16:9 plan
+
+- **The single long frames** often came 62 or 78 frames apart. The game reads its music in pieces of 112 and 128 KB, one about every 2.5 seconds, and `sceCdReadIOPm` did that at once on the game's thread. On the
+  PS2 the drive reads by itself while the game goes on.
+- **Now** (`ps3/src/disc.c`) the system reads small pieces in the background too, as the large ones already were. Only runs that must repeat exactly (`kernelTimed` is not 1) still wait for the small ones.
+- **Two console runs** (user's OK), cutscenes 36 to 57 at 30 FPS, 7,426 and 7,438 frames, the same but for the reads:
+
+  | | before | now |
+  |---|---|---|
+  | Frames over 40 ms, 60 ms, 100 ms | 62, 22, 9 | 31, 11, 1 |
+  | of the first, next to a read of over 5 ms | 35 | 0 |
+  | Longest a read held up the game | 191 ms | 2 ms |
+
+- **Left:** 19 of the 31 are in cutscene 50, before 21: another cause.
+- **1280x720, 16:9 (user):** the plan is `docs/720p.md`. Its step 1 is begun: `BIG=1` now draws 1280x720 (before 960x720); full-picture layers begin at the first column and line; a layer that reads a drawn picture
+  without making it smaller reads its real pixels (`layer()` in `gs.c`); the SPUs take lines of 1280 pixels.
+- **First replay at that size** (user's OK) ended after 60 s at frame 1318, as its time limit was too short (my mistake), so there are no pictures yet. RSX median: 33 ms at the title's menu, 56 to 65 in its scene.

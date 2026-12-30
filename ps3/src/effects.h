@@ -255,6 +255,9 @@ static int effectsTake(int first, int textured, int exact, int shadow)
         int logicalW = w < from->wide ? w : from->wide, logicalH = h < from->height ? h : from->height, s = BITS(clamp, 0, 1), t = BITS(clamp, 2, 1);
         int realW = ACROSS(logicalW, from->wide);
         realH = from->height == SHOWN && from->wide == WIDTH ? logicalH * SHOWN_H / SHOWN : DOWN(logicalH, from->wide);
+        if (fine) {
+            logicalW = realW, logicalH = realH;
+        }
         look(&places[opCount][0], op->x0, op->x1, sx, x[0], x[1], v[0].u, v[2].u, smooth, !s, 0.5f / logicalW, (logicalW - 0.5f) / logicalW, logicalW, realW);
         fromRows = look(&places[opCount][1], op->y0, op->y1, sy, y[0], y[1], v[0].v, v[2].v, smooth, !t, 0.5f / logicalH, (logicalH - 0.5f) / logicalH, logicalH, realH);
         if (!BITS(tex0, 34, 1)) {
