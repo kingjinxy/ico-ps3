@@ -283,6 +283,7 @@ void __wrap_swapFile(char *name, void *p, int size)
     swapping += now() - t;
 }
 
+/* logs how long the game stood still for a read, not how long the disk took */
 int __real_sceCdRead(int lsn, int sectors, void *buf, void *mode);
 int __wrap_sceCdRead(int lsn, int sectors, void *buf, void *mode)
 {
@@ -297,6 +298,7 @@ int __wrap_sceCdRead(int lsn, int sectors, void *buf, void *mode)
 #endif
     return r;
 }
+int __wrap_sceCdReadIOPm(int lsn, int sectors, void *buf, void *mode) { return __wrap_sceCdRead(lsn, sectors, buf, mode); } /* music */
 
 int __real_scePadRead(int port, int slot, void *data);
 int __real_debug_TryToGetStartStage(void);

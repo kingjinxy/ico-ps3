@@ -5,8 +5,9 @@
  * A read is finished when the next screen starts, not earlier: during a load the game counts on other threads getting their
  * turn (its main loop drops the old stage's objects from its lists).
  *
- * Large reads (the next stage, loaded ahead while the game goes on) are done by the system in the background, as the PS2's second processor did;
- * they are finished with the first screen after that. Small ones take under 1 ms and are done at once.
+ * The system reads in the background, as the PS2's second processor did; a read is finished with the first screen after that. Small ones too (a piece
+ * of music every 2.5 seconds, the next stage's streams): most take under 1 ms, but some 20 to 200, and the game must not stand still for those.
+ * Only in runs that must repeat exactly (kernelTimed is not 1) the game waits for the small ones.
  *
  * Different from the PS2: that is faster than its disc, and the disc is always there: no open tray, no read retries.
  */
@@ -57,6 +58,7 @@ static int loading; /* in the background */
 static volatile int loaded; /* -1: not yet, else how much */
 int discLoads; /* for tests/console.c */
 
+extern int kernelTimed;
 static int error, streamLsn, streamSectors, readTick = -1; /* the screen the last read started in */
 
 int sceCdInit(int mode) { return 1; }
@@ -175,7 +177,7 @@ int sceCdRead(int lsn, int sectors, void *buf, CdRMode *mode)
     long size = sectors * 2048L, offset = (lsn & ((1 << SHIFT) - 1)) * 2048L, done = 0, n;
 
     finish();
-    if (sectors >= LARGE) {
+    if (sectors >= LARGE || kernelTimed == 1) {
         if (load(lsn >> SHIFT, offset, size, buf)) {
             readTick = kernelTicks;
             return 1;
@@ -340,6 +342,7 @@ int sceCdStRead(int sectors, void *buf, int mode, int *err)
         return sectors;
     }
     sceCdRead(streamLsn, sectors, buf, 0);
+    finish();
     streamLsn += sectors;
     *err = error;
     return sectors;
