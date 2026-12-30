@@ -2256,3 +2256,16 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Room 42's usual frames, timed (4883):** 15.8 of 38 ms are 6 see-through models, 5.9 the solid ones, the rest layers over the picture.
 - **Open:** in six compared pictures all is 0.6 to 1.2 of 255 darker than in the run before, everywhere, so not from this fix; probably the aura or the haze, which were at most 0.1 off in RPCS3. Whether nearer to the PS2 is not known.
 - Not tested in RPCS3 (user: the PS3 is supervised). No change under `ico2/`.
+
+## DATE: 2026-12-30 17:25:31 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: room 42's mist at 1280x720
+
+- **Console, each see-through model timed (frame 4884):** 111 models, 8.2 million pixels, 16.8 ms. About 40 large sheets of mist, added over each other, are most of it. (The "6 see-through models" noted before were 6 groups.)
+- **Four ways in turn:** as now 16.8 ms, without texture 14.8, without the alpha test 15.3, one texture size only 16.9. In the large sheets a pixel takes 1.57 ns, 1.53 without texture: not the pixel program, probably the picture's memory.
+- **No sheet can be left out:** worked out with the PS2's rounding, even the faintest (strength 7 of 128) changes 18% of its pixels, by 1. The strongest changes 65%.
+- **Now** (`quickfaint.fp`, `faint` in `draw()`): pixels that add nothing get alpha 0 and fail the alpha test before the picture is read. Only above 512x448, models of one colour that are only added and write no depth, over the main picture.
+  Their alpha is no longer written. Shadow.c reads it before the mist, and a haze overwrites it; only the glow could read it afterwards, so it is off in frames with the glow and the few after.
+- **Console, session 2:** DONE, the same state in 13,724 frames; 7 saved pictures the same bytes as in the run before, alpha too. Mist in frames 4883 to 4885: 15.7 to 13.0 ms. Room 42, frames 4800 to 4999: 38.3 to 35.9 on average; the
+  room's median is the same (29.5), over 33.3 still 27%. Title's scene 28.3 to 27.5. Elsewhere no change.
+- **Left:** room 42 is still over 33.3 ms in its worst parts. The next step for the mist would be to draw it at the PS2's size and lay it over the picture once; that changes its edges. Not decided.

@@ -54,7 +54,7 @@ static u8 allPeaks[TEXTURES][PARTS][PARTS];
 static Texture *lastTexture; /* what texture() found last; NULL: a texture was sent or drawn over since */
 static int textureCount;
 static Vertex *vertices, corner[3];
-enum { PROGRAMS = 23 };
+enum { PROGRAMS = 24 };
 static u32 verticesAt, programAt[PROGRAMS];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
@@ -62,7 +62,7 @@ static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
 static unsigned char *const programs[PROGRAMS] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
                                              nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp, depth_fp, paste_fp, halve_fp, quick_fp, quicklayer_fp,
-                                             quickeven_fp, quicklayereven_fp};
+                                             quickeven_fp, quicklayereven_fp, quickfaint_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -85,13 +85,14 @@ static int sidesUsed, sidesDrawn, backs, backsDrawn;
 float owed; /* by how much the picture is brighter than the PS2's, of 255, as pastes() are rounded less often; screenShrink() takes it off */
 static int seenW, seenH; /* the size of the texture now, in the game's pixels */
 static int fine; /* what waits in vertices[] reads a larger picture by its own pixels, not the game's, see layer() */
+static u32 glowed; /* the last list with a glow (staticBlur.c), which starts at 0x180 */
 static int sprinkled; /* the last draw was dust, and its alphas became 0 first */
 static u32 largeAt; /* for enlarged() */
 static u32 spare[12]; /* for whole pictures, taken before the textures fill the memory */
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp, 11 with fogged.fp, 15 with paste.fp, 16 with halve.fp, 17 mesh.vp with quick.fp, 18 with quicklayer.fp, 19 body.vp with quick.fp, 20 to 22 the same with quickeven.fp and quicklayereven.fp; does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp, 11 with fogged.fp, 15 with paste.fp, 16 with halve.fp, 17 mesh.vp with quick.fp, 18 with quicklayer.fp, 19 body.vp with quick.fp, 20 to 22 the same with quickeven.fp and quicklayereven.fp, 23 mesh.vp with quickfaint.fp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -587,12 +588,12 @@ static void blend(float *factor, int exact)
     rsxSetBlendEquation(rsx, src < 0 && D != 0 ? GCM_FUNC_REVERSE_SUBTRACT : GCM_FUNC_ADD, GCM_FUNC_ADD);
 }
 
-enum { LAYER = 13, PASTE = 15, HALVE, QUICK, QUICKLAYER, QUICKBODY, QUICKEVEN }; /* QUICKEVEN: the three before it, with the colours of even(). layer.fp: programs[LAYER + 2]; paste.fp, halve.fp, quick.fp, quicklayer.fp; quick.fp for characters */
+enum { LAYER = 13, PASTE = 15, HALVE, QUICK, QUICKLAYER, QUICKBODY, QUICKEVEN, QUICKFAINT = QUICKEVEN + 3 }; /* QUICKEVEN: the three before it, with the colours of even(). quickfaint.fp for QUICKLAYER. layer.fp: programs[LAYER + 2]; paste.fp, halve.fp, quick.fp, quicklayer.fp; quick.fp for characters */
 
 static void mode(int model)
 {
     rsxVertexProgram *vp = model == 2 || model == QUICKBODY || model == QUICKEVEN + 2 ? (rsxVertexProgram *)body_vp : model == 1 || model == LAYER || model >= QUICK ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
-    int pixels = model >= QUICKEVEN ? 21 + (model == QUICKEVEN + 1) : model == QUICKBODY ? QUICK + 2 : model > 3 ? model + 2 : model == 3 ? 3 : !!model;
+    int pixels = model == QUICKFAINT ? 23 : model >= QUICKEVEN ? 21 + (model == QUICKEVEN + 1) : model == QUICKBODY ? QUICK + 2 : model > 3 ? model + 2 : model == 3 ? 3 : !!model;
     void *code;
     u32 bytes;
 
@@ -1109,6 +1110,7 @@ static void draw(const Model *model)
         return;
     }
     aim(into);
+    glowed = into->page == 0x180 ? screenSent : glowed;
     copies[into - targets].rows = 0; /* main memory has it as it was before */
     /* sprites that only add to the picture, whatever the depth */
     dust = way == 0 && !model && textured && !over && !depthOn && (!onAlpha || fail == 1) && BITS(regs[PRIM], 0, 3) == 6 && BITS(regs[PRIM], 6, 1)
@@ -1159,8 +1161,12 @@ static void draw(const Model *model)
         way = QUICKBODY;
     }
     int evened = way >= QUICK && way <= QUICKBODY && textured && !blended && lastTexture && t == &lastTexture->t && lastTexture->evens ? QUICKEVEN - QUICK : 0;
-    if (modelProgram != way + evened) {
-        mode(way + evened);
+    /* Mist that is only added: many of its pixels add 0, and to read and write the picture for them is most of what it costs. The alpha test leaves them
+     * out: the same colours. Their alpha is not written then, which only the glow would read after the mist. */
+    int faint = way == QUICKLAYER && blended && (reg(ALPHA) & 0xCF) == 0x48 && !depthOn && (!onAlpha || fail == 1) && !(regs[FBA] & 1) && !BITS(test, 14, 1)
+        && seenAlpha[0] && model->alpha[0] > 1 && into->page == 0x40 && screenSent - glowed > 8 ? QUICKFAINT - QUICKLAYER : 0;
+    if (modelProgram != way + evened + faint) {
+        mode(way + evened + faint);
     }
     for (; body && boneCount; bones += 4 * i, boneCount -= i) { /* a part at a time, as much as screenRoom() makes room for */
         i = boneCount < 64 ? boneCount : 64;
@@ -1237,6 +1243,7 @@ static void draw(const Model *model)
             float loss = blendLoss(blended, c[4][0] * 128);
             c[1][3] = -(0.5f * c[4][0] + loss) / 255;
             c[4][0] -= loss / 255; /* the most: 255 before the blend */
+            c[0][0] = 0.5f / 255; /* for quickfaint.fp: less adds 0 */
         }
     } else if (way == QUICK || way == QUICKBODY) {
         float a = (seenAlpha[0] + seenAlpha[1]) * 0.5f * c[3][2] + c[3][3];
@@ -1408,6 +1415,10 @@ static void draw(const Model *model)
         rsxSetAlphaFunc(rsx, (i ? others : alphaTests)[BITS(test, 1, 3)], ref);
         rsxSetDepthWriteEnable(rsx, depthOn && (!i || fail == 2));
         rsxSetColorMask(rsx, !i || fail == 1 ? mask : fail == 2 ? 0 : mask & ~GCM_COLOR_MASK_A);
+        if (faint) {
+            rsxSetAlphaTestEnable(rsx, GCM_TRUE);
+            rsxSetAlphaFunc(rsx, GCM_GREATER, 0);
+        }
         if (over) {
             rsxSetAlphaTestEnable(rsx, GCM_TRUE);
             rsxSetAlphaFunc(rsx, i ? GCM_EQUAL : GCM_GREATER, 0);
