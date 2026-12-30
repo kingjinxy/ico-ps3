@@ -2119,11 +2119,26 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **With the sun** (first cutscene of the cage, frames 393 to 433) against PCSX2, matched by the sun's place in the game's memory, as the two are not in step by frame number. Two old errors at every size, both because alpha above
   128 is kept as 128, and the glow marks open sky with 192:
   - The test for sky (less than 129) took a reference of 257, more than the RSX's 8 bits; what the console does with that is not known. Now 171, that is 129 of 192: 3 of 4 smoothed pixels must be sky, as on the PS2.
-  - The warm haze takes its strength from that alpha: 1.5 times too weak. Made up for in `staticBlur.c`. Dark parts, red: PS2 73, before 45, now 66 to 74 (frames 431 to 433; the PS2's exact frame is not known closer than that).
+  - The warm haze takes its strength from that alpha: 1.5 times too weak. Made up for in `staticBlur.c`. Better, but not exact: compared at the same frame it is still too weak, see the next entry (the numbers first given here came from frames that did not match).
 - **1280x720 with the sun:** the two large layers and the first small copy by the RSX's own smoothing: 0.45 of 255 darker than the exact program, then corrected a little (0.9 to 0.5 of a step).
 - **Language menu:** the sun counts as on the screen there; no glow is seen, as on the PS2.
 - **PCSX2's save states do not show the glow:** the aura clears that memory later in each frame.
 - **PAL check passes.**
 - **Console** (user's OK), session 2 at 1280x720: the same game state in all 13,724 frames. RSX with the last step, 3,889 frames, median (over 33.3 ms): 35.0 (55%) before today, 32.3 (43%) after softening, **28.8 (31%)** now.
   Title's scene 45.7 (80%) to 39.0 (56%), room 41 34.6 (63%) to 23.5 (1%); the rooms without glow as before. Above the limit most often now: room 42, 39.0 (84%), then the title.
-- **Left:** time with the sun on the screen. **New find:** in the same cutscene two windows show bright sky behind their lattice on the PS2, and dull grey here, at 512x448 too. Not looked into.
+- **Left:** time with the sun on the screen. **New find:** in the same cutscene two windows show bright sky behind their lattice on the PS2, and dull grey here, at 512x448 too. Solved in the next entry.
+
+## DATE: 2026-12-30 12:27:55 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: exact PS2 frames, and the sky that was black
+
+- **Exact PS2 frames:** `scenes.py NAME --from 4 --seconds 70 --shot 4040410,4040440` stops the emulated PS2 in exactly those frames (named as `SHOT` names the PS3's) until the state is saved; 18 s for two. Before, a state could be
+  some frames off. The PS2's names are 12 higher here than the PS3's of the same moment (410 is 398), as loading differs; the neighbouring frames fit clearly worse.
+- **The dull windows:** the port cleared every picture to black. The PS2 clears it to the room's own colour (`gsb_SetBGColor` in `sceneManager.c`), which is in no drawing list, so comparing lists could not show it.
+  `screenClear` was there for it since the first picture, but nothing ever set it. Now `sceGsSwapDBuff` in `screen.c` takes it from the game's buffers, as the PS2's does. The same at every size, no extra cost.
+- **How much it concerns:** 43 of the disc's 61 room settings are not black (most 232, 240, 248), so wherever open sky or a gap showed in them it was too dark.
+- **Against the exact PS2 frames, RPCS3:** frame 398, middle value of the difference 0 at 512x448, at most 1 at 1280x720; pixels more than 16 off: 11.3 to 9.3% and 11.0 to 8.8%. Title (1206, 1210; its background is black) as before.
+- **Wrong turns:** light shafts writing depth, walls left out, a near limit. Each was tested and dropped; leaving out one kind of model in each of several frames in a row showed that the sky itself was dark.
+- **Known difference, not changed:** the PS2's programs for models leave out a whole triangle if one corner is nearer than 1 to the eye or off the GS's plane of 4096 by 4096 (`normal_c.vsm`, `normal_l.vsm`, `mesh.vsm`,
+  `cluster.vsm`); only routine 36 cuts it, as the RSX always does. Trying the rule for solid and plain models changed no pixel in frames 398 and 428. Other rooms not looked at.
+- **Left:** the sun's warm haze is still too weak at frame 428: dark parts, red, 8 too low of about 96 at 512x448, 13 at 1280x720. It is read from one point of the glow at the sun's place, so small errors count much. Not on the console yet.

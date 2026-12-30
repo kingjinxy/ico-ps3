@@ -25,7 +25,7 @@
 enum { WIDTH = 512, HEIGHT = 448, SHOWN = 224, IO_SIZE = (COMMANDS + (1 << 20)) & -(1 << 20) };
 #define CHECK(x) do { int e = (x); if (e) stop(#x, e); } while (0)
 
-unsigned int screenClear; /* xRGB */
+static unsigned int background; /* ARGB; each room has its own (gsb_SetBGColor) */
 
 gcmContextData *rsx; /* also for gs.c */
 u32 pictureAt, depthAt, depthPitch;
@@ -670,7 +670,7 @@ static void begin(void)
     screenRoom();
     screenTarget(pictureAt, WIDTH, HEIGHT);
     rsxSetDepthWriteEnable(rsx, GCM_TRUE);
-    rsxSetClearColor(rsx, screenClear);
+    rsxSetClearColor(rsx, background);
     rsxSetClearDepthStencil(rsx, 0);
     rsxClearSurface(rsx, GCM_CLEAR_R | GCM_CLEAR_G | GCM_CLEAR_B | GCM_CLEAR_A | GCM_CLEAR_Z | GCM_CLEAR_S);
     if ((depthCulls = culling)) {
@@ -687,6 +687,8 @@ void screenAgain(void)
 /* the game's swap, once a frame */
 int sceGsSwapDBuff(void *db, int id)
 {
+    const unsigned int rgba = *(unsigned int *)((char *)db + (id & 1 ? 0x1F0 : 0x100)); /* sceGsDBuff's clear.rgbaq, its low half */
+
     listWait();
     sysUtilCheckCallback();
     if (rsx) {
@@ -694,6 +696,7 @@ int sceGsSwapDBuff(void *db, int id)
     } else {
         start();
     }
+    background = 255u << 24 | (rgba & 255) << 16 | (rgba & 0xFF00) | (rgba >> 16 & 255); /* 128 is all of the alpha */
     begin();
     rsxFlushBuffer(rsx);
     return 0;
