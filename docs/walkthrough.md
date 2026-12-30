@@ -2141,4 +2141,17 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Wrong turns:** light shafts writing depth, walls left out, a near limit. Each was tested and dropped; leaving out one kind of model in each of several frames in a row showed that the sky itself was dark.
 - **Known difference, not changed:** the PS2's programs for models leave out a whole triangle if one corner is nearer than 1 to the eye or off the GS's plane of 4096 by 4096 (`normal_c.vsm`, `normal_l.vsm`, `mesh.vsm`,
   `cluster.vsm`); only routine 36 cuts it, as the RSX always does. Trying the rule for solid and plain models changed no pixel in frames 398 and 428. Other rooms not looked at.
-- **Left:** the sun's warm haze is still too weak at frame 428: dark parts, red, 8 too low of about 96 at 512x448, 13 at 1280x720. It is read from one point of the glow at the sun's place, so small errors count much. Not on the console yet.
+- **Left:** the sun's warm haze is still too weak at frame 428: dark parts, red, 8 too low of about 96 at 512x448, 13 at 1280x720. It is read from one point of the glow at the sun's place, so small errors count much. Solved in the next entry.
+- **Console** (user's OK), the same cutscene at 1280x720: the sky in the windows is bright there too, no freeze. Its frames 398 and 428 are a few frames earlier in the scene than RPCS3's, so the haze cannot be measured from them.
+
+## DATE: 2026-12-30 12:59:37 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the haze as strong as on the PS2
+
+- **How it was found:** the glow's own small pictures from both consoles at the same frame. On the PS2 the aura overwrites them; a changed copy of the hook in `scenes.c` (not kept) set the room's "Feedback Effect" to 0 for that.
+- **Cause:** the haze is as strong as the alpha at the sun, after about 20 passes. Open sky's alpha is 192, kept as 128 here. The passes take the same off both by rounding down, which is more of 128 than of 192, so 1.5 times was not enough.
+  Now 1.5 times plus 24, in `draw()` in `gs.c`; the change in `staticBlur.c` for it is gone. 24 is measured (183 on the PS2, 159 here), not worked out.
+- **The half step** the first small copy took off at larger sizes is gone too: it was set by frames that did not match.
+- **Against four exact PS2 frames** (410, 430, 440, 448; ours 398, 418, 428, 436), middle value of the difference, red: 512x448 0, 1, 0, -1 (before: 0, not measured, -8, -11); 1280x720 1, 2, -4, -2 (before 1, not measured, -13, -13).
+  Each pixel more than 16 off: 9 to 12%, not looked into; the middle values say nothing about those.
+- **PAL check passes**, normal version builds. RPCS3 only; the console has only shown the background so far, not this.

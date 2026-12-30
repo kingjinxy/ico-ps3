@@ -1124,6 +1124,10 @@ static void draw(const Model *model)
         }
     }
     blend(c[4], exact);
+    if (textured && into->page == 0x180 && BITS(tex0, 0, 14) == 0x2A00 && BITS(reg(ALPHA), 0, 8) == 0x48) {
+        /* The glow's haze, as strong as the alpha at the sun. Open sky's is 192, kept as 128 here; its 20 passes take the same off both by rounding down. */
+        c[4][0] *= 1.5f, c[4][1] = 24;
+    }
     if (model) {
         c[4][0] /= 128, c[4][1] /= 128;
     }
@@ -1141,8 +1145,7 @@ static void draw(const Model *model)
     }
     if (half) {
         float across = 0.433f * ACROSS(1024, WIDTH) / 1024, down = 0.433f * PICTURE_H / HEIGHT;
-        /* For the glow half a step less, as the PS2 rounds down: its passes make every bit brighter. For softening see owed. */
-        c[1][0] = 0.25f, c[1][1] = BITS(tex0, 0, 14) == 0x800 ? 0 : 0.5f / 255, c[3][0] = across, c[3][1] = down, c[3][2] = -across, c[3][3] = -down;
+        c[1][0] = 0.25f, c[3][0] = across, c[3][1] = down, c[3][2] = -across, c[3][3] = -down;
     } else if (paste > 2) {
         c[4][0] = c[4][1] = c[4][2] = paste == 3, c[4][3] = 1;
         c[3][0] = paste == 3 ? 0.5f / 255 : 0; /* what the PS2 loses in smoothing */

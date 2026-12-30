@@ -1074,11 +1074,6 @@ void makeFullScreenFlareAfter(int mode)
                                        (col->f[2] - 128) * (col->f[3] * rate) / 128,
                                        col->f[3] + 128};
 
-#ifdef TARGET_PS3
-                /* the open sky's alpha 192, which the glow's buffers carry to here, is kept as
-                   128 (gs.c) */
-                cc[3] = cc[3] * 3 / 2;
-#endif
                 gif_SetAlpha(1, 5, 0);
                 gif_SpriteSensitiveOrg(eyeTintRect, 0, &d, cc, 1);
             }
