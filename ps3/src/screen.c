@@ -125,7 +125,7 @@ static void start(void)
     shown = local(PICTURE_W * SHOWN_H * 4, &shownAt);
     local(tvWidth * SHOWN * 4, &wideAt);
     startDepth();
-    shrinkAt = program(shrink_fp);
+    shrinkAt = program(SMALLER ? tint_fp : shrink_fp);
     movieAt = program(movie_fp);
     cubicAt = program(cubic_fp);
     write(1, s, sprintf(s, "screen: %dx%d\n", tvWidth, tvHeight));
@@ -432,14 +432,14 @@ void screenShrink(int red, int green, int blue)
         float at[4] = {2 * x - 1, 1 - 2 * y, 0, 1};
 
         for (j = 0; j < 4; j++) { /* the pixel, its right neighbour, and both a line below */
-            float uv[4] = {x + (j & 1) / (float)PICTURE_W, y + ((j >> 1) - 0.5f) / PICTURE_H, 0, 1};
+            float uv[4] = {x + (j & 1) / (float)PICTURE_W, y + (SMALLER ? 0 : (j >> 1) - 0.5f) / PICTURE_H, 0, 1};
             memcpy(corners[turn][i][1 + j], uv, sizeof uv);
         }
         memcpy(corners[turn][i][0], at, sizeof at);
         memcpy(corners[turn][i][5], numbers, sizeof numbers);
         memcpy(corners[turn][i][6], tint, sizeof tint);
     }
-    quad(corners[turn], shrink_fp, shrinkAt);
+    quad(corners[turn], SMALLER ? tint_fp : shrink_fp, shrinkAt);
     rsxSetWaitForIdle(rsx);
     rsxFlushBuffer(rsx);
 }

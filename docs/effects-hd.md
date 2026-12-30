@@ -103,3 +103,15 @@ The costs come from different scenes and must not be added up: few frames have t
 blending also reads the picture, so 0.5 or more).
 
 **Done:** motion blur (2026-12-30), 1.4 ms less a frame on the console where it was the SPUs' only layer, 0.8 where softening still goes there; at most 2 of 255 different. Next: softening.
+
+**Motion blur slider (user, 2026-12-30), for later, with the 60 FPS option:**
+
+- 0 to 100%. It sets how long the trail lasts: 100% is as long as on the PS2 and the most there is, 0 is off.
+- Until it is moved, it follows the frame rate: 100% at 30 FPS, 50% at 60, which is the room's own setting for each frame. Once moved, its value counts at both. The screen says so (a warning; its words are open).
+- A screen of its own, made after the game's brightness slider, with a reset button that goes back to following the frame rate.
+- Kept of the last picture each frame: `kept ^ (30 / FPS / s)`, `kept` being the room's setting / 128 and `s` the slider, 1 for 100%. Worked out once a frame for `MotionBlur()`: no cost for the RSX, the same at every size.
+- The exact details are still to be decided with the user.
+
+**Anti-aliasing (user, 2026-12-30), for later:** the PS2's averaging of two lines is not used at 480p, 720p and 1080p. Instead a choice of modern methods, and "off". To compare first: MLAA on the SPUs, FXAA on the RSX, 2x MSAA.
+
+**Dark rooms:** each layer that rounds to nearest instead of down adds about 0.5 of 255. In the first room (12.5 on average, 14.0 without the PS2's rounding) that can be seen, so softening should take off that half again.

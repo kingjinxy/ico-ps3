@@ -2059,3 +2059,13 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   there. Now the texture is read by texels (`GCM_TEXTURE_FORMAT_UNRM`), without that number.
 - **Checked on the console** (user's OK, one minute of session 2): at most 2 of 255 different now (0.5 on average, brighter), no pattern along edges, the same speed (1.4 ms less in the title's scene).
 - **Left:** softening the same way. The other pixel programs also multiply by 1/height; they aim at the middle of a texel, so a third of one does no harm at 720 lines, but it could at 1080.
+
+## DATE: 2026-12-30 08:39:58 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: 1280x720 no longer averages lines
+
+- **Found:** `screenShrink()` makes one line of two, as the PS2 does to show 448 lines as 224. At 1280x720 it still mixed each line with one next to it, though nothing gets smaller. All of the shown picture was softer, and the
+  motion blur, which reads it, too.
+- **Decided (user):** no such averaging at 480p, 720p and 1080p: on the PS2 it served 240 lines without flicker, with smoother edges as a gain. Instead a choice of modern anti-aliasing later, and none at all as one of the choices.
+- **Now** at larger sizes `tint.fp` reads each pixel once and applies the room's tint. RPCS3, frame 1210: each shown pixel is one drawn pixel times the tint. 512x448 is as before.
+- **Left:** its time on the console (2.4 ms before). 512x448 still shows 224 lines; showing all 448 on 480p TVs is not built.
