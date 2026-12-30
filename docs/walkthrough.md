@@ -1929,3 +1929,19 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Left in scene 5:** the RSX needs 32 ms in the middle, 36 at the 95% mark, and a frame has 33.3. The other rooms: below.
 - **Movie mode, all 119 scenes on the PS3** (54 minutes, to the end): 29.6 FPS instead of 29.3, 1.3% late instead of 2.2%, the game's part 15.5 ms instead of 20.2 (medians). Table and what is left in `docs/cutscenes.md`.
 - **Left:** room 47 (the game's part, in stretches; profile it), rooms 19 and 31 (the RSX).
+- **Room 47, the slow stretch (300 frames of the room's first visit):** lightning. `DrawLightning2` and what it calls appear only there. It makes about 40 small calls to the math library for each step of a bolt, each
+  loading what the one before stored.
+- **A fault in the profiler, fixed:** it dropped all looks at addresses from 0x300000 on, where all functions' entries lie, so the time from each call until something it calls returns was missing (half of the looks in this stretch). The
+  shares above for room 4 are therefore not exact; that room's times before and after are measured by themselves and stand. `PROFILE=ROOM` now counts one room, a file for each 300 frames.
+- **The profile of room 47 again with the fix:** in the slow stretch the game waits only 25%; a bit over half of the rest is lightning, spread over the math library's calls (`sceVu0ScaleVectorXYZ` 9%, `sceVu0Normalize` 6%, ...),
+  `DrawLightning2` itself (10%) and `set_vertex` (3%).
+- **Lightning, first try: slower.** Five functions in `ps3/src/vu0game.c` (`vu0Lightning...`) each do one chain of those calls with all numbers in registers. On the PS3 the game's part in the slow stretch rose from 34 to 39 ms
+  to 40 to 44. Each number was checked by itself for being tiny, and GCC turned the comparisons into numbers (`mfocrf`, 40 times in one function), which is very slow on the Cell.
+- **Second try:** the smallest number on the way is kept (`fsel`) and compared once at the end; the matrices are checked once a bolt. When a number is tiny nothing is stored and the original calls do that part. The
+  division by w stays in the game's file, as it rounds to nearest. `clip()`, which the whole game uses, had the same six comparisons; a point inside now takes the short way.
+- **Side by side on the PS3,** a small program with 300 random bolts, best of 8, cycles for each two vertices sent: 19,692 before, 22,516 the first try, 11,698 the second; the packets are the same.
+- **Checked on the PC,** rounding toward zero: `DrawLightning2` of before and after with the real math code, 400,000 random bolts: every packet and the random number after it are the same. Five faults put in on purpose
+  (in the first version) all showed, down to one last digit. PAL check passes.
+- **Room 47 on the PS3 with it** (the ending's first visit, 1,449 frames): 29.4 FPS instead of 26.1, 44 late frames instead of 214. In the lightning the game's part takes 27 ms instead of 39, then 25 instead of 34.
+  The late frames left there have the RSX at about 31 ms or come from loading.
+- **Left:** rooms 19 and 31 (the RSX); the whole movie mode with this.

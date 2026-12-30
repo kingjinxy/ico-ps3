@@ -52,6 +52,10 @@ typedef struct {
 /* the GIFtag that opened the current strip, whose NLOOP close_strip fills */
 static char *stripTag; /* derived name */
 
+#ifdef TARGET_PS3
+static int plain; /* do the matrices allow the short way? see vu0game.h */
+#endif
+
 /* vertices set since the draw began */
 static int vtxCount; /* derived name */
 
@@ -120,6 +124,34 @@ static void set_vertex(LightningVtx *dir, LightningVtx *pos, float u, int *col, 
     float q;
     int i;
     int restrip = 1; /* local debug switch, see the reopen below */
+#ifdef TARGET_PS3 /* both ends before the packet, as reading back what was just stored stalls the PPU */
+    LightningVtx pts[2], ts[2], xyzs[2];
+    float qs[2];
+    int flags[2];
+
+    if (!plain || !vu0LightningEnds(pts, flags, matrixptr, pos, dir, half)) {
+        apply_matrix_w1(&v, matrixptr + 0x80, pos);
+        sceVu0OuterProduct(&n, &v, dir);
+        n.f[2] = 0.0f;
+        sceVu0Normalize(&n, &n);
+        sceVu0ScaleVectorXYZ(&n, &n, half);
+        sceVu0SubVector(&e[0], &v, &n);
+        sceVu0AddVector(&e[1], &v, &n);
+        for (i = 0; i < 2; i++) {
+            apply_matrix_w1(&pts[i], matrixptr + 0xC0, &e[i]);
+            apply_matrix_w1(&clip, matrixptr + 0x1C0, &e[i]);
+            flags[i] = clip_flags(&clip);
+        }
+    }
+    for (i = 0; i < 2; i++) {
+        qs[i] = 1.0f / pts[i].f[3];
+        if (!plain || !vu0LightningScreen(&xyzs[i], &ts[i], &pts[i], (float)i, u, qs[i])) {
+            sceVu0ScaleVectorXYZ(&pts[i], &pts[i], qs[i]);
+            sceVu0ScaleVectorXYZ(&ts[i], &uv[i], qs[i]);
+            sceVu0FTOI4Vector(&xyzs[i], &pts[i]);
+        }
+    }
+#else
 
     apply_matrix_w1(&v, matrixptr + 0x80, pos);
     sceVu0OuterProduct(&n, &v, dir);
@@ -128,8 +160,14 @@ static void set_vertex(LightningVtx *dir, LightningVtx *pos, float u, int *col, 
     sceVu0ScaleVectorXYZ(&n, &n, half);
     sceVu0SubVector(&e[0], &v, &n);
     sceVu0AddVector(&e[1], &v, &n);
+#endif
 
     for (i = 0; i < 2; i++) {
+#ifdef TARGET_PS3
+        q = qs[i], t.i[0] = ts[i].i[0], t.i[1] = ts[i].i[1];
+        xyz.i[0] = xyzs[i].i[0], xyz.i[1] = xyzs[i].i[1], xyz.i[2] = xyzs[i].i[2];
+        if (flags[i] & 0x3FFFF) {
+#else
         apply_matrix_w1(&pt, matrixptr + 0xC0, &e[i]);
         q = 1.0f / pt.f[3];
         sceVu0ScaleVectorXYZ(&pt, &pt, q);
@@ -137,6 +175,7 @@ static void set_vertex(LightningVtx *dir, LightningVtx *pos, float u, int *col, 
         sceVu0FTOI4Vector(&xyz, &pt);
         apply_matrix_w1(&clip, matrixptr + 0x1C0, &e[i]);
         if (clip_flags(&clip) & 0x3FFFF) {
+#endif
             stripOn = 0;
         } else if (stripOn == 0 && vtxCount >= 2) {
             close_strip();
@@ -359,6 +398,9 @@ void DrawLightning2(int num, LightningVtx *v, LightningColor *col, float stepMin
             sceVu0MulMatrix(m[i], &w[i], catmullRom);
         }
     }
+#ifdef TARGET_PS3
+    plain = vu0LightningStart(matrixptr, m, num - 1);
+#endif
     sceVu0CopyVector(&cur, &v[0]);
     sceVu0ITOF0Vector(&ccol, col);
     last = (float)(num - 1);
@@ -379,12 +421,17 @@ void DrawLightning2(int num, LightningVtx *v, LightningColor *col, float stepMin
         tmp.f[2] = 1.0f;
         tmp.f[3] = 0.0f;
         dv = tmp;
+#ifdef TARGET_PS3 /* here and below: the same in one go */
+        if (!plain || !vu0LightningFrame(&dir, &a, &b, m[seg], 3.0f * f * f, 2.0f * f))
+#endif
+        {
         sceVu0ApplyMatrix(&dir, m[seg], &dv);
         sceVu0Normalize(&dir, &dir);
         sceVu0ScaleVectorXYZ(&tmp, &a, sceVu0InnerProduct(&dir, &a));
         sceVu0SubVector(&a, &a, &tmp);
         sceVu0Normalize(&a, &a);
         sceVu0OuterProduct(&b, &dir, &a);
+        }
         s += random_range(stepMin, stepMax) / _GetLength(&v[seg + 1], &v[seg]);
         seg = (int)s;
         f = s - (float)seg;
@@ -401,7 +448,9 @@ void DrawLightning2(int num, LightningVtx *v, LightningColor *col, float stepMin
             done = 1;
         } else {
             basis = (LightningVtx){{f * f * f, f * f, f, 1.0f}};
+#ifndef TARGET_PS3
             sceVu0ApplyMatrix(&pos, m[seg], &basis);
+#endif
             d = random_sign(random_range(swayStepMin, swayStepMax));
             if (__builtin_fabsf(sway + d) > swayLimit) {
                 d = -d;
@@ -410,11 +459,26 @@ void DrawLightning2(int num, LightningVtx *v, LightningColor *col, float stepMin
             amp = sway * sc;
             ang +=
                 random_sign(random_range(degrees_to_radians(turnMin), degrees_to_radians(turnMax)));
+#ifdef TARGET_PS3
+            sa.f[0] = GetTableCos((short)(ang * 10430.378f)) * amp;
+            sb.f[0] = GetTableSin((short)(ang * 10430.378f)) * amp;
+            if (!plain || !vu0LightningPoint(&q, m[seg], f * f * f, f * f, f, &a, sa.f[0], &b, sb.f[0]))
+#endif
+            {
+#ifdef TARGET_PS3
+            sceVu0ApplyMatrix(&pos, m[seg], &basis);
+#endif
             sceVu0ScaleVectorXYZ(&sa, &a, GetTableCos((short)(ang * 10430.378f)) * amp);
             sceVu0ScaleVectorXYZ(&sb, &b, GetTableSin((short)(ang * 10430.378f)) * amp);
             sceVu0AddVector(&q, &pos, &sa);
             sceVu0AddVector(&q, &q, &sb);
+            }
         }
+#ifdef TARGET_PS3
+        d = plain ? vu0LightningSide(&out, &prev, &delta, &q, &cur, first, matrixptr + 0x80) : -1.0f;
+        if (d < 0.0f)
+#endif
+        {
         sceVu0SubVector(&delta, &q, &cur);
         sceVu0Normalize(&nrm, &delta);
         if (first) {
@@ -424,11 +488,19 @@ void DrawLightning2(int num, LightningVtx *v, LightningColor *col, float stepMin
         sceVu0ScaleVectorXYZ(&avg, &avg, 0.5f);
         sceVu0CopyVector(&prev, &nrm);
         apply_m34(&out, matrixptr + 0x80, &avg);
+#ifdef TARGET_PS3
+        d = _GetNorm(&delta);
+#endif
+        }
         sceVu0ScaleVectorXYZ(&ccol2, &ccol, sc * (1.0f - half) + half);
         sceVu0FTOI0Vector(&icol, &ccol2);
         wd = (sc * wb + wa) * (1.0f - _GetRandom() * half);
         set_vertex(&out, &cur, u, icol.i, wd);
+#ifdef TARGET_PS3
+        nu = u + d / texLen;
+#else
         nu = u + _GetNorm(&delta) / texLen;
+#endif
         if (2048.0f <= nu * 32.0f) {
             ui = (int)u;
             ni = (int)nu;

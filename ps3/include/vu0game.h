@@ -37,6 +37,15 @@ float vu0QuatDot(const void *a, const void *b);
 void vu0QuatMul(void *dst, const void *a, const void *b);
 void vu0QuatToRotation(void *dst, const void *q); /* three rows */
 
+/* lightning.c's chains of math library calls, each as one function that keeps its numbers in registers. They return 0 (the last one -1), with
+ * nothing stored, when a number is tiny: then the calls themselves must do it. */
+int vu0LightningStart(const char *matrices, const void *m, int segments); /* 0: tiny numbers in the matrices, use none of these */
+int vu0LightningFrame(void *dir, void *a, void *b, const void *m, float x, float y);
+int vu0LightningPoint(void *q, const void *m, float x, float y, float f, const void *a, float sa, const void *b, float sb);
+float vu0LightningSide(void *out, void *prev, void *delta, const void *q, const void *cur, int first, const void *m); /* delta's length */
+int vu0LightningEnds(void *pt, int *flags, const char *matrices, const void *pos, const void *dir, float half);
+int vu0LightningScreen(void *xyz, void *st, const void *pt, float s, float t, float q);
+
 void vu0SetRandom(float seed); /* the random number register, from the bits of seed */
 
 /* Shadow.c's strip of six projected vertices, which the VU0 registers hold from edge to edge */

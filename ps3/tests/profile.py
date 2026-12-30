@@ -16,7 +16,9 @@ for l in subprocess.run(["nm", ELF], capture_output=True, text=True).stdout.spli
 code = sorted((struct.unpack_from(">Q", elf, a - at + off)[0], n) for a, n in names.items())
 time = collections.Counter()
 for i, n in enumerate(seen):
-    if n:
+    if n and not i:
+        time["(outside the counted addresses)"] += n
+    elif n:
         k = bisect.bisect(code, (4 * i, "~")) - 1
         time[names.get(4 * i) or (code[k][1] if k >= 0 and 4 * i < at else "?")] += n
 total = sum(time.values())

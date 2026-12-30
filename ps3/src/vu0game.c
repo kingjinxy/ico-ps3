@@ -60,12 +60,20 @@ void vu0RotTransYXZ(const void *t, float cx, float sx, float cy, float sy, float
 
 static unsigned int clipFlags; /* vi18 */
 
+/* no "f = (x > w) | ...": the PPU is very slow at turning a comparison into a number (mfocrf) */
 static int clip(Vec v, float w)
 {
-    int f;
-    w = flush(__builtin_fabsf(w));
-    f = (flush(v.x) > w) | (flush(v.x) < -w) << 1 | (flush(v.y) > w) << 2 | (flush(v.y) < -w) << 3 |
-        (flush(v.z) > w) << 4 | (flush(v.z) < -w) << 5;
+    int f = 0;
+    w = __builtin_fabsf(w);
+    if (!(__builtin_fabsf(v.x) <= w && __builtin_fabsf(v.y) <= w && __builtin_fabsf(v.z) <= w)) {
+        w = flush(w), v.x = flush(v.x), v.y = flush(v.y), v.z = flush(v.z);
+        if (v.x > w) f = 1;
+        if (v.x < -w) f |= 2;
+        if (v.y > w) f |= 4;
+        if (v.y < -w) f |= 8;
+        if (v.z > w) f |= 16;
+        if (v.z < -w) f |= 32;
+    }
     clipFlags = (clipFlags << 6 | f) & 0xFFFFFF;
     return clipFlags;
 }
@@ -341,4 +349,137 @@ void vu0VolumeVerts(void *dst)
         Vec v = volume.v[vertexAt(i)];
         d[0] = (int)(v.x * 16.0f), d[1] = (int)(v.y * 16.0f), d[2] = (int)(v.z * 16.0f), d[3] = (int)(v.w * 16.0f);
     }
+}
+
+/*
+ * Lightning: the plain (z = 0) arithmetic of the math library's functions one after the other, as each of them takes it when its inputs are at least
+ * 2^-50 (or 0, but that is left to them) and not infinite. The smallest number on the way is looked at once, at the end, as each comparison costs
+ * much; infinite ones or "not a number" always reach the results.
+ */
+#ifdef __PPC__
+INLINE float least(float m, float x)
+{
+    x = __builtin_fabsf(x);
+    __asm__("fsel %0,%1,%2,%3" : "=f"(m) : "f"(m - x), "f"(x), "f"(m)); /* m - x >= 0 ? x : m */
+    return m;
+}
+#else
+INLINE float least(float m, float x)
+{
+    x = __builtin_fabsf(x);
+    return m - x >= 0.0f ? x : m;
+}
+#endif
+
+#define LEAST3(m, v) least(least(least(m, (v).x), (v).y), (v).z)
+#define SMALL 8.8817842e-16f /* 2^-50 */
+#define FAILS(m, v) __builtin_expect(!((m) >= SMALL) || !(__builtin_fabsf((v).x) + __builtin_fabsf((v).y) + __builtin_fabsf((v).z) <= __FLT_MAX__), 0)
+
+INLINE float lengthOf(Vec v)
+{
+    return __builtin_sqrtf(dot3(v, v, 0));
+}
+
+INLINE Vec over(Vec v, float length)
+{
+    float q = 1.0f / length;
+    return vec(v.x * q, v.y * q, v.z * q, 0.0f);
+}
+
+/* for all of a bolt: are the matrices without tiny numbers? */
+int vu0LightningStart(const char *matrices, const void *m, int segments)
+{
+    int tiny = tinyMtx(matrices + 0x80) | tinyMtx(matrices + 0xC0) | tinyMtx(matrices + 0x1C0);
+    for (; segments > 0; segments--, m = (const char *)m + 64) {
+        tiny |= tinyMtx(m);
+    }
+    return !tiny;
+}
+
+/* dir = m * (x, y, 1, 0) normalized; a made square to it and normalized; b = dir x a */
+int vu0LightningFrame(void *dir, void *a, void *b, const void *m, float x, float y)
+{
+    Vec d, u = load(a), along;
+    float k, low = least(least(__builtin_fabsf(x), y), 1.0f);
+    d = applyWith(loadM(m), vec(x, y, 1.0f, 0.0f), 0), low = LEAST3(low, d);
+    d = over(d, lengthOf(d)), low = LEAST3(low, d), low = LEAST3(low, u);
+    k = dot3(d, u, 0), low = least(low, k);
+    along = scale3(u, k, 0), low = LEAST3(low, along);
+    u = sub(u, along, 0), low = LEAST3(low, u);
+    u = over(u, lengthOf(u)), low = LEAST3(low, u);
+    d.w = 0.0f;
+    if (FAILS(low, u)) return 0;
+    store(dir, d), store(a, u), store(b, cross(d, u, 0));
+    return 1;
+}
+
+/* q = m * (x, y, f, 1) + a * sa + b * sb; the w of a and b is 0 */
+int vu0LightningPoint(void *q, const void *m, float x, float y, float f, const void *a, float sa, const void *b, float sb)
+{
+    Vec v, u = load(a), w = load(b);
+    float low = least(least(least(least(__builtin_fabsf(x), y), f), sa), sb);
+    low = LEAST3(LEAST3(low, u), w);
+    v = applyWith(loadM(m), vec(x, y, f, 1.0f), 0), u = scale3(u, sa, 0), w = scale3(w, sb, 0);
+    low = least(LEAST3(LEAST3(LEAST3(low, v), u), w), v.w);
+    v = add(v, u, 0), low = LEAST3(low, v);
+    v = add(v, w, 0);
+    if (FAILS(low, v) || !(__builtin_fabsf(v.w) <= __FLT_MAX__)) return 0;
+    store(q, v);
+    return 1;
+}
+
+/* delta = q - cur; prev = delta normalized; out = the direction halfway between the old and the new prev, turned by m */
+float vu0LightningSide(void *out, void *prev, void *delta, const void *q, const void *cur, int first, const void *m)
+{
+    const float *f = m;
+    Vec v = load(q), u = load(cur), d, n, h;
+    float length, low = LEAST3(LEAST3(1.0f, v), u);
+    d = sub(v, u, 0), low = LEAST3(low, d);
+    length = lengthOf(d);
+    n = over(d, length), h = first ? n : load(prev);
+    low = LEAST3(LEAST3(low, n), h);
+    h = add(n, h, 0), low = LEAST3(low, h);
+    h = scale3(h, 0.5f, 0);
+    if (FAILS(low, h)) return -1.0f;
+    store(delta, d), store(prev, n);
+    store(out, vec(f[0] * h.x + f[4] * h.y + f[8] * h.z, f[1] * h.x + f[5] * h.y + f[9] * h.z, f[2] * h.x + f[6] * h.y + f[10] * h.z,
+                   f[3] * h.x + f[7] * h.y + f[11] * h.z));
+    return length;
+}
+
+/* The two ends of the strip at pos, half to each side square to dir, transformed (pt), and the clipping flags after each. */
+int vu0LightningEnds(void *pt, int *flags, const char *matrices, const void *pos, const void *dir, float half)
+{
+    Vec v = point(pos), d = load(dir), n, e0, e1, p0, p1, c0, c1;
+    Mtx m = loadM(matrices + 0x80);
+    float low = LEAST3(LEAST3(1.0f, v), d);
+    v = applyWith(m, v, 0), low = LEAST3(low, v);
+    n = cross(v, d, 0), n.z = 0.0f, low = least(least(low, n.x), n.y);
+    n = over(n, lengthOf(n)), low = least(least(low, n.x), n.y);
+    if (half != 0.0f) low = least(low, half); /* 0 at a bolt's end */
+    n = scale3(n, half, 0);
+    if (half != 0.0f) low = least(least(low, n.x), n.y);
+    e0 = sub(v, n, 0), e1 = add(v, n, 0), low = LEAST3(LEAST3(low, e0), e1);
+    e0.w = 1.0f, e1.w = 1.0f;
+    m = loadM(matrices + 0x1C0);
+    c0 = applyWith(m, e0, 0), c1 = applyWith(m, e1, 0);
+    m = loadM(matrices + 0xC0);
+    p0 = applyWith(m, e0, 0), p1 = applyWith(m, e1, 0);
+    if (FAILS(low, e0) || FAILS(low, e1)) return 0;
+    store(pt, p0), store((char *)pt + 16, p1);
+    flags[0] = clip(c0, c0.w), flags[1] = clip(c1, c1.w);
+    return 1;
+}
+
+/* xyz = pt * q with 4 bits of fraction; the texture's place (s, t) times q */
+int vu0LightningScreen(void *xyz, void *st, const void *pt, float s, float t, float q)
+{
+    Vec v = load(pt);
+    int *i = xyz;
+    float *f = st, low = least(LEAST3(1.0f, v), q);
+    v = scale3(v, q, 0);
+    if (FAILS(low, v) || (__builtin_fabsf(t) < SMALL && t != 0.0f)) return 0;
+    i[0] = (int)(v.x * 16.0f), i[1] = (int)(v.y * 16.0f), i[2] = (int)(v.z * 16.0f);
+    f[0] = s * q, f[1] = t * q;
+    return 1;
 }

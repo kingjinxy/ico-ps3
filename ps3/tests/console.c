@@ -657,9 +657,10 @@ int sceneNow(void) { return step == 3 ? scene + 1 : 0; }
 
 #ifdef PROFILE
 /* Which of the game's functions is running: they are compiled to say so when they begin and when they are back in their caller (console.sh), and a thread
- * looks 5000 times a second. One file for each scene, for profile.py. The small functions that are called most look slower than they are. */
+ * looks 5000 times a second. One file for each scene, for profile.py;
+ * with PROFILE=ROOM only that room, a file for each 300 frames (scene * 100 + which) of its last visit. The small functions that are called most look slower than they are. */
 static volatile u32 running; /* a function, or a place in the caller */
-static u32 seen[0x300000 / 4]; /* how often, by address */
+static u32 seen[0x400000 / 4]; /* how often, by address; the first: elsewhere, so the array is too small */
 static u64 game; /* the game's thread, by its r13 (thread-local data); the drawing list, sound and others do not count */
 #define THREAD ({ u64 r; __asm__("mr %0,13" : "=r"(r)); r; })
 void __cyg_profile_func_enter(void *function, void *from) { if (THREAD == game) running = (u32)(u64)function; }
@@ -673,8 +674,8 @@ static void look(void *unused)
 {
     for (;;) {
         u32 at = running;
-        if (step == 3 && current_layout_id == 55 && at < sizeof seen) {
-            seen[at / 4]++;
+        if (step == 3 && current_layout_id == 55) {
+            seen[at < sizeof seen ? at / 4 : 0]++;
         }
         sysUsleep(200);
     }
@@ -682,13 +683,18 @@ static void look(void *unused)
 
 static void profile(void)
 {
-    static int last;
+    static int last, frames;
     static sys_ppu_thread_t id;
+    int now = sceneNow();
+#if PROFILE > 1
+    frames = now && current_layout_id == 55 && stage_no == PROFILE ? frames + 1 : 0;
+    now = frames ? now * 100 + frames / 300 : 0;
+#endif
     if (!id) {
         game = THREAD;
         sysThreadCreate(&id, look, 0, 50, 0x4000, 0, "look");
     }
-    if (last && last != sceneNow()) {
+    if (last && last != now) {
         char name[80];
         s32 f;
         u64 n;
@@ -696,9 +702,11 @@ static void profile(void)
         sysLv2FsOpen(name, SYS_O_WRONLY | SYS_O_CREAT | SYS_O_TRUNC, &f, 0666, 0, 0);
         sysLv2FsWrite(f, seen, sizeof seen, &n);
         sysLv2FsClose(f);
+    }
+    if (last != now) {
         memset(seen, 0, sizeof seen);
     }
-    last = sceneNow();
+    last = now;
 }
 #endif
 
