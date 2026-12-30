@@ -54,13 +54,13 @@ static u8 allPeaks[TEXTURES][PARTS][PARTS];
 static Texture *lastTexture; /* what texture() found last; NULL: a texture was sent or drawn over since */
 static int textureCount;
 static Vertex *vertices, corner[3];
-static u32 verticesAt, programAt[17];
+static u32 verticesAt, programAt[18];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
-static unsigned char *const programs[17] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
-                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp, depth_fp};
+static unsigned char *const programs[18] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
+                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp, depth_fp, paste_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -88,7 +88,7 @@ static u32 spare[12]; /* for whole pictures, taken before the textures fill the 
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp, 11 with fogged.fp; does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp, 11 with fogged.fp, 15 with paste.fp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -530,7 +530,7 @@ static void blend(float *factor, int exact)
     rsxSetBlendEquation(rsx, src < 0 && D != 0 ? GCM_FUNC_REVERSE_SUBTRACT : GCM_FUNC_ADD, GCM_FUNC_ADD);
 }
 
-enum { LAYER = 13 }; /* layer.fp: programs[LAYER + 2] */
+enum { LAYER = 13, PASTE = 15 }; /* layer.fp: programs[LAYER + 2]; paste.fp */
 
 static void mode(int model)
 {
@@ -884,6 +884,17 @@ static int shadowParts(int first, const int *place, int repeats)
     return 1;
 }
 
+/* motion blur (staticBlur.c), the picture shown last over this one, larger than on the PS2: the RSX smooths and blends it by itself. It rounds to nearest, not
+ * down: at most about 1 of 255 different. */
+static int trails(int count)
+{
+    u64 tex0 = reg(TEX0);
+
+    return SMALLER && count == 4 && BITS(regs[PRIM], 0, 3) == 6 && BITS(regs[PRIM], 4, 1) && BITS(regs[PRIM], 6, 1) && BITS(reg(ALPHA), 0, 8) == 0x64
+        && BITS(reg(ALPHA), 32, 8) <= 128 && !(reg(TEST) & 0x4001) && BITS(tex0, 0, 14) == 0 && BITS(tex0, 20, 6) == 1 && BITS(regs[TEXA], 0, 8) == 128
+        && !BITS(regs[TEXA], 15, 1) && BITS(reg(TEX1), 5, 1) && !(reg(CLAMP) & 10) && *(u32 *)recent[0].color == 0x80808080 && !(regs[PABE] & 1);
+}
+
 static void draw(const Model *model)
 {
     static const u32 alphaTests[8] = {GCM_NEVER, GCM_ALWAYS, GCM_LESS, GCM_LEQUAL, GCM_EQUAL, GCM_GEQUAL, GCM_GREATER, GCM_NOTEQUAL};
@@ -896,7 +907,8 @@ static void draw(const Model *model)
     int body = model && model->perVertex >= 5, bonesTo = 27, over = runsOver(), counts = over && counting;
     /* alpha 0 over the picture (ALPHA 0x44): only the picture's alpha changes, which the RSX does alone */
     int nothing = !model && !textured && !alphas && BITS(reg(ALPHA), 0, 8) == 0x44 && !BITS(test, 14, 1);
-    int exact = !nothing && exactly(!!model), way = counts ? 7 : model ? 1 + body : !textured ? 4 + exact : !exact ? 0 : BITS(reg(TEX1), 5, 1) ? 3 : 6;
+    int trail = !model && !over && trails(used - first), exact = !nothing && !trail && exactly(!!model);
+    int way = counts ? 7 : trail ? PASTE : model ? 1 + body : !textured ? 4 + exact : !exact ? 0 : BITS(reg(TEX1), 5, 1) ? 3 : 6;
     /* Shadow.c lays its picture over the game's: pixels with alpha 0 stay as they are */
     int shadow = exact && textured && BITS(test, 0, 16) == 0x400D && BITS(reg(ALPHA), 0, 8) == 0x44, together = 0, even = 0, place[4];
     gcmTexture *t = plain, *copy;
@@ -943,7 +955,7 @@ static void draw(const Model *model)
     }
     effectsFlush();
     way = evenly ? 8 : fogs ? 11 : way;
-    mark((way == 8 ? 5 : fogs ? 6 : way) | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6 | blended << 7, model ? 0 : used - first);
+    mark((way == 8 ? 5 : fogs ? 6 : trail ? 7 : way) | (BITS(frame, 16, 6) * 64 != WIDTH) << 3 | over << 4 | (!model && wide) << 5 | shadow << 6 | blended << 7, model ? 0 : used - first);
     if (textured) {
         if (!(t = fogs ? fog(tex0, &colors) : texture(tex0))) {
             return;
@@ -1104,7 +1116,10 @@ static void draw(const Model *model)
         c[1][3] = 1 / 256.0f;
         c[4][0] = a * c[4][0] + c[4][1], c[4][1] = 1 / 256.0f, c[4][3] = a / 128;
     }
-    if (way == 8) {
+    if (trail) {
+        t->format |= GCM_TEXTURE_FORMAT_UNRM; /* see paste.fp; a drawn picture's is made anew each time */
+        rsxSetBlendFunc(rsx, GCM_CONSTANT_ALPHA, GCM_ONE_MINUS_CONSTANT_ALPHA, GCM_ONE, GCM_ZERO); /* paste.fp does not multiply */
+    } else if (way == 8) {
         const u8 *color = recent[0].color;
         float a = color[3] / 128.0f, new[4][4] = {{0.5f, -0.5f, 1 / 256.0f, 0}, {color[0] * a + 1 / 256.0f, color[1] * a + 1 / 256.0f, color[2] * a + 1 / 256.0f, 1 - a},
                                                   {255, 0.5f, 1 / 255.0f, 1 / 128.0f}, {a, 0, 0, 0}};
@@ -1128,6 +1143,9 @@ static void draw(const Model *model)
         rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX2 + i, c[i]);
     }
     setTexture(0, t);
+    if (trail) {
+        rsxTextureFilter(rsx, 0, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+    }
     if (model && textured) {
         static const u8 filters[6] = {GCM_TEXTURE_NEAREST, GCM_TEXTURE_LINEAR, GCM_TEXTURE_NEAREST_MIPMAP_NEAREST, GCM_TEXTURE_NEAREST_MIPMAP_LINEAR,
                                       GCM_TEXTURE_LINEAR_MIPMAP_NEAREST, GCM_TEXTURE_LINEAR_MIPMAP_LINEAR};

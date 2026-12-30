@@ -1,7 +1,7 @@
 # Effects that were cheap on the PS2, at 1280x720
 
 An audit from 2026-12-29 (user), for `docs/720p.md`: which effects cost the PS2 little but the RSX much, and what the RSX or the SPUs can do instead. Made from the game's source, our drawing
-code and older measurements; **nothing here is built, and every gain is an estimate until measured on the console.**
+code and older measurements; **every gain is an estimate until measured on the console; what is built is listed at the end.**
 
 ## In short
 
@@ -101,4 +101,5 @@ Largest and simplest first. After each: a replay for the times, and the comparis
 
 The costs come from different scenes and must not be added up: few frames have them all. The guesses rest on the RSX's limits (8 pixels a cycle at 500 MHz, so 0.23 ms for a full 720p layer at the very best;
 blending also reads the picture, so 0.5 or more).
-Step 1's first part to try is motion blur: every room has it, it is one layer, and it shows at once whether the guess holds.
+
+**Done:** motion blur (2026-12-30), 1.4 ms less a frame on the console where it was the SPUs' only layer, 0.8 where softening still goes there; at most 2 of 255 different. Next: softening.

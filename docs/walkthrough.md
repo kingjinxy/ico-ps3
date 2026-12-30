@@ -2045,3 +2045,17 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Result:** most of the cost is copying the PS2's rounding. Large layers go to the RSX's own smoothing and blending, the glow (20 passes, too bright if rounded to nearest) to the SPUs. All rooms use motion blur, fog and shadows,
   25 the glow, 27 the softening, none the depth blur.
 - **Left:** everything in its list, motion blur first. The gains are guesses until measured.
+
+## DATE: 2026-12-30 07:22:09 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: motion blur by the RSX itself, at larger sizes
+
+- **At 1280x720** motion blur no longer goes to the SPUs: `paste.fp` reads the last shown picture once, smoothed by the RSX, which blends it by a constant (`trails()` in `gs.c`). At 512x448 nothing changes.
+- **RPCS3**, session 2's input to frame 1210, old and new way: the same game state in all 1,274 frames logged by both; the picture 0.42 of 255 brighter on average, at most 3 different.
+- **First try was wrong:** nearly white, as the short program did not multiply by the blend factor, which the others do themselves. Now the RSX's blend does it.
+- **Console** (user's OK), session 2 at 1280x720, old and new way: the same game state in all 13,724 frames. RSX, 4,119 timed frames, median: 32.6 and 31.3 ms; over 33.3 ms 41% and 38%. 1.4 ms less where motion blur was
+  the SPUs' only layer, 0.8 where softening still goes there (3.6 ms of the SPUs left in those frames). The title's scene: 46.2 and 44.8 ms.
+- **Only on the console** the pictures differ by up to 31 of 255, along level edges, more towards the bottom: the last picture is read up to about a third of a line too low. Probably 1/height, a number for each pixel, is less exact
+  there. Now the texture is read by texels (`GCM_TEXTURE_FORMAT_UNRM`), without that number.
+- **Checked on the console** (user's OK, one minute of session 2): at most 2 of 255 different now (0.5 on average, brighter), no pattern along edges, the same speed (1.4 ms less in the title's scene).
+- **Left:** softening the same way. The other pixel programs also multiply by 1/height; they aim at the middle of a texel, so a third of one does no harm at 720 lines, but it could at 1080.
