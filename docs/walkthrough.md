@@ -2216,3 +2216,17 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Pictures**, new against before: title 0.1 of 255 on average, 0.09% of pixels more than 8 off, single ones at the edges of leaves (as in RPCS3). Frames 10342 and 13606 within 5. Room 40 (12100, 12180) 1.0 and 0.5 darker. The film
   grain, now taken off as on the PS2, made that room 0.8 darker in RPCS3, so it explains at least most of it; not taken apart on the console.
 - **Left:** room 42 and the title are still the slowest. The haze was not checked here: no saved picture shows it.
+
+## DATE: 2026-12-30 15:43:33 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: room 42, the haze under a fade, and the aura without the SPUs
+
+- **The timed frames of room 42 fell into a fade** (5853 to 5860), so they do not show why its usual frames are slow (32 ms, 41 at first). That needs other timed frames on the console.
+- **Error found at every size:** when a fade begins, the game draws a faint white haze (alpha 7) and the black fade in one go. Our exact way copies the picture once for both, so the fade did not see the haze: it was gone during every fade,
+  about 14 of 255 darker at frame 6340. Now each is drawn alone (`kick()` in `gs.c`), which also saves about 3 ms in those frames (estimate).
+- **The aura** ("Feedback Effect" 2) is laid over the picture in every usual frame of rooms 3, 40, 42, 43 and 45, though nothing of it was to be seen in eight moments looked at. It cannot be left out, as characters are drawn into its picture.
+  At larger sizes the RSX now does it itself (`pastes()`, 5) instead of the SPUs (2.5 ms). With the aura made visible for a test: 0.1 of 255 from the exact way on average, at most 4.
+- **The one-colour haze** (1.4 ms, nearly every room) no longer copies the picture first at larger sizes; the rounding is taken off in the last step. 0.1 on average, 0.5 during a fade.
+- **Finer textures can be brighter (1280x720, known difference, undecided):** room 43, frame 6340: the picture 50.7 on average, 46.4 at 512x448; the floor and a rock 14 and 17% brighter, grass not. The smaller sizes of those textures are
+  darker, and solid models take finer ones at larger pictures. With the PS2's choice of size: 46.9. All layers over the picture agree. Other rooms not looked at for this.
+- RPCS3 only; the gains are not measured yet. 512x448 keeps the exact ways and has the fade fixed too. Normal version builds. No change under `ico2/`.

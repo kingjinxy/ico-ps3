@@ -433,13 +433,19 @@ static int replaces(void)
     return !BITS(regs[PRIM], 4, 1) && BITS(reg(ALPHA), 0, 8) == 0x64 && BITS(reg(ALPHA), 32, 8) == 128 && !BITS(reg(TEST), 14, 1);
 }
 
+/* one colour over the picture, larger than on the PS2: the RSX blends it, and what the PS2 loses by rounding down is taken off in the last step */
+static int hazes(void)
+{
+    return SMALLER && !BITS(regs[PRIM], 4, 1) && BITS(regs[PRIM], 6, 1) && BITS(regs[PRIM], 0, 3) == 6 && BITS(reg(ALPHA), 0, 8) == 0x44 && !BITS(reg(TEST), 14, 1);
+}
+
 /* must exact.fp do the blend? What the RSX cannot do, and large sprites that mix with the picture: there its rounding would show */
 static int exactly(int model)
 {
     u64 a = reg(ALPHA);
     int mixes = BITS(a, 0, 2) == 1 || BITS(a, 2, 2) == 1;
 
-    return !model && !replaces() && BITS(regs[PRIM], 6, 1) && BITS(a, 6, 2) == 1 && BITS(regs[PRIM], 0, 3) == 6
+    return !model && !replaces() && !hazes() && BITS(regs[PRIM], 6, 1) && BITS(a, 6, 2) == 1 && BITS(regs[PRIM], 0, 3) == 6
         && (BITS(reg(TEST), 14, 1) || BITS(a, 4, 2) == 1 || (mixes && area > WIDTH * HEIGHT / 8));
 }
 
@@ -890,7 +896,7 @@ static int shadowParts(int first, const int *place, int repeats)
 
 /* Layers over the picture, larger than on the PS2, that the RSX smooths and blends by itself: motion blur (staticBlur.c), the picture shown last, and
  * softening (gsb_antiAlias), its copies of 256 and 128 pixels. 1: they are stored with alpha 128, 2: with the texture's. The glow (staticBlur.c), 3: added to the
- * picture, 4: the picture's alpha without its colours, for what glows */
+ * picture, 4: the picture's alpha without its colours, for what glows. 5: the aura (staticBlur.c), blended by its own alpha */
 static int pastes(int count)
 {
     u64 tex0 = reg(TEX0);
@@ -904,6 +910,10 @@ static int pastes(int count)
         }
         if (!BITS(regs[PRIM], 6, 1) && BITS(reg(FRAME), 0, 9) == 0x170 && place == 0x800 && size == (8 | 9 << 12 | 9 << 16) && *(u32 *)recent[0].color == 128) {
             return 4;
+        }
+        if (BITS(regs[PRIM], 6, 1) && BITS(reg(ALPHA), 0, 8) == 0x44 && BITS(reg(FRAME), 0, 9) == 0x40 && place == 0x3F00 && !(regs[PABE] & 1) && !(reg(TEST) & 1)
+            && size == (2 | 7 << 12 | 7 << 16) && recent[0].color[3] == 128) {
+            return 5;
         }
     }
 
@@ -954,6 +964,9 @@ static void draw(const Model *model)
     gcmTexture *colors = NULL;
     int blended = model && BITS(regs[PRIM], 6, 1), wide = area > WIDTH * HEIGHT / 8, whole = area >= WIDTH * HEIGHT, front = sidesDrawn, lastBack = backsDrawn;
     fine = fine && !model && BITS(regs[PRIM], 0, 3) == 6;
+    if (!model && hazes() && !nothing && whole && BITS(frame, 0, 9) == 0x40) {
+        owed += 0.5f;
+    }
     drawn = used, sidesDrawn = sidesUsed, backsDrawn = backs;
     area = alphas = 0;
     if (first == used && front == sidesUsed && lastBack == backs && !model) {
@@ -1187,6 +1200,12 @@ static void draw(const Model *model)
     if (half) {
         float across = 0.433f * ACROSS(1024, WIDTH) / 1024, down = 0.433f * PICTURE_H / HEIGHT;
         c[1][0] = 0.25f, c[3][0] = across, c[3][1] = down, c[3][2] = -across, c[3][3] = -down;
+    } else if (paste == 5) {
+        for (i = 0; i < 3; i++) {
+            c[4][i] = recent[0].color[i] / 128.0f;
+        }
+        c[4][3] = 1, c[3][0] = 1 / 255.0f; /* taken off: half a step for the colour, half for smoothing */
+        rsxSetBlendFunc(rsx, GCM_SRC_ALPHA, GCM_ONE_MINUS_SRC_ALPHA, GCM_ONE, GCM_ZERO);
     } else if (paste > 2) {
         c[4][0] = c[4][1] = c[4][2] = paste == 3, c[4][3] = 1;
         c[3][0] = paste == 3 ? 0.5f / 255 : 0; /* what the PS2 loses in smoothing */
@@ -1537,6 +1556,9 @@ static void kick(u64 xyz, int f, int show)
             float size = (b->x - a->x) * (b->y - a->y);
             if (SMALLER) {
                 layer(a, b, &p, &r, &ur, &dl, half, fabsf(size) > WIDTH * HEIGHT / 8);
+            }
+            if (used > drawn && fabsf(size) > WIDTH * HEIGHT / 8 && !BITS(regs[PRIM], 4, 1) && BITS(regs[PRIM], 6, 1) && BITS(reg(ALPHA), 0, 8) == 0x44) {
+                draw(NULL); /* a fade over a haze: it must see the haze, and each alone is quicker (color.fp) */
             }
             area = size > area ? size : -size > area ? -size : area;
             add(a->x, a->y, &p, b), add(b->x, a->y, &ur, b), add(b->x, b->y, &r, b), add(a->x, b->y, &dl, b);

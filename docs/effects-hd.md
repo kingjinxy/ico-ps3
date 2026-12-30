@@ -27,6 +27,8 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | Brightness the PS2 loses by rounding down | added up for each layer, taken off once in the last step | `owed` in `gs.c`, `tint.fp` | RPCS3, 3 places |
 | Models: which texture size is chosen | solid ones finer by the picture's height; see-through ones as the PS2, as finer leaves and mist cover less and look darker | `draw()` in `gs.c` | RPCS3, 2 places |
 | Models; characters only where solid | the RSX smooths and blends; half a step less makes up for the PS2's rounding down | `draw()` in `gs.c`, `quick.fp`, `quicklayer.fp` | RPCS3, 5 scenes: at most 0.2 of 255 from the exact programs on average; console: 28.8 to 26.3 ms |
+| Aura, laid over the picture | smoothed read, blended by its own alpha | `pastes()`, `paste.fp` | RPCS3, 1 scene, made visible for the test |
+| One-colour haze and fades | blended by the RSX, rounding taken off in the last step; one after the other, so that a fade sees the haze | `hazes()`, `kick()` in `gs.c` | RPCS3, 3 moments |
 | Glow: left out while the sun is not on the screen | it then adds only black; the game drew its 20 passes all the same. At every size, 512x448 too | `staticBlur.c` (`glowBlack`) | RPCS3, 2 scenes: same bytes |
 | Glow, sun on the screen: its two large layers and first small copy | smoothed reads, as motion blur and softening | `pastes()`, `halves()` | RPCS3, 1 scene, against 4 exact PS2 frames: haze within 4 of 255 (1 at 512x448) |
 
@@ -48,7 +50,7 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | What | What is wrong |
 |---|---|
 | Last step: the black edge | 2 real pixels wide, not 2 of the PS2's |
-| Water, puddles, the queen's barrier, dark spheres, aura | not looked at |
+| Water, puddles, the queen's barrier, dark spheres, the aura's own small pictures | not looked at |
 
 Another matter is the frame rate: motion blur fades by the frame, not by time, until the 60 FPS option (see its slider below).
 
