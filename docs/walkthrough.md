@@ -2155,3 +2155,19 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Against four exact PS2 frames** (410, 430, 440, 448; ours 398, 418, 428, 436), middle value of the difference, red: 512x448 0, 1, 0, -1 (before: 0, not measured, -8, -11); 1280x720 1, 2, -4, -2 (before 1, not measured, -13, -13).
   Each pixel more than 16 off: 9 to 12%, not looked into; the middle values say nothing about those.
 - **PAL check passes**, normal version builds. RPCS3 only; the console has only shown the background so far, not this.
+
+## DATE: 2026-12-30 13:22:00 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: walls that take no shadow
+
+- **What was wrong:** in room 4's cutscene whole faces of the wall were at 0.6 of the PS2's brightness, at every size. `Shadow.c`'s shadow lay on them.
+- **Cause:** the PS2's register FBA (4A) makes a surface keep an alpha of 128 or more, whatever its own. The game sets it by material (`Packet.c`, attribute bit 9), and `Shadow.c` lays its shadow only where the alpha is less. `gs.c`
+  never read FBA. It comes with the models' own data, not among the plain registers, so the first search of the lists did not find it either.
+- **How it was found:** the PS2's small shadow picture (page 0x1EA of an exact frame) marks the same faces as ours, so the counting is right. With the alpha test of `shadow_Draw` taken out of a private copy of the PS2 program, the PS2's picture
+  got the same dark faces as ours; with the picture's own alpha copied in place of the count, those walls had about 250.
+- **Now:** solid models: the last factor in `mesh.fp` is 1 / the least alpha that passes the alpha test, so all that pass keep 255. See-through ones: their alpha is added to the one there (`blend()`). No extra draws.
+- **Not exact:** a see-through model with FBA over something whose alpha is low may stay under 128, where the PS2 has 128 or more. Not seen so far. Sprites with FBA: none seen, said in the log if one comes.
+- **Against four exact PS2 frames, RPCS3**, pixels more than 16 off: 512x448 9.3, 10.4, 9.6, 9.9% to 6.0, 5.8, 5.3, 5.0% with solid models only, **3.5, 3.6, 3.2, 3.0%** with both; 1280x720 3.2, 3.4, 3.1, 2.8%. What is left: outlines and the moving light
+  shafts beside the windows, not looked into.
+- **Wrong turns:** smaller texture sizes, old copies of the models, blend by the texture's alpha.
+- **Title** (1206, 1210) at 512x448: the same colours in every pixel. Normal version builds. No change under `ico2/`, so no PAL check needed. Not on the console yet.

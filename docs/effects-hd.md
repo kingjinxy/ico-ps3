@@ -39,6 +39,7 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | One-colour layers, fades, brightness | no texture |
 | Background (sky) | one colour for each room, set when the picture is cleared; black by mistake until 2026-12-30 |
 | Ico's shadow: counting and its three soft sizes | always at the PS2's size, then stretched; as soft for the screen as on the PS2 |
+| Walls that take no shadow (FBA) | one number for each model; ignored by mistake until 2026-12-30 |
 | Softening: quarter-size copy | from the half-size one, the same at every size |
 
 **Not yet**

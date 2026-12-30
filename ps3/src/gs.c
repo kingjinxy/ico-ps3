@@ -527,7 +527,7 @@ static void blend(float *factor, int exact)
     into = dst == 0 ? (D == 1 ? GCM_ONE : GCM_ZERO) : dst < 0 ? (C ? GCM_ONE_MINUS_CONSTANT_ALPHA : GCM_ONE_MINUS_SRC_ALPHA)
                                                                : (C ? GCM_CONSTANT_ALPHA : GCM_SRC_ALPHA);
     rsxSetBlendColor(rsx, one << 24 | one << 16 | one << 8 | one, 0);
-    rsxSetBlendFunc(rsx, GCM_ONE, into, GCM_ONE, GCM_ZERO);
+    rsxSetBlendFunc(rsx, GCM_ONE, into, GCM_ONE, regs[FBA] & 1 ? GCM_ONE : GCM_ZERO); /* FBA: see draw(); added to what is there, a wall's 127 or more */
     rsxSetBlendEquation(rsx, src < 0 && D != 0 ? GCM_FUNC_REVERSE_SUBTRACT : GCM_FUNC_ADD, GCM_FUNC_ADD);
 }
 
@@ -1124,6 +1124,16 @@ static void draw(const Model *model)
         }
     }
     blend(c[4], exact);
+    if (regs[FBA] & 1) {
+        /* These surfaces keep an alpha of 128 or more, which tells Shadow.c to leave them without shadows: here, from the least alpha that passes the test on */
+        int kind = onAlpha ? BITS(test, 1, 3) : 1, least = BITS(test, 4, 8) + (kind == 6);
+        if (!model || (kind != 1 && kind != 5 && kind != 6)) {
+            NOT_YET("a forced alpha (FBA) for a sprite or another alpha test");
+        } else if (!blended) { /* blend() has the others */
+            c[2][3] = 1.0f / (kind == 1 || !least ? 1 : least);
+            ref = 255 - (kind == 6);
+        }
+    }
     if (textured && into->page == 0x180 && BITS(tex0, 0, 14) == 0x2A00 && BITS(reg(ALPHA), 0, 8) == 0x48) {
         /* The glow's haze, as strong as the alpha at the sun. Open sky's is 192, kept as 128 here; its 20 passes take the same off both by rounding down. */
         c[4][0] *= 1.5f, c[4][1] = 24;
