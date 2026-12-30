@@ -11,6 +11,44 @@ code and older measurements; **every gain is an estimate until measured on the c
 - Two effects must keep the PS2's rounding, as it changes how they look: **the glow** and **the dust**. The glow has a small fixed size, so it suits the SPUs. The dust already has its own short program.
 - What the RSX lacks: blending in a program of one's own, reading the picture while drawing to it, and compute programs. It is a chip of 2006, so "modern" ways that need those are out; the SPUs take their place.
 
+## Running list: what works at any picture size
+
+Kept up to date with every effect that is changed (user, 2026-12-30). "Any size" means: it covers the same share of the screen at every size, and no number in it is made for one size. So far only 1280x720 has been run; 1080p has not.
+
+**Changed for it**
+
+| What | How | In | Checked |
+|---|---|---|---|
+| Edges of layers over the whole picture | begin and end on the PS2's pixels, so no column or line is missed | `layer()` in `gs.c` | RPCS3, console |
+| Motion blur | last picture read smoothed, by its own pixels; strength from the room | `pastes()`, `paste.fp` | RPCS3, console |
+| Softening: half-size copy | four smoothed reads, as far apart for the screen as the PS2's | `halves()`, `halve.fp` | RPCS3, console |
+| Softening: laid over the picture | as motion blur | `pastes()`, `paste.fp` | RPCS3, console |
+| Last step, with the room's tint | each pixel once; lines are only averaged at 512x448 | `screenShrink()`, `tint.fp` | RPCS3, console |
+| Brightness the PS2 loses by rounding down | added up for each layer, taken off once in the last step | `owed` in `gs.c`, `tint.fp` | RPCS3, 2 rooms |
+
+**Works at any size without a change of its own**
+
+| What | Why |
+|---|---|
+| Shape of models, sprites, particles | drawn from places on the screen, not pixels |
+| Lines and points | drawn as areas one PS2 pixel wide |
+| Fog | each pixel from its own depth |
+| One-colour layers, fades, brightness | no texture |
+| Ico's shadow: counting and its three soft sizes | always at the PS2's size, then stretched; as soft for the screen as on the PS2 |
+| Softening: quarter-size copy | from the half-size one, the same at every size |
+
+**Not yet**
+
+| What | What is wrong |
+|---|---|
+| Glow: its first small copies | read single pixels of a larger picture, as softening did; may flicker |
+| Models: which texture size is chosen | a fixed 0.8 finer, made for 720p; should come from the picture's size |
+| Last step: the black edge | 2 real pixels wide, not 2 of the PS2's |
+| Mist in the title's scene | 3 of 255 too dark at 1280x720, cause unknown |
+| Water, puddles, the queen's barrier, dark spheres, aura | not looked at |
+
+Another matter is the frame rate: motion blur fades by the frame, not by time, until the 60 FPS option (see its slider below).
+
 ## What the PS2's chip does for nearly nothing
 
 | On the PS2 | Used for | On the RSX |
@@ -102,7 +140,8 @@ Largest and simplest first. After each: a replay for the times, and the comparis
 The costs come from different scenes and must not be added up: few frames have them all. The guesses rest on the RSX's limits (8 pixels a cycle at 500 MHz, so 0.23 ms for a full 720p layer at the very best;
 blending also reads the picture, so 0.5 or more).
 
-**Done:** motion blur (2026-12-30), 1.4 ms less a frame on the console where it was the SPUs' only layer, 0.8 where softening still goes there; at most 2 of 255 different. Next: softening.
+**Done:** motion blur (2026-12-30), 1.4 ms less a frame on the console where it was the SPUs' only layer, 0.8 where softening still goes there; at most 2 of 255 different. Softening too (2026-12-30): no faster, 0.3 ms more of the RSX against 2 ms less of the SPUs; so large layers cost about 1 ms each, the upper end
+of the guess. The last step without averaged lines: 1.5 ms less. Lost rounding is taken off once, in `tint.fp`: within 0.6 of 255 of the exact picture in two rooms. Next: glow's large layer, models, or the mist in the title's scene (3.3 too dark, older).
 
 **Motion blur slider (user, 2026-12-30), for later, with the 60 FPS option:**
 
@@ -114,4 +153,10 @@ blending also reads the picture, so 0.5 or more).
 
 **Anti-aliasing (user, 2026-12-30), for later:** the PS2's averaging of two lines is not used at 480p, 720p and 1080p. Instead a choice of modern methods, and "off". To compare first: MLAA on the SPUs, FXAA on the RSX, 2x MSAA.
 
-**Dark rooms:** each layer that rounds to nearest instead of down adds about 0.5 of 255. In the first room (12.5 on average, 14.0 without the PS2's rounding) that can be seen, so softening should take off that half again.
+**Dark rooms:** each layer that rounds to nearest instead of down adds about 0.5 of 255. In the first room (12.5 on average, 14.0 without the PS2's rounding) that can be seen, so `paste.fp` takes a little off: whole numbers only, as the RSX rounds the colour before it blends (RPCS3 and the console alike).
+
+**Softening switch (user, 2026-12-30), for later, with the other picture options:** the game's softening (`gsb_antiAlias`) gets a switch of its own, on by default. Off: `gsb_antiAlias()` returns at once, as it does in rooms without it.
+It is separate from the anti-aliasing choice, although the game's name for it says otherwise.
+
+**512x448 too (user, 2026-12-30), for later:** it should look the same as the PS2 and take the faster way where possible. Then the exact way becomes a choice when building, for comparing with the PS2 and as the reference for larger
+sizes. An effect changes over only when pictures of the fast and the exact way look the same: no visible difference in brightness, bands or trails. What cannot (the glow, the dust) stays exact.

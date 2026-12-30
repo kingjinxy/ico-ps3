@@ -394,6 +394,7 @@ void screenShrink(int red, int green, int blue)
 {
     float numbers[4] = {255, 0.5f, 0.25f, 1 / 255.0f}, tint[4] = {red / 128.0f, green / 128.0f, blue / 128.0f, 1 / 512.0f};
     gcmTexture t;
+    extern float owed; /* gs.c */
     static int turn;
     int i, j;
 
@@ -401,6 +402,9 @@ void screenShrink(int red, int green, int blue)
         return;
     }
     listWait();
+    if (SMALLER) {
+        tint[3] = (0.499f + owed) / 255, owed = 0;
+    }
     screenRoom();
     rsxSetWaitForIdle(rsx);
     screenTarget(shownAt, WIDTH, SHOWN);

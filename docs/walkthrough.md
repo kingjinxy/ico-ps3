@@ -2069,3 +2069,27 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Decided (user):** no such averaging at 480p, 720p and 1080p: on the PS2 it served 240 lines without flicker, with smoother edges as a gain. Instead a choice of modern anti-aliasing later, and none at all as one of the choices.
 - **Now** at larger sizes `tint.fp` reads each pixel once and applies the room's tint. RPCS3, frame 1210: each shown pixel is one drawn pixel times the tint. 512x448 is as before.
 - **Left:** its time on the console (2.4 ms before). 512x448 still shows 224 lines; showing all 448 on 480p TVs is not built.
+
+## DATE: 2026-12-30 09:00:34 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: softening by the RSX itself, at larger sizes
+
+- **At 1280x720** the copies that `gsb_antiAlias` lays over the picture go through `paste.fp` too (`pastes()` in `gs.c`), not the SPUs. A layer of more than full strength (staff1.ssb, 180 of 128) stays exact, in `exact.fp`.
+- **The half-size copy** read single pixels of the larger picture before. Now four smoothed reads (`halve.fp`), as far apart, for the screen's size, as on the PS2, so the same at every size.
+- **Rounding:** `paste.fp` takes a little off, as the PS2 rounds down. The first two tries (0.5 and 0.47 of a step after the blend) made flat dark parts 1 to 2 of 255 darker, as the colour is rounded before the blend; now whole steps.
+- **RPCS3**, old and new way, room 45 (frames 7450 and 10010): 0.1 of 255 different on average in brightness, at most 10, at the edges of bright small things, where the better copy differs. The same game state.
+  Room 42 (4810) only with the first try: at most 6. Frame 6250 was black, no use.
+- **Decided (user):** the game's softening gets a switch of its own later, on by default.
+- **Left:** its time on the console, with that of the picture without averaged lines. One large sprite a frame still goes to the SPUs in rooms with glow, probably the glow's.
+
+## DATE: 2026-12-30 09:31:08 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: 1280x720, softening on the console, and its brightness
+
+- **Console** (user's OK), session 2 at 1280x720: the same game state in all 13,724 frames. RSX with the last step, 3,866 frames, median: 35.0 ms this morning, 33.8 with motion blur by the RSX, 32.3 now; over 33.3 ms 55, 53, 44%.
+  The last step without averaging takes 0.86 ms instead of 2.36. **Softening by the RSX is no faster:** 0.3 ms more of the RSX, 2 ms less of the SPUs, against what the audit guessed.
+- **RPCS3 rounds as the console does:** the same frame differs by 0.04 of 255 on average.
+- **Too bright:** against the exact 512x448 picture (both made small, frame 11050, as on the TV) 3.3 of 255; this morning's version 0.4 too dark. The PS2 rounds down at many small steps that the RSX does in one.
+  Now `gs.c` adds up what each layer does not lose (`owed`) and `tint.fp` takes it off once. Left: 0.1 too dark in that hall, 0.6 in room 42. The amounts are averages, worked out from the PS2's steps, not exact.
+- **512x448:** pictures of frames 11046 and 11050 are identical to those before all of today's changes.
+- **Left:** in the title's scene (frame 1210) 1280x720 is 3.3 too dark, in the mist at the lower right. It was so this morning too (3.5), so it is not from this. Not looked into.
