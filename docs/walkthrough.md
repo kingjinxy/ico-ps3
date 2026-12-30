@@ -2194,3 +2194,25 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   **Not done:** models with several colours or light that are taken from the picture (`mesh.fp`); none looked for.
 - **Not known:** how much time they save. RPCS3 cannot tell; the console has not run the haze, FBA or these programs.
 - Normal version builds. Nothing changed under `ico2/`, so no PAL check needed.
+
+## DATE: 2026-12-30 15:15:42 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the short programs for models on the console
+
+- **One run** (user's OK), session 2 at 1280x720: finished, the same game state in all 13,724 frames as before the change.
+- **RSX with the last step**, 3,889 frames, median in ms (frames over 33.3 ms). "Before" is this morning's build, so the background, haze and shadow fixes are in the difference too:
+
+  | | before | now |
+  |---|---|---|
+  | all | 28.8 (31%) | **26.3 (19%)** |
+  | title's scene | 39.0 (56%) | 29.9 (39%) |
+  | room 3 | 22.7 (1%) | 21.4 (0%) |
+  | room 40 | 31.0 (36%) | 28.8 (22%) |
+  | room 41 | 23.5 (1%) | 20.5 (1%) |
+  | room 42 | 39.0 (84%) | 32.6 (43%) |
+  | room 43 | 28.1 (17%) | 26.4 (1%) |
+  | room 45 | 27.0 (9%) | 24.4 (5%) |
+
+- **Pictures**, new against before: title 0.1 of 255 on average, 0.09% of pixels more than 8 off, single ones at the edges of leaves (as in RPCS3). Frames 10342 and 13606 within 5. Room 40 (12100, 12180) 1.0 and 0.5 darker. The film
+  grain, now taken off as on the PS2, made that room 0.8 darker in RPCS3, so it explains at least most of it; not taken apart on the console.
+- **Left:** room 42 and the title are still the slowest. The haze was not checked here: no saved picture shows it.
