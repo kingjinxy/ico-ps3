@@ -136,6 +136,10 @@ class Pine:
         self.s.sendall(struct.pack("<IBB", 6, 9, slot))
         self.s.recv(5)
 
+    def write(self, address, word):
+        self.s.sendall(struct.pack("<IBII", 13, 6, address, word))
+        self.s.recv(5)
+
 
 def number(w):
     return struct.unpack("<f", struct.pack("<I", w))[0]

@@ -23,7 +23,9 @@ extern struct {
     unsigned int rows, text; /* written so far */
     Row row[ROWS];
     char line[TEXT];
+    volatile int held; /* the shot the game waits at; scenes.py sets it to 0 once it is saved */
 } out; /* at 0xC8000 */
+static const int shots[] = {SHOTS};
 
 static unsigned int began, work;
 static unsigned int cycles(void)
@@ -81,6 +83,23 @@ int __wrap_scePadRead(int port, int slot, unsigned char *data)
     }
     if (scene < 1 << 20) {
         scenesFrame(data);
+    }
+    {   /* frame since the scene came to this room, as SHOT names them on the PS3 */
+        static int start, last;
+        int now = step == 3 && current_layout_id == 55 ? scene * 100 + stage_no : last;
+        if (now != last) {
+            last = now, start = lock_execIcoMisc;
+        }
+        for (i = 0; i < sizeof shots / sizeof *shots; i++) {
+            if (step == 3 && shots[i] == (scene + 1) * 1000000 + stage_no * 10000 + lock_execIcoMisc - start) {
+                int from = vsyncCount;
+                while (*(volatile int *)&vsyncCount - from < 4) { /* until all that was sent is drawn */
+                }
+                out.held = shots[i];
+                while (out.held) {
+                }
+            }
+        }
     }
     began = cycles();
     return r ? r : 32;

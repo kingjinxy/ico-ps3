@@ -5,7 +5,8 @@
 
 Writes recordings/NAME/scenes.log (not in git): SCENE, BEGIN, END lines as on the PS3, and for each game frame
     FRAME SCREENS STAGE LAYOUT | boy x z | work MS      work: the EE's time for the frame before; PCSX2 leaves out waiting for memory, so the PS2 needs more
---shot: up to 9 save states about those frames, FRAME.p2s: all of the PS2's memory, for picture.py and the drawing lists.
+--shot: up to 9 save states, FRAME.p2s: all of the PS2's memory, for picture.py and the drawing lists. Named as SHOT with SCENES on the PS3: scene * 1000000 +
+    stage * 10000 + frame since the scene came to that room. The game waits at that frame until the state is saved, with all drawing done.
 It always draws, in software: without (Renderer 11) PCSX2 2.8.2 quits in the second room. The original program runs; only the calls listed in CALLS go to scenes.c, and only from other source files."""
 import argparse, glob, os, re, shutil, signal, struct, subprocess, sys, tempfile, time
 
@@ -14,6 +15,7 @@ import record
 ROOT = record.ROOT
 CC, SYMS, MAP = f"{ROOT}/tools/cc/ee-gcc2.9-991111", f"{ROOT}/build/pal/ico.syms.elf", f"{ROOT}/build/pal/ico.pal.map"
 PLACE, OUT, ROWS, TEXT = 0xC0000, 0xC8000, 4096, 16384
+HELD = OUT + 8 + 32 * ROWS + TEXT
 HZ = 0x1B97C4  # kanbanBoot.c, the answer "50 Hz" at the start: systemStatus[0] = 1, here 0 as well
 ROW = struct.Struct("<6I2f")
 # numbers as the PS2 has them: with PCSX2's normal settings a huge number times 0 isn't 0, and a lightning bolt of room 43 is then drawn without end
@@ -24,7 +26,7 @@ def run(*a, **k):
     return subprocess.run(a, check=True, capture_output=True, text=True, **k).stdout
 
 
-def program(first):
+def program(first, shots):
     """the hook as bytes, and the addresses of its functions"""
     env = dict(os.environ, PATH=CC + "/bin:" + os.environ["PATH"])
     game = {}
@@ -34,7 +36,7 @@ def program(first):
     here = os.path.dirname(os.path.abspath(__file__))
     calls = ["scePadRead", "gsb_TakeSnap", "GetRootPosition"] + re.findall(r"^ANSWER\([^,]*, (\w+), \(", open(f"{ROOT}/ps3/tests/scenes.c").read(), re.M)
     with tempfile.TemporaryDirectory() as t:
-        run(CC + "/ee-gcc", "-B", CC + "/gcc-lib/ee/2.9-ee-991111-01/", "-S", "-O2", "-mips3", "-EL", "-G", "0", f"-DSCENES_FROM={first - 1}",
+        run(CC + "/ee-gcc", "-B", CC + "/gcc-lib/ee/2.9-ee-991111-01/", "-S", "-O2", "-mips3", "-EL", "-G", "0", f"-DSCENES_FROM={first - 1}", "-DSHOTS=" + (",".join(map(str, shots)) or "-1"),
             here + "/scenes.c", "-o", t + "/h.s", env=env, cwd=here)
         run(CC + "/bin/as", "-EL", "-mcpu=5900", "-mabi=eabi", "-G", "0", "-o", t + "/h.o", t + "/h.s", env=env)
         need = [l.split()[-1] for l in run("nm", "-u", t + "/h.o").splitlines()]
@@ -54,14 +56,14 @@ def program(first):
     return code, [(n, game[n][0], mine["__wrap_" + n]) for n in calls]
 
 
-def patched_elf(first):
+def patched_elf(first, shots):
     elf = record.patched_elf(0, None)
     off, va, _, size = struct.unpack_from("<4I", elf, 52 + 4)
     at = HZ - va + off
     assert struct.unpack_from("<I", elf, at)[0] == 0x24020001
     struct.pack_into("<I", elf, at, 0x24020000)
     files = [(int(m[1], 16), int(m[2], 16)) for m in re.finditer(r"^ \.text +0x(\w+) +0x(\w+) build", open(MAP).read(), re.M)]
-    code, calls = program(first)
+    code, calls = program(first, shots)
     for name, old, new in calls:
         home = next((a, a + n) for a, n in files if a <= old < a + n)
         count = 0
@@ -73,21 +75,31 @@ def patched_elf(first):
                         count += 1
         print(f"{name}: {count} calls")
         assert count
-    data = code.ljust(OUT - PLACE, b"\0") + bytes(8)
+    data = code.ljust(OUT - PLACE, b"\0") + bytes(HELD + 4 - OUT)
     elf += bytes(-len(elf) % 4096)
     struct.pack_into("<8I", elf, 84, 1, len(elf), PLACE, PLACE, len(data), len(data), 7, 16)
     struct.pack_into("<H", elf, 44, 2)
     return elf + data
 
 
-def follow(alive, log, shots):
+def follow(alive, log, shots, states, home):
     p, rows, text, last = None, 0, 0, time.time()
     events, done = b"", False
     while alive():
         time.sleep(0.05)
         try:
             p = p or record.Pine()
-            w = p.words(OUT, OUT + 4)
+            w = p.words(OUT, OUT + 4, HELD)
+            if w and w[2]:
+                p.save(len(states) + 1)
+                states.append(w[2])
+                while alive() and not glob.glob(f"{home}/PCSX2/sstates/*.{len(states):02}.p2s"):
+                    time.sleep(0.1)
+                time.sleep(1)
+                p.write(HELD, 0)
+                last = time.time()
+                if states == shots:
+                    return
             if not w or w[0] == rows:
                 if rows and time.time() - last > 30:
                     print("no new frame for 30 s; screens", p.words(record.SCREENS)[0], file=log)
@@ -114,10 +126,6 @@ def follow(alive, log, shots):
                         log.write(events[:ready].decode())
                         events, text = events[ready:], r[5]
                     print("%d %d %d %d | %.3f %.3f | work %.2f" % (*r[:4], r[6], r[7], r[4] / 294912), file=log)
-            if shots and r[0] >= shots[0]:
-                p.save(10 - len(shots))
-                del shots[0]
-                time.sleep(2)
             rows = w[0]
             log.flush()
             if r[3] == 55 and p.words(record.STATUS)[0]:
@@ -146,12 +154,12 @@ def main():
     free = int(re.search(r"MemAvailable: +(\d+)", open("/proc/meminfo").read())[1]) >> 10
     if free < 4000:
         sys.exit(f"only {free} MB of memory free, 4000 needed: not started")
-    elf = patched_elf(a.first)
+    elf = patched_elf(a.first, shots)
     out = f"{ROOT}/recordings/{a.name}"
     os.makedirs(out)
     record.SETTINGS.update(NominalScalar=str(a.speed), **dict.fromkeys(ACCURATE, "true"))
     home = tempfile.mkdtemp(prefix="ico_record_", dir="/var/tmp")  # /tmp is in memory on some PCs
-    unit, xvfb = f"icoscenes{os.getpid()}", None
+    unit, xvfb, states = f"icoscenes{os.getpid()}", None, []
     try:
         record.private_config(home, True)
         open(home + "/ico.elf", "wb").write(elf)
@@ -166,15 +174,15 @@ def main():
         until = time.time() + a.seconds
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))
         with open(out + "/scenes.log", "w") as log:
-            follow(lambda: proc.poll() is None and time.time() < until, log, shots)
+            follow(lambda: proc.poll() is None and time.time() < until, log, shots, states, home)
         print("PCSX2 quit by itself" if proc.poll() is not None else "ended")
     finally:
         subprocess.run(["systemctl", "--user", "stop", f"{unit}.scope"], stderr=subprocess.DEVNULL)
         if xvfb:
             xvfb.terminate()
         for f in glob.glob(home + "/PCSX2/sstates/*.p2s"):
-            n, = struct.unpack_from("<I", record.picture.entry(f, "eeMemory.bin"), record.FRAME)
-            shutil.move(f, f"{out}/{n}.p2s")
+            slot = int(f[-6:-4])
+            shutil.move(f, f"{out}/{states[slot - 1] if slot <= len(states) else 'stuck'}.p2s")
         shutil.rmtree(home, ignore_errors=True)
 
 
