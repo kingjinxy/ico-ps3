@@ -38,6 +38,7 @@ Of the 967 late frames 479 have over 32.5 ms in the game's part, 318 more on the
 
 - Loading only: scene 119 in room 63 (4 frames), scenes 1 and 2 in room 3 (26.2; two pauses of a second), scene 118 in room 49 (28.0; one pause of a second).
 - The RSX: scene 52 in room 19 (26.1, 23% late), scene 99 in room 31 (27.6, 17%; 28.1 before), scene 5 in room 4 (28.8, 7%; 14.9 before).
+  Later that day, with a faster search in the mist: scene 52 has 16 late frames instead of 60 (a run of that scene alone).
 - The game's own part: scene 118 in room 47 (27.0, 11% late; 25.5 and 21% before), in some stretches only.
   Later that day, with faster lightning: 29.4 in its first visit (26.1 there in this run), 3% late instead of 15%.
 - Scene 118 in room 52 (28.8, 1% late).

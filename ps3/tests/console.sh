@@ -6,7 +6,7 @@
 # FROM=N: draws nothing before game frame N, to get there sooner.
 # PART=N: draws only the first N of each 80 frames, and with STATE=1 logs the RSX's times. BIG=1: draws 960x720, see size.h.
 # EFFECTS=0: full-screen effects on the RSX, not the SPUs, see src/effects.h. EFFECTS_ALL=1: each way for 80 frames in turn.
-# WORK=N: with PART and STATE, logs what the PPU did for each list and each disc read, and each draw of frames N to N+7 and N+664 to N+671; PART=80 leaves out no frame.
+# WORK=N: with PART and STATE, logs what the PPU did for each list and each disc read, and each draw of frames N to N+7 and N+664 to N+671; PART=80 leaves out no frame. With SCENES the 24 frames from WORK, named as for SHOT.
 # ROOMS=1: with PART, draws the last of each PART frames in 7 ways and logs times and pixels, see gs.c; ROOMS=3: only 3 ways. Both log each sprite once.
 # COUNT=0: shadow volumes without the stencil, see src/gs.c.
 # SOUNDS=1: logs the sounds the game starts and the commands to the sound driver.

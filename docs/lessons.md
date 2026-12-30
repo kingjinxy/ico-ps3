@@ -651,3 +651,9 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **Look at what the game sends right after it frees memory.** At a room change ICO still sends one list of the old room; the PS2's slow disc made that safe, the PS3's fast one froze the RSX
   after 107 scenes. Wait for each list while a room changes.
 - **Test such a thread with every list as late as the game allows** (`LATE=1`), not with luck: the fault that took the console 38 minutes then shows in the first room change with models, the same in each run.
+
+## When the RSX waits for an SPU (2026-12-29)
+
+- **Draws that cost the same whatever their size on the screen are waiting, not drawing.** Room 19's mist: 17 groups at 1.9 ms each, large or small; the SPU that writes their commands was the slow part.
+- **Compare what the SPU program writes, on the PC, with old and new code on the same input.** That is exact and needs no console; pictures of two runs differ as soon as anything in the scene moves by chance.
+- **Before using an old recording's pictures as a reference, compare the game's state in both logs.** Work on other parts (sound, threads) can shift it by some frames.

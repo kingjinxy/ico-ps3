@@ -10,6 +10,7 @@
 #include "strips.h"
 
 enum { LINE = 32, BLOCK = 2048 }; /* words */
+enum { KNOWN = 32 }; /* alphas from 1 on; 0 is for all others */
 static StripsGate gate;
 static struct { Job job; unsigned char peaks[PARTS][PARTS]; Vertex corners[4 * SPRITES]; } __attribute__((aligned(128))) in; /* a Slot's beginning */
 static unsigned int out[LINE + BLOCK] __attribute__((aligned(128))); /* the first line stays */
@@ -105,6 +106,9 @@ static void covers(void)
     for (i = 0; i < in.job.count; i++) {
         const Strip *a = &whole[i];
         float z = in.corners[4 * i].z;
+        if (a->left >= a->right || a->top >= a->bottom) { /* beside the picture */
+            continue;
+        }
         for (j = 0; j < in.job.count; j++) {
             const Strip *b = &whole[j];
             float other = in.corners[4 * j].z;
@@ -128,11 +132,30 @@ static void covers(void)
 
 static void draws(void)
 {
+    static Enough known[KNOWN]; /* by the sprites' alpha, for the texture of */
+    static unsigned char of[PARTS][PARTS], has[KNOWN];
+    static int peak;
     Strip parts[STRIPS + 1];
     int i, j, n;
 
+    if (!peak || memcmp(of, in.peaks, sizeof of)) {
+        memcpy(of, in.peaks, sizeof of);
+        memset(has, 0, sizeof has);
+        for (peak = 1, i = 0; i < PARTS * PARTS; i++) {
+            int p = ((unsigned char *)of)[i];
+            peak = p > peak ? p : peak;
+        }
+    }
     for (i = 0; i < in.job.count; i++) {
-        n = strips(parts, &in.corners[4 * i], in.peaks, in.job.w, in.job.h, in.job.edge);
+        int alpha = in.corners[4 * i].color[3], k = alpha < KNOWN ? alpha : 0;
+        if (LEAST(alpha) > peak) { /* adds nothing */
+            continue;
+        }
+        if (!has[k] || !k) {
+            enough(&known[k], of, LEAST(alpha));
+            has[k] = 1;
+        }
+        n = strips(parts, &in.corners[4 * i], &known[k], in.job.w, in.job.h, in.job.edge);
         for (j = 0; j < n; j++) {
             piece(parts[j].left, parts[j].top, parts[j].right, parts[j].bottom, in.job.first + 4 * i);
         }

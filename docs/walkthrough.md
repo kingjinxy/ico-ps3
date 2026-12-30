@@ -1945,3 +1945,22 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Room 47 on the PS3 with it** (the ending's first visit, 1,449 frames): 29.4 FPS instead of 26.1, 44 late frames instead of 214. In the lightning the game's part takes 27 ms instead of 39, then 25 instead of 34.
   The late frames left there have the RSX at about 31 ms or come from loading.
 - **Left:** rooms 19 and 31 (the RSX); the whole movie mode with this.
+
+## DATE: 2026-12-29 18:47:12 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the mist in room 19
+
+- **`WORK` with SCENES** now times each draw of 24 frames in a row, named as for `SHOT` (`ps3/tests/console.c`).
+- **Cause:** scene 52 looks down through the gorge's mist, 17 groups of about 50 faint sprites. The RSX waited about 1.9 ms for each group, whatever its size on the screen: for the SPU, which looks for the parts of each
+  sprite that can add something, one part of the texture at a time.
+- **Now** (`ps3/spu/strips.c`, `strips.h`) a row of the texture is 64 bits, kept for each strength while the texture stays the same, so a search is a shift and a count of zeros. Sprites that can add nothing at all are left out.
+- **On the PC,** 1.2 million random sprites for each picture size, old search against new: the same strips, except slivers up to 4 pixels wide on sprites that add nothing.
+- **On the PS3,** scene 52 before and after: late frames 60 and 16; the RSX in the slow stretch (frames 140 to 199) 46 to 52 ms and 32 to 34 (medians); the mist's sprites in one such frame 25.2 and 7.1 ms.
+- **The whole SPU program, old against new, on the PC** (stand-ins for its memory transfers): the same commands, byte for byte, for 39 groups of real dust saved on the PS3 and 3,000 made-up faint ones, at 512x448 and
+  960x720, but for what is left out on purpose: sprites beside the picture and sprites that add nothing. All 11.2 (33.7) million pixels the real dust needs are drawn once.
+- **Pictures from the PS3 could not show that:** scene 52 moves a little differently in each run (the same 19,446 commands, 1,410 other places).
+- **Session 2's replay no longer repeats the runs of 2026-12-27:** one console run (user's OK), stopped by the script after 300 s at frame 13,655 of 13,731, all four pictures saved, no freeze. Ico stands elsewhere from
+  frame 10302 at the latest (the first one the old log has) and room 40 comes some frames later. Sound, movies and the list's thread came in between; which of them is not looked into. **Open:** whether two runs of
+  today's version still repeat. Until then its old pictures are no reference. The script needs more than 300 s now.
+- **Left in the slow stretch:** blended models 6 to 9 ms, solid ones 5 to 6, the mist 7, small targets 4.
+- **Left:** room 31 (scene 99, the RSX; not measured with this), the whole movie mode with the lightning and this.

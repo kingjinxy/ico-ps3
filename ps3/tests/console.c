@@ -620,7 +620,11 @@ void __wrap_gsList(u32 list)
 #ifdef WORK
     { /* each draw's time, for the frames WORK to WORK + 7 and the group 640 later */
         extern int rooms;
+#ifdef SCENES /* as SHOT names them, 24 in a row */
+        rooms = shotName(listFrame) >= WORK && shotName(listFrame) < WORK + 24;
+#else
         rooms = listFrame >= WORK && (listFrame - WORK) % 664 < 8;
+#endif
     }
 #endif
     for (i = 0; i < 2; i++) {
