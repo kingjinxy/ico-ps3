@@ -36,7 +36,7 @@ typedef struct { float x, y, z, u, v; u8 color[4]; float normal[4]; } __attribut
 typedef struct { ModelVertex v; float bones[4]; } __attribute__((aligned(8))) BodyVertex; /* 56 bytes; which bone * 4, its weight, twice */
 typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; u8 alpha[2], color[4], colors, old; } Model; /* old: to be made anew; alpha: lowest, highest; color: the first, colors: others too */
 typedef struct { u32 page, wide, height, at; int live; } Target; /* FRAME's FBP; live: not overwritten by a texture since */
-typedef struct { u32 image, palette, sum, look, texa, list; void *pixels; gcmTexture t; u8 alpha[2], (*peaks)[PARTS]; } Texture; /* list: the last one that used it; alpha: lowest, highest; peaks: the highest in each part, see sprinkle() */
+typedef struct { u32 image, palette, sum, look, texa, list; void *pixels; gcmTexture t; u32 evens; u8 alpha[2], (*peaks)[PARTS]; } Texture; /* evens: see even(); list: the last one that used it; alpha: lowest, highest; peaks: the highest in each part, see sprinkle() */
 
 extern gcmContextData *rsx; /* screen.c */
 extern void screenRoom(void);
@@ -54,14 +54,15 @@ static u8 allPeaks[TEXTURES][PARTS][PARTS];
 static Texture *lastTexture; /* what texture() found last; NULL: a texture was sent or drawn over since */
 static int textureCount;
 static Vertex *vertices, corner[3];
-enum { PROGRAMS = 21 };
+enum { PROGRAMS = 23 };
 static u32 verticesAt, programAt[PROGRAMS];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
 static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
 static unsigned char *const programs[PROGRAMS] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
-                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp, depth_fp, paste_fp, halve_fp, quick_fp, quicklayer_fp};
+                                             nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp, depth_fp, paste_fp, halve_fp, quick_fp, quicklayer_fp,
+                                             quickeven_fp, quicklayereven_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -90,7 +91,7 @@ static u32 spare[12]; /* for whole pictures, taken before the textures fill the 
 static Model models[MODELS]; /* by address of the vertices */
 static u8 *modelBytes;
 static u32 modelBytesAt, modelUsed;
-static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp, 11 with fogged.fp, 15 with paste.fp, 16 with halve.fp, 17 mesh.vp with quick.fp, 18 with quicklayer.fp, 19 body.vp with quick.fp; does it need numbers[]? */
+static int modelCount, modelProgram, numbersNew; /* the RSX's vertex program now: 0 quad.vp, 1 mesh.vp, 2 body.vp, 3 quad.vp with exact.fp, 4 with flat.fp, 5 with flatexact.fp, 6 with sharpexact.fp, 7 with nothing.fp, 8 with color.fp, 9 with shadow.fp, 11 with fogged.fp, 15 with paste.fp, 16 with halve.fp, 17 mesh.vp with quick.fp, 18 with quicklayer.fp, 19 body.vp with quick.fp, 20 to 22 the same with quickeven.fp and quicklayereven.fp; does it need numbers[]? */
 static float numbers[27][4] = {[20] = {0.5f - 2048, 0.5f - 2048}, [21] = {2.0f / WIDTH, -2.0f / HEIGHT, 16 / DEEPEST, 1 / 255.0f},
                                [25] = {16, 1 / 16.0f, 255, 0.5f}, [26] = {0.125f, 0.25f, 2, 0}}; /* for mesh.vp */
 
@@ -138,8 +139,8 @@ static int decode(u32 *colors, u64 tex0, u32 palette)
     return grey;
 }
 
-/* bytes: one for each pixel, all its colours */
-static void convert(u32 *out, int w, int h, const Upload *up, u64 tex0, const u32 *colors, int bytes, u8 *alpha, u8 (*peaks)[PARTS])
+/* bytes: one for each pixel, all its colours; sums: of red, green, blue where it is not see-through, and of how many pixels */
+static void convert(u32 *out, int w, int h, const Upload *up, u64 tex0, const u32 *colors, int bytes, u8 *alpha, u8 (*peaks)[PARTS], u32 *sums)
 {
     const u8 *in = (u8 *)(u64)up->image;
     int x, y, i, psm = BITS(tex0, 20, 6), partW = w > PARTS ? w / PARTS : 1, partH = h > PARTS ? h / PARTS : 1;
@@ -158,6 +159,7 @@ static void convert(u32 *out, int w, int h, const Upload *up, u64 tex0, const u3
     }
     for (y = atY = 0; y < h && y < up->h; y++, atY = (atY - down) & down) {
         u32 highest = 0;
+        u64 line = 0; /* 3 sums of 18 bits, 10 for how many */
         for (x = atX = 0; x < w && x < up->w; x++, atX = (atX - across) & across) {
             i = y * up->w + x;
             u32 color = psm == 0x14 ? colors[in[i >> 1] >> (i & 1) * 4 & 15] : psm == 0x13 ? colors[in[i]] : psm == 0 ? argb(((u32 *)in)[i])
@@ -169,13 +171,56 @@ static void convert(u32 *out, int w, int h, const Upload *up, u64 tex0, const u3
                 out[atY | atX] = color;
             }
             widen(alpha, color >> 24);
+            if (sums && color >> 24 > 96) {
+                line += (u64)(color >> 16 & 255) << 46 | (u64)(color >> 8 & 255) << 28 | (color & 255) << 10 | 1;
+            }
             highest = color >> 24 > highest ? color >> 24 : highest;
             if (peaks && ((x + 1) % partW == 0 || x + 1 == (int)up->w)) {
                 u8 *peak = &peaks[y / partH][x / partW];
                 *peak = highest > *peak ? highest : *peak, highest = 0;
             }
         }
+        if (sums) {
+            sums[0] += line >> 46, sums[1] += BITS(line, 28, 18), sums[2] += BITS(line, 10, 18), sums[3] += BITS(line, 0, 10);
+        }
     }
+}
+
+/* Larger pictures show finer sizes of a texture than the PS2 at the same distance, and in some textures one size is darker than the next. So that each
+ * distance is as bright as on the PS2: the number a colour is multiplied by there, * 128, for quickeven.fp. sums: from convert(), for each size;
+ * between: the sizes are mixed, not the nearest taken. Is there a difference that can be seen? */
+enum { EVENS = 64 };
+#define FINER log2f((float)PICTURE_H / HEIGHT) /* by how many sizes */
+
+static float bright(u32 (*sums)[4], int color, int levels, int between, float size)
+{
+    int low;
+    size = size < 0 ? 0 : size > levels - 1 ? levels - 1 : size;
+    low = between ? size : size + 0.5f;
+    float at = (float)sums[low][color] / sums[low][3];
+    return between && low < levels - 1 ? at + ((float)sums[low + 1][color] / sums[low + 1][3] - at) * (size - low) : at;
+}
+
+static int even(u32 *out, u32 (*sums)[4], int levels, int between)
+{
+    int i, j, seen = 0;
+
+    for (i = 0; i < levels; i++) {
+        if (!sums[i][3]) {
+            return 0;
+        }
+    }
+    for (i = 0; i < EVENS; i++) {
+        float size = (3 + FINER) * i / (EVENS - 1) - FINER;
+        u32 color = 128;
+        for (j = 0; j < 3; j++) {
+            int times = 128 * (bright(sums, j, levels, between, size + FINER) + 0.5f) / (bright(sums, j, levels, between, size) + 0.5f) + 0.5f;
+            seen |= times < 126 || times > 130;
+            color = color << 8 | (times > 255 ? 255 : times);
+        }
+        out[i] = color;
+    }
+    return seen;
 }
 
 /* the picture at this address is a new one (Texture.c) */
@@ -367,7 +412,9 @@ static gcmTexture *texture(u64 tex0)
             old = i;
         }
     }
-    size *= bytes ? 1 : 4;
+    size = bytes ? size : 4 * size;
+    int evensFrom = (size + 127) & -128;
+    size = SMALLER && levels > 1 ? evensFrom + 4 * EVENS : size;
     t = &textures[old < 0 ? textureCount : old];
     if (old < 0) {
         void *pixels = textureCount < TEXTURES ? rsxMemalign(128, size) : NULL;
@@ -406,11 +453,13 @@ static gcmTexture *texture(u64 tex0)
     t->alpha[0] = 255, t->alpha[1] = 0;
     memset(t->peaks, 0, PARTS * PARTS);
     lastTexture = t;
+    u32 sums[4][4] = {{0}};
     for (i = size = 0; i < levels; i++) {
         int wide = w >> i ? w >> i : 1, high = h >> i ? h >> i : 1;
-        convert((u32 *)t->pixels + size, wide, high, smaller[i], tex0, colors, bytes, t->alpha, i ? NULL : t->peaks);
+        convert((u32 *)t->pixels + size, wide, high, smaller[i], tex0, colors, bytes, t->alpha, i ? NULL : t->peaks, SMALLER && levels > 1 ? sums[i] : NULL);
         size += wide * high;
     }
+    t->evens = SMALLER && levels > 1 && even((u32 *)((u8 *)t->pixels + evensFrom), sums, levels, BITS(reg(TEX1), 6, 1)) ? t->t.offset + evensFrom : 0;
     gsWork.textureTime += ticks() - began, gsWork.textures++;
     rsxInvalidateTextureCache(rsx, GCM_INVALIDATE_TEXTURE);
     memcpy(seenAlpha, t->alpha, 2), seenPeaks = t->peaks;
@@ -538,12 +587,12 @@ static void blend(float *factor, int exact)
     rsxSetBlendEquation(rsx, src < 0 && D != 0 ? GCM_FUNC_REVERSE_SUBTRACT : GCM_FUNC_ADD, GCM_FUNC_ADD);
 }
 
-enum { LAYER = 13, PASTE = 15, HALVE, QUICK, QUICKLAYER, QUICKBODY }; /* layer.fp: programs[LAYER + 2]; paste.fp, halve.fp, quick.fp, quicklayer.fp; quick.fp for characters */
+enum { LAYER = 13, PASTE = 15, HALVE, QUICK, QUICKLAYER, QUICKBODY, QUICKEVEN }; /* QUICKEVEN: the three before it, with the colours of even(). layer.fp: programs[LAYER + 2]; paste.fp, halve.fp, quick.fp, quicklayer.fp; quick.fp for characters */
 
 static void mode(int model)
 {
-    rsxVertexProgram *vp = model == 2 || model == QUICKBODY ? (rsxVertexProgram *)body_vp : model == 1 || model == LAYER || model >= QUICK ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
-    int pixels = model == QUICKBODY ? QUICK + 2 : model > 3 ? model + 2 : model == 3 ? 3 : !!model;
+    rsxVertexProgram *vp = model == 2 || model == QUICKBODY || model == QUICKEVEN + 2 ? (rsxVertexProgram *)body_vp : model == 1 || model == LAYER || model >= QUICK ? (rsxVertexProgram *)mesh_vp : (rsxVertexProgram *)quad_vp;
+    int pixels = model >= QUICKEVEN ? 21 + (model == QUICKEVEN + 1) : model == QUICKBODY ? QUICK + 2 : model > 3 ? model + 2 : model == 3 ? 3 : !!model;
     void *code;
     u32 bytes;
 
@@ -551,7 +600,7 @@ static void mode(int model)
     modelProgram = model;
     rsxVertexProgramGetUCode(vp, &code, &bytes);
     rsxLoadVertexProgram(rsx, vp, code);
-    if (model != 2 && model != QUICKBODY) {
+    if (model != 2 && model != QUICKBODY && model != QUICKEVEN + 2) {
         rsxBindVertexArrayAttrib(rsx, GCM_VERTEX_ATTRIB_TEX7, 0, 0, 0, 0, GCM_VERTEX_DATA_TYPE_F32, GCM_LOCATION_RSX);
     }
     if (model == 1 || model == 2 || model == LAYER || model >= QUICK) {
@@ -1109,8 +1158,9 @@ static void draw(const Model *model)
     } else if (SMALLER && way == 2 && textured && !blended) {
         way = QUICKBODY;
     }
-    if (modelProgram != way) {
-        mode(way);
+    int evened = way >= QUICK && way <= QUICKBODY && textured && !blended && lastTexture && t == &lastTexture->t && lastTexture->evens ? QUICKEVEN - QUICK : 0;
+    if (modelProgram != way + evened) {
+        mode(way + evened);
     }
     for (; body && boneCount; bones += 4 * i, boneCount -= i) { /* a part at a time, as much as screenRoom() makes room for */
         i = boneCount < 64 ? boneCount : 64;
@@ -1123,7 +1173,7 @@ static void draw(const Model *model)
         u64 offset = reg(XYOFFSET);
         numbers[20][0] = 0.5f - WIDTH / 2 - BITS(offset, 0, 16) / 16.0f;
         numbers[20][1] = 0.5f - HEIGHT / 2 - BITS(offset, 32, 16) / 16.0f;
-        numbers[21][3] = way == QUICK || way == QUICKBODY ? 1 / 128.0f : 1 / 255.0f;
+        numbers[21][3] = evened ? 255 / 16384.0f : way == QUICK || way == QUICKBODY ? 1 / 128.0f : 1 / 255.0f; /* even()'s 128 is read as 128/255 */
         numbers[22][2] = textured && way < QUICK ? seenW : 1;
         numbers[22][3] = textured && way < QUICK ? seenH : 1;
         if (body) {
@@ -1148,7 +1198,10 @@ static void draw(const Model *model)
         c[3][0] = 1 / 128.0f, c[3][1] = 1 / 256.0f, c[4][2] = 255, c[0][3] = 0; /* see mesh.fp */
         c[0][2] = (float)((int)(reg(TEX1) >> 32 << 20) >> 20) / 16; /* K */
         if (SMALLER && !blended) { /* finer textures, as there are more pixels. Not for see-through ones: finer leaves and mist cover less and look darker */
-            c[0][2] -= log2f((float)PICTURE_H / HEIGHT);
+            c[0][2] -= FINER;
+        }
+        if (evened) { /* where in even()'s colours: from -FINER to 3 */
+            c[0][0] = (EVENS - 1) / (3 + FINER) / EVENS, c[0][1] = FINER * c[0][0] + 0.5f / EVENS;
         }
     }
     blend(c[4], exact);
@@ -1179,7 +1232,7 @@ static void draw(const Model *model)
         c[4][0] = a * c[4][0] + c[4][1], c[4][1] = taken() ? 255 / 256.0f : 1 / 256.0f, c[4][3] = a * c[2][3]; /* 1/128, or FBA's */
         if (way == QUICKLAYER) { /* taken off: what the PS2 loses on average, half a step for the colour and the blend's */
             for (i = 0; i < 3; i++) {
-                c[1][i] *= c[4][0];
+                c[1][i] *= evened ? c[4][0] * 255 / 128 : c[4][0];
             }
             float loss = blendLoss(blended, c[4][0] * 128);
             c[1][3] = -(0.5f * c[4][0] + loss) / 255;
@@ -1189,6 +1242,9 @@ static void draw(const Model *model)
         float a = (seenAlpha[0] + seenAlpha[1]) * 0.5f * c[3][2] + c[3][3];
         a *= (model->alpha[0] + model->alpha[1]) / 256.0f; /* 128 is 1 */
         c[3][2] *= 255 * c[2][3], c[3][3] *= c[2][3];
+        if (evened) { /* the vertices' alpha is 255/128 times too much, as their colour */
+            c[3][2] *= 128 / 255.0f, c[3][3] *= 128 / 255.0f;
+        }
         c[2][0] = c[2][1] = c[2][2] = -(0.5f + blendLoss(blended, a) * 128 / (a > 16 ? a : 16)) / 255, c[2][3] = 0;
         if (blended) {
             rsxSetBlendFunc(rsx, GCM_SRC_ALPHA, BITS(reg(ALPHA), 0, 8) == 0x44 ? GCM_ONE_MINUS_SRC_ALPHA : GCM_ONE, GCM_ONE, regs[FBA] & 1 ? GCM_ONE : GCM_ZERO);
@@ -1241,6 +1297,13 @@ static void draw(const Model *model)
         rsxDrawVertex4f(rsx, GCM_VERTEX_ATTRIB_TEX2 + i, c[i]);
     }
     setTexture(0, t);
+    if (evened) {
+        gcmTexture evens = plainTexture(EVENS, 1, lastTexture->evens);
+        setTexture(1, &evens);
+        if (BITS(reg(TEX1), 6, 1)) {
+            rsxTextureFilter(rsx, 1, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+        }
+    }
     if (paste || half) {
         rsxTextureFilter(rsx, 0, 0, GCM_TEXTURE_LINEAR, GCM_TEXTURE_LINEAR, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
     }

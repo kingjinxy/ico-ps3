@@ -2230,3 +2230,29 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Finer textures can be brighter (1280x720, known difference, undecided):** room 43, frame 6340: the picture 50.7 on average, 46.4 at 512x448; the floor and a rock 14 and 17% brighter, grass not. The smaller sizes of those textures are
   darker, and solid models take finer ones at larger pictures. With the PS2's choice of size: 46.9. All layers over the picture agree. Other rooms not looked at for this.
 - RPCS3 only; the gains are not measured yet. 512x448 keeps the exact ways and has the fade fixed too. Normal version builds. No change under `ico2/`.
+
+## DATE: 2026-12-30 16:52:36 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: textures as bright as on the PS2 at 1280x720
+
+- **How many need it:** of 1,044 different textures 348 have several sizes; for 56 the brightness at some distance would change by more than 5% at 720p (41 darker, 15 brighter), for 44 by more than 10%. 13 of the 56 are fog and light patterns,
+  by their names probably see-through, which already use the PS2's sizes. The ten brightest (15 to 36%) are all `st13a`'s.
+- **The fix:** `convert()` sums the colours of each size; `even()` makes a table by distance, what the PS2 shows there / what we show, for each colour, at most twice; `quickeven.fp` and `quicklayereven.fp` read it. Only for solid models, above
+  512x448, and textures more than about 2% off. 512x448 is unchanged.
+- **Console, exact PS2 frame of room 43 (1430196, ours 1430131):** PS2 31.9 on average; before 37.4 (17% too bright), now 32.9 (3%), 512x448 32.1. No block of 64x64 pixels is more than 2 off, before 12. What is left is even over all lit parts.
+- **Console, session 2, all 13,724 frames in the same state.** Together with the aura and the haze by the RSX, against the run before (not taken apart): drawing, without the last step, median in ms (over 33.3):
+
+  | | before | now |
+  |---|---|---|
+  | all | 25.3 (15%) | **23.1 (14%)** |
+  | title's scene | 28.9 (32%) | 28.3 (31%) |
+  | room 3 | 20.6 (0%) | 18.5 (0%) |
+  | room 40 | 27.9 (19%) | 26.4 (15%) |
+  | room 41 | 19.6 (1%) | 18.1 (1%) |
+  | room 42 | 31.7 (34%) | 29.5 (27%) |
+  | room 43 | 25.5 (1%) | 22.0 (1%) |
+  | room 45 | 23.4 (4%) | 21.4 (3%) |
+
+- **Room 42's usual frames, timed (4883):** 15.8 of 38 ms are 6 see-through models, 5.9 the solid ones, the rest layers over the picture.
+- **Open:** in six compared pictures all is 0.6 to 1.2 of 255 darker than in the run before, everywhere, so not from this fix; probably the aura or the haze, which were at most 0.1 off in RPCS3. Whether nearer to the PS2 is not known.
+- Not tested in RPCS3 (user: the PS3 is supervised). No change under `ico2/`.

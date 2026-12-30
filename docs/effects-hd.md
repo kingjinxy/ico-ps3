@@ -26,6 +26,7 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | Last step, with the room's tint | each pixel once; lines are only averaged at 512x448 | `screenShrink()`, `tint.fp` | RPCS3, console |
 | Brightness the PS2 loses by rounding down | added up for each layer, taken off once in the last step | `owed` in `gs.c`, `tint.fp` | RPCS3, 3 places |
 | Models: which texture size is chosen | solid ones finer by the picture's height; see-through ones as the PS2, as finer leaves and mist cover less and look darker | `draw()` in `gs.c` | RPCS3, 2 places |
+| Models: textures whose sizes are not equally bright | solid ones corrected by distance, so that each is as bright as on the PS2; measured when the texture loads, no list | `even()` in `gs.c`, `quickeven.fp`, `quicklayereven.fp` | Console, 1 exact PS2 frame |
 | Models; characters only where solid | the RSX smooths and blends; half a step less makes up for the PS2's rounding down | `draw()` in `gs.c`, `quick.fp`, `quicklayer.fp` | RPCS3, 5 scenes: at most 0.2 of 255 from the exact programs on average; console: 28.8 to 26.3 ms |
 | Aura, laid over the picture | smoothed read, blended by its own alpha | `pastes()`, `paste.fp` | RPCS3, 1 scene, made visible for the test |
 | One-colour haze and fades | blended by the RSX, rounding taken off in the last step; one after the other, so that a fade sees the haze | `hazes()`, `kick()` in `gs.c` | RPCS3, 3 moments |
