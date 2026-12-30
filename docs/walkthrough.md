@@ -2101,4 +2101,9 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Cause of the dark mist:** all models took textures 0.8 of a size finer at 1280x720. Finer leaves and mist have more gaps, so less light covers what is behind them.
 - **Now** only models drawn without blending take finer ones, by log2 of the picture's height over 448 (0.68 at 720), not a fixed number. See-through ones take the size the PS2 would.
 - **RPCS3**, against the exact 512x448 picture: the title's scene (frame 1210) 0.3 of 255 too bright as drawn, 0.9 as on the TV; before 3.2 and 3.1 too dark. The dark hall (11050) is as before, 0.1.
-- **Left:** its time on the console; coarser textures may make the title's scene a little faster.
+- **Console** (user's OK), one minute of session 2: the same game state in 2,703 frames; no faster, 46.6 ms against 46.5 (median of 743 frames with the last step, 75% over 33.3). The console's frame 1210 is another moment
+  of the scene than RPCS3's, so its picture does not show whether the mist is right there; leaves differ from before, as they should.
+- **Where the title's scene goes** (console, user's OK; 1280x720, 717 frames, `EFFECTS=2`, mean ms of the RSX; in brackets the 542 frames over 33.3 ms): see-through models 16.5 (20.6), the glow's 2 large layers 7.4 (7.5),
+  the glow's small passes 4.3 (4.2), solid models 3.7 (3.7), one-colour layers 3.3 (3.0), Ico's shadow 2.7 (3.3), fog 2.3 (2.4), see-through characters and cloth 2.1 (2.8), flat fills 1.6 (1.8), motion blur 1.6 (1.6), counting shadows 0.6 (0.8).
+  The audit had guessed 7.6 for the glow's large layers.
+- **Left:** the glow's 2 large layers by the RSX's own smoothing, then a short program for see-through models.
