@@ -24,7 +24,8 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | Softening: half-size copy | four smoothed reads, as far apart for the screen as the PS2's | `halves()`, `halve.fp` | RPCS3, console |
 | Softening: laid over the picture | as motion blur | `pastes()`, `paste.fp` | RPCS3, console |
 | Last step, with the room's tint | each pixel once; lines are only averaged at 512x448 | `screenShrink()`, `tint.fp` | RPCS3, console |
-| Brightness the PS2 loses by rounding down | added up for each layer, taken off once in the last step | `owed` in `gs.c`, `tint.fp` | RPCS3, 2 rooms |
+| Brightness the PS2 loses by rounding down | added up for each layer, taken off once in the last step | `owed` in `gs.c`, `tint.fp` | RPCS3, 3 places |
+| Models: which texture size is chosen | solid ones finer by the picture's height; see-through ones as the PS2, as finer leaves and mist cover less and look darker | `draw()` in `gs.c` | RPCS3, 2 places |
 
 **Works at any size without a change of its own**
 
@@ -42,9 +43,7 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | What | What is wrong |
 |---|---|
 | Glow: its first small copies | read single pixels of a larger picture, as softening did; may flicker |
-| Models: which texture size is chosen | a fixed 0.8 finer, made for 720p; should come from the picture's size |
 | Last step: the black edge | 2 real pixels wide, not 2 of the PS2's |
-| Mist in the title's scene | 3 of 255 too dark at 1280x720, cause unknown |
 | Water, puddles, the queen's barrier, dark spheres, aura | not looked at |
 
 Another matter is the frame rate: motion blur fades by the frame, not by time, until the 60 FPS option (see its slider below).
@@ -141,7 +140,7 @@ The costs come from different scenes and must not be added up: few frames have t
 blending also reads the picture, so 0.5 or more).
 
 **Done:** motion blur (2026-12-30), 1.4 ms less a frame on the console where it was the SPUs' only layer, 0.8 where softening still goes there; at most 2 of 255 different. Softening too (2026-12-30): no faster, 0.3 ms more of the RSX against 2 ms less of the SPUs; so large layers cost about 1 ms each, the upper end
-of the guess. The last step without averaged lines: 1.5 ms less. Lost rounding is taken off once, in `tint.fp`: within 0.6 of 255 of the exact picture in two rooms. Next: glow's large layer, models, or the mist in the title's scene (3.3 too dark, older).
+of the guess. The last step without averaged lines: 1.5 ms less. Lost rounding is taken off once, in `tint.fp`: within 0.6 of 255 of the exact picture in two rooms. Next: glow's large layer or models.
 
 **Motion blur slider (user, 2026-12-30), for later, with the 60 FPS option:**
 

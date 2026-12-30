@@ -2093,3 +2093,12 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   Now `gs.c` adds up what each layer does not lose (`owed`) and `tint.fp` takes it off once. Left: 0.1 too dark in that hall, 0.6 in room 42. The amounts are averages, worked out from the PS2's steps, not exact.
 - **512x448:** pictures of frames 11046 and 11050 are identical to those before all of today's changes.
 - **Left:** in the title's scene (frame 1210) 1280x720 is 3.3 too dark, in the mist at the lower right. It was so this morning too (3.5), so it is not from this. Not looked into.
+
+## DATE: 2026-12-30 09:40:18 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: the title's mist at 1280x720
+
+- **Cause of the dark mist:** all models took textures 0.8 of a size finer at 1280x720. Finer leaves and mist have more gaps, so less light covers what is behind them.
+- **Now** only models drawn without blending take finer ones, by log2 of the picture's height over 448 (0.68 at 720), not a fixed number. See-through ones take the size the PS2 would.
+- **RPCS3**, against the exact 512x448 picture: the title's scene (frame 1210) 0.3 of 255 too bright as drawn, 0.9 as on the TV; before 3.2 and 3.1 too dark. The dark hall (11050) is as before, 0.1.
+- **Left:** its time on the console; coarser textures may make the title's scene a little faster.

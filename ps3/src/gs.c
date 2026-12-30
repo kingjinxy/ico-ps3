@@ -1105,11 +1105,10 @@ static void draw(const Model *model)
     }
     if (model) {
         c[3][0] = 1 / 128.0f, c[3][1] = 1 / 256.0f, c[4][2] = 255, c[0][3] = 0; /* see mesh.fp */
-        c[0][2] = (float)((int)(reg(TEX1) >> 32 << 20) >> 20) / 16 /* K */
-#ifdef BIG
-            - 0.8f /* finer textures, as there are more pixels */
-#endif
-            ;
+        c[0][2] = (float)((int)(reg(TEX1) >> 32 << 20) >> 20) / 16; /* K */
+        if (SMALLER && !blended) { /* finer textures, as there are more pixels. Not for see-through ones: finer leaves and mist cover less and look darker */
+            c[0][2] -= log2f((float)PICTURE_H / HEIGHT);
+        }
     }
     blend(c[4], exact);
     if (model) {
