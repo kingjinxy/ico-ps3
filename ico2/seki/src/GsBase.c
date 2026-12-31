@@ -2132,12 +2132,13 @@ int gsb_ClipBox(float *p)
     if ((any & 0x2F) == 0) {
         return -1;
     }
+#ifdef TARGET_PS3
+    /* on the PS2 always 2: the block below writes $8, which is c's register there, and 0.99f has bit 0x20 */
+    return 2;
+#else
     for (i = 0; i < 8; p += 4, i++) {
         int cf;
 
-#ifdef TARGET_PS3
-        cf = vu0ClipCurrentPointAt(p, 0.99f);
-#else
         __asm__ __volatile__(".set noreorder\n\t"
                              "mfc1 $8, %1\n\t"
                              "lqc2 $vf8, 0x0(%2)\n\t"
@@ -2158,10 +2159,10 @@ int gsb_ClipBox(float *p)
                              : "=r"(cf)
                              : "f"(0.99f), "r"(p)
                              : "memory");
-#endif
         c |= cf;
     }
     return (c & 0x20) ? 2 : 1;
+#endif
 #endif
 }
 

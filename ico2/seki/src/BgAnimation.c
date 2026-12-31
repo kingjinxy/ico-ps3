@@ -24,6 +24,13 @@
 #include <assert.h>
 #ifdef TARGET_PS3
 #include "vu0game.h"
+/* An animation that stands on its last key reads the memory behind it as the next one, times 0. On the PS2 that is 0 whatever is there; here "not a
+   number" would stay one (the gate of room 11 stood open). */
+#define BGA_LAST_KEY                                                                               \
+    if (k == &m->key[m->n - 1]) {                                                                  \
+        k1 = k;                                                                                    \
+        u = 0.0f;                                                                                  \
+    }
 #endif
 
 #ifdef VERSION_AUG6
@@ -1245,6 +1252,9 @@ static void bga_GetMotion(float *pos, int *rot, float *col, BgaPtMotion *m)
     f -= (float)k->time;
     d = k1->time - k->time;
     u = f / (float)d;
+#ifdef TARGET_PS3
+    BGA_LAST_KEY
+#endif
 
     if (k1->linear == 0) {
         float h00;
@@ -1382,6 +1392,9 @@ static void bga_GetMotionParticle(float *pos, int *rot, float *col, BgaPtMotion 
     f -= (float)k->time;
     d = k1->time - k->time;
     u = f / (float)d;
+#ifdef TARGET_PS3
+    BGA_LAST_KEY
+#endif
 
     {
         float *q = &w[0][0];
@@ -1535,6 +1548,9 @@ static void bga_GetMotionLightning(float *pos, int *rot, float *col, BgaPtMotion
     f -= (float)k->time;
     d = k1->time - k->time;
     u = f / (float)d;
+#ifdef TARGET_PS3
+    BGA_LAST_KEY
+#endif
 
     if (k1->linear == 0) {
         float h00;
@@ -1712,6 +1728,9 @@ static float bga_GetExtMotion(BgaExtMotion *m)
     f -= (float)k->time;
     d = k1->time - k->time;
     u = f / (float)d;
+#ifdef TARGET_PS3
+    BGA_LAST_KEY
+#endif
     dv = k1->value - k->value;
 
     if (k1->linear == 0) {
@@ -1798,6 +1817,9 @@ static void bga_GetGizmoMotion(BgaMotion *m, float *dst)
     f -= (float)k->time;
     d = k1->time - k->time;
     u = f / (float)d;
+#ifdef TARGET_PS3
+    BGA_LAST_KEY
+#endif
 
     if (k1->linear == 0) {
         float h00;

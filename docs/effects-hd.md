@@ -31,7 +31,7 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | Mist that is only added, in one colour | pixels that add 0 are left out by the alpha test; not in frames with the glow, which reads their alpha | `faint` in `draw()`, `quickfaint.fp` | Console, 7 frames: same bytes |
 | Aura, laid over the picture | smoothed read, blended by its own alpha | `pastes()`, `paste.fp` | RPCS3, 1 scene, made visible for the test |
 | One-colour haze and fades | blended by the RSX, rounding taken off in the last step; one after the other, so that a fade sees the haze | `hazes()`, `kick()` in `gs.c` | RPCS3, 3 moments |
-| Glow: left out while the sun is not on the screen | it then adds only black; the game drew its 20 passes all the same. At every size, 512x448 too | `staticBlur.c` (`glowBlack`) | RPCS3, 2 scenes: same bytes |
+| Glow: left out while the sun is not on the screen and no shining model was sent to it | it then adds only black; the game drew its 20 passes all the same. At every size, 512x448 too | `staticBlur.c` (`glowBlack`) | RPCS3, 3 scenes, 1 against an exact PS2 frame |
 | Glow, sun on the screen: its two large layers and first small copy | smoothed reads, as motion blur and softening | `pastes()`, `halves()` | RPCS3, 1 scene, against 4 exact PS2 frames: haze within 4 of 255 (1 at 512x448) |
 
 **Works at any size without a change of its own**
@@ -52,7 +52,8 @@ Kept up to date with every effect that is changed (user, 2026-12-30). "Any size"
 | What | What is wrong |
 |---|---|
 | Last step: the black edge | 2 real pixels wide, not 2 of the PS2's |
-| Water, puddles, the queen's barrier, dark spheres, the aura's own small pictures | not looked at |
+| Water, puddles, the queen's barrier, the aura's own small pictures | not looked at |
+| Dark spheres | right at 512x448 since 2026-12-30 (`counted()`, `under.fp`); not looked at above it |
 
 Another matter is the frame rate: motion blur fades by the frame, not by time, until the 60 FPS option (see its slider below).
 
@@ -87,7 +88,7 @@ How many rooms use an effect is from the 57 different room settings on the disc;
 | Fog | 57 | one pass, depth texture | 1.79 at 960x720 | yes | Keep. Later: blend between its 256 steps | the later one: smoother bands |
 | Ico's shadow laid over the picture | 57 | 3 sizes, 12 reads and more | 2.72 at 960x720 | yes | 3 smoothed reads in one program | a little, at its soft edges |
 | Counting the shadow volumes | 57 | stencil at 512x448 | 1.30 | no | Keep | no |
-| Glow's small passes | 27 of 61 settings, but only with the sun on the screen | RSX, about 20 passes; since 2026-12-30 left out otherwise | 4.57 in room 4, 4.17 in 19, then without sun | no | **SPUs, exact**, if scenes with the sun are too slow | no |
+| Glow's small passes | 27 of 61 settings, but only with the sun or a shining model (bright openings) on the screen | RSX, about 20 passes; since 2026-12-30 left out otherwise | 4.57 in room 4, 4.17 in 19, then without sun | no | **SPUs, exact**, if scenes with the sun are too slow | no |
 | Dust and particles | many | `dust.fp`, one read, rounds down | 5.27 in room 19 | yes | Keep the program. In heavy frames, a target of half the size | half size: softer, and edges against walls need care |
 | Models (solid, blended) | all | about 30 instructions, half of it rounding | 3.84 and 4.93 at 960x720 | yes | A program without rounding: about 5 instructions; near models first, so that Zcull hides more | by 1 or 2 |
 | Water: pool, puddles | few | a 256x256 copy, read by its waves | not measured | the copy does not | Same way, larger copy (512x512) by the RSX's own scaling, which smooths | sharper than the PS2's |

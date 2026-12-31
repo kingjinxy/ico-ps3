@@ -769,9 +769,12 @@ static void auraInspireAfter(int mode)
 #endif
 
 #ifdef TARGET_PS3
-/* Without the sun on the screen (dispSun's own test) the glow's buffers stay black and its 20
-   passes add nothing to the picture: they are left out. */
-static int glowBlack;
+/* Without the sun on the screen (dispSun's own test) and without shining models (reg_GetShinePri),
+   which come between the glow's halves in its list and go into its buffer, that buffer stays black
+   and the 20 passes add nothing to the picture: they are left out, and the first half is taken
+   back. */
+static int glowBlack, glowStart, glowEnd; /* the list's end before and after the first half */
+extern int *dl_End(int pri);
 #endif
 
 void makeFullScreenFlareBefore(int mode)
@@ -906,10 +909,9 @@ void makeFullScreenFlareBefore(int mode)
                 !(sunOn && 0.0f < sunView[2] && -ScreenWidth < sunScreen[0] &&
                   sunScreen[0] < ScreenWidth && -ScreenHeight < sunScreen[1] &&
                   sunScreen[1] < ScreenHeight);
-    if (glowBlack) {
-        gif_EndPacket();
-        return;
-    }
+    gif_EndPacket();
+    glowStart = *dl_End(7);
+    gif_StartPacketPri(7);
 #endif
     fillWork2();
     gif_EndPacket();
@@ -921,6 +923,9 @@ void makeFullScreenFlareBefore(int mode)
     gif_StartPacketPri(7);
     makeMaskPatternToWork2();
     gif_EndPacket();
+#ifdef TARGET_PS3
+    glowEnd = *dl_End(7);
+#endif
 }
 
 static int eyeBlurAlpha = 150; /* derived name */
@@ -1121,7 +1126,9 @@ void makeFullScreenFlareAfter(int mode)
     }
 
 #ifdef TARGET_PS3
+    glowBlack = glowBlack && *dl_End(7) == glowEnd;
     if (glowBlack) {
+        *dl_End(7) = glowStart;
         return;
     }
 #endif

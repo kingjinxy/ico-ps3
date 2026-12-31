@@ -663,3 +663,11 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **Write vertices that change each frame to main memory, not to the RSX's own,** and only what the draw needs. ICO's shadow volumes: 1.1 MB a frame in 8-byte writes to the RSX's memory took the PPU 14 to 15 ms; places alone
   in main memory about 3.
 - **A kind of draw that looks slow can be the place where the RSX waits:** the blended models "took" 16 ms until the shadows after them were made faster, then 4.6.
+- **Hand-written assembly in the game can overwrite the compiler's registers** (a register named in the text but not in the list of changed ones). C that does what the source means then differs from the PS2. Search the compiled game for it:
+  after each such write, is the register read before it is written again? In ICO 1 of about 50 blocks.
+- **Before leaving a pass out because "it adds nothing", look at everything drawn between its first and last command,** in lists of several scenes. ICO's glow is also the place where bright openings are drawn.
+- **A second depth buffer** (ZBUF with another address than the picture's) is easy to miss: the small picture looks right, and only what reads the depth later is wrong.
+- **One exact frame from every room finds more than many frames of one room.** Save a wide window of frames on our side (loading shifts the match by up to 100), and treat a match at the window's edge as none.
+- **Times 0 hides reads past an array on the PS2.** Animations that hold their last key read the one behind it and multiply it by 0. The PS2 has no "not a number", so the result is 0 there and wrong here. Look at every "next = this + 1" in the
+  interpolation code; a door at rest in the wrong position is what it looks like.
+- **Follow up every "not yet" line in the log, also old ones.** One of them was a whole effect missing, in a scene that the chosen frames did not cover.

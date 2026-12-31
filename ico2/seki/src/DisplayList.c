@@ -300,6 +300,13 @@ inline int dl_GetPri(void)
     return dlPriority;
 }
 
+#ifdef TARGET_PS3
+int *dl_End(int pri) /* where a list goes on: staticBlur.c takes back what turns out useless */
+{
+    return &dlEntries[pri].cur;
+}
+#endif
+
 void dl_Debug(void)
 {
     DlEntry *entry = &dlEntries[dlPriority];

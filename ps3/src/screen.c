@@ -29,6 +29,7 @@ static unsigned int background; /* ARGB; each room has its own (gsb_SetBGColor) 
 
 gcmContextData *rsx; /* also for gs.c */
 u32 pictureAt, depthAt, depthPitch;
+static u32 smallDepthAt; /* for targets narrower than the picture: the water's mirror has its own on the PS2 (ZBUF 0x160) */
 int depthCulls; /* does the RSX throw hidden pixels away before their program runs (Zcull)? For draws where larger depths are nearer, after a clear */
 static int culling; /* is it set up? */
 u32 shownAt;
@@ -71,6 +72,7 @@ static void startDepth(void)
 
     depthPitch = pitch;
     CHECK(rsxAddressToOffset(rsxMemalign(0x10000, size), &depthAt));
+    local(WIDTH * HEIGHT * 4, &smallDepthAt);
     e = gcmSetTileInfo(0, GCM_LOCATION_RSX, depthAt, size, pitch, GCM_COMPMODE_DISABLED, 0, 0);
     e = e ? e : gcmBindTile(0);
     e = e ? e : gcmBindZcull(0, depthAt, (PICTURE_W + 63) & ~63, high, 0, GCM_ZCULL_Z24S8, GCM_SURFACE_CENTER_1, GCM_ZCULL_GREATER, GCM_ZCULL_MSB,
@@ -341,8 +343,8 @@ void screenPart(u32 color, int line, int w, int lines, int full)
     s.depthFormat = GCM_SURFACE_ZETA_Z24S8;
     s.depthLocation = GCM_LOCATION_RSX;
     /* too wide for the depth: the TV's, where depth is off; but the RSX still wants to know a place that fits */
-    s.depthOffset = line > depthPitch ? color : depthAt;
-    s.depthPitch = line > depthPitch ? line : depthPitch;
+    s.depthOffset = line > depthPitch ? color : w < WIDTH ? smallDepthAt : depthAt;
+    s.depthPitch = line > depthPitch || w < WIDTH ? line : depthPitch;
     s.width = w;
     s.height = lines;
     rsxSetSurface(rsx, &s);

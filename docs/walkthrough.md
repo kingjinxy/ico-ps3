@@ -2269,3 +2269,32 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
 - **Console, session 2:** DONE, the same state in 13,724 frames; 7 saved pictures the same bytes as in the run before, alpha too. Mist in frames 4883 to 4885: 15.7 to 13.0 ms. Room 42, frames 4800 to 4999: 38.3 to 35.9 on average; the
   room's median is the same (29.5), over 33.3 still 27%. Title's scene 28.3 to 27.5. Elsewhere no change.
 - **Left:** room 42 is still over 33.3 ms in its worst parts. The next step for the mist would be to draw it at the PS2's size and lay it over the picture once; that changes its edges. Not decided.
+
+## DATE: 2026-12-30 18:29:21 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: 512x448 against exact PS2 frames of 53 rooms, and two errors fixed
+
+- **Survey:** one frame from each of 64 places in 53 rooms, PCSX2 against the PS3 at 512x448. The PS3 saved a few frames around each; the nearest was taken. Of these, 28 are under 2.5 of 255 off on average, mostly water, dust or wind.
+  In 21 the nearest frame was the first or last saved one, so the true match lies outside: to be taken again. The rest is below or still to be looked at.
+- **Error 1: bright openings to the outside were dark grey** (rooms 19, 28, 29; the game's scenes 51, 83, 92). Our own mistake from this morning: the glow is left out while the sun is not on the screen. But the game also sends "shining" models
+  (a texture's shine, `reg_GetShinePri`) into the glow's list, between its two halves, and they are drawn into the glow's buffer. Without the first half they landed in the picture. Now the first half is always written, and taken back
+  only if nothing followed it (`dl_End()` in `DisplayList.c`). 13 of the 64 frames have such models. Room 28, RPCS3: 20.7 to 0.7 off on average.
+- **Error 2: haze over a near wall, with a hard edge at line 256** (room 15, scene 35; room 34 too). The water's mirror picture, 256x256, has a depth buffer of its own on the PS2 (ZBUF 0x160). Ours shared the picture's and
+  overwrote its top left corner, which the fog then read. Now targets narrower than the picture have their own (`smallDepthAt` in `screen.c`), and Zcull is off for them. Room 34, RPCS3: 4.0 to 0.5 off.
+- **A bug of the PS2 game, now copied:** `gsb_ClipBox` always answers "cut it" for a model that crosses an edge of the view. Its assembly uses register $8 without telling the compiler, which keeps its result there; 0.99f has just the bit that is
+  tested. A search of all assembly blocks in the compiled game found no other case. The routines now match the PS2's list in scene 35 (before: 16 of 58). No visible change, as the RSX cuts in any case.
+- **Known difference, now measured:** the PS2's plain routines leave out a whole triangle with a corner behind the eye or off the GS's plane. In the 64 frames no such triangle could be seen; built, tested, and taken out again.
+- PAL check passes.
+- **Second run on the console:** the 42 places that were left, 606 pictures, 927 s, with both errors fixed; the console shows both right now (rooms 28 and 34: 1.1 and 0.2 off). Every large difference has been looked at.
+  No error of drawing: water, dust and lightning, which are random; pictures a few frames apart, or without a match (a black one in a fade); bands in the black bars, which the emulator had not drawn yet when it saved. Two were real, 3 and 4 below.
+- **Two came from the test itself.** Room 37 lacked a beam with lightning: Ico's sword, which he gets in scene 107, skipped here. With 107 played first it is there, 7.4 to 1.7 off, the rest is the lightning. In room 11 the torch posts stood apart: the
+  test sets their flags 60 frames after the room change, when the PS2 still loads and our script has already looked. With the flags as early as on the PS2 they stand right.
+- **Error 3: the queen's dark spheres were missing** (`darkVolume.c`: scene 28, by the source also the game over, stuck flying enemies and the queen's ball). None of the 64 frames had one; the log's "a shadow count other than 1", there since the first full
+  runs, led to it. They count by colours that wrap, as Ico's shadow, but in another picture (0x140) and with three colours. We sent them to the shadow's stencil. Now only 0x142 goes there (`counted()`); for the others the picture holds what was taken off 0,
+  and `under.fp` turns it over when it is read. RPCS3: white rim, green ring and black middle where the PS2 has them.
+- **Error 4: the left half of room 11's gate stood open** (scene 29). An animation that stands on its last key reads the memory behind it as the next key, times 0. On the PS2 that is 0, here "not a number" stayed one, and the angle became 0. The risk was
+  noted on the 29th for the lightning. Now all five such functions stay on the last key (`BGA_LAST_KEY` in `BgAnimation.c`). RPCS3: 9.9 to 2.5 off, the rest is fire and smoke. It can have changed other things that stand at the end of a movement.
+- **Small, open:** a subtitle in scene 28 comes 5 to 9 frames earlier than on the PS2, measured by the picture; the cause is not looked for.
+- **Room 30's wall is 2.6 too bright on the console, 0.6 in RPCS3, with the same program.** Cause as far as known: the RSX's own shortcut between two sizes of a texture (`rsxTextureOptimization`), which RPCS3 does not imitate. It may be part of
+  room 43's 3% too. The right setting must be measured on the console: two short runs, not done yet.
+- Errors 3 and 4 are fixed in RPCS3 at 512x448 only; not run on the console or at 1280x720. PAL check passes after all changes, the normal version builds.

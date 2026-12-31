@@ -35,7 +35,7 @@ typedef struct { u32 image, w, h, psm; } Upload;
 typedef struct { float x, y, z, u, v; u8 color[4]; float normal[4]; } __attribute__((aligned(8))) ModelVertex; /* 40 bytes */
 typedef struct { ModelVertex v; float bones[4]; } __attribute__((aligned(8))) BodyVertex; /* 56 bytes; which bone * 4, its weight, twice */
 typedef struct { u32 data, vertices, indices, room, list; int count, prim, perVertex; u8 alpha[2], color[4], colors, old; } Model; /* old: to be made anew; alpha: lowest, highest; color: the first, colors: others too */
-typedef struct { u32 page, wide, height, at; int live; } Target; /* FRAME's FBP; live: not overwritten by a texture since */
+typedef struct { u32 page, wide, height, at; int live, under; } Target; /* FRAME's FBP; live: not overwritten by a texture since; under: see runsOver() */
 typedef struct { u32 image, palette, sum, look, texa, list; void *pixels; gcmTexture t; u32 evens; u8 alpha[2], (*peaks)[PARTS]; } Texture; /* evens: see even(); list: the last one that used it; alpha: lowest, highest; peaks: the highest in each part, see sprinkle() */
 
 extern gcmContextData *rsx; /* screen.c */
@@ -54,7 +54,7 @@ static u8 allPeaks[TEXTURES][PARTS][PARTS];
 static Texture *lastTexture; /* what texture() found last; NULL: a texture was sent or drawn over since */
 static int textureCount;
 static Vertex *vertices, corner[3];
-enum { PROGRAMS = 24 };
+enum { PROGRAMS = 25, UNDER = PROGRAMS - 1 };
 static u32 verticesAt, programAt[PROGRAMS];
 static const float *bones; /* new ones for body.vp */
 static int boneCount;
@@ -62,7 +62,7 @@ static float solid; /* 0 to 1, for fading */
 static float common[16][4]; /* gsb_MakeCommonMatrix */
 static unsigned char *const programs[PROGRAMS] = {gs_fp, mesh_fp, fog_fp, exact_fp, nonzero_fp, plain_fp, flat_fp, flatexact_fp, sharpexact_fp,
                                              nothing_fp, color_fp, shadow_fp, count_fp, fogged_fp, dust_fp, layer_fp, depth_fp, paste_fp, halve_fp, quick_fp, quicklayer_fp,
-                                             quickeven_fp, quicklayereven_fp, quickfaint_fp};
+                                             quickeven_fp, quicklayereven_fp, quickfaint_fp, under_fp};
 static Target targets[TARGETS], *target; /* where the game draws: 0 the picture, 1 what the TV shows, then others as they come; the one now */
 static int marked; /* the stencil is 1 where the picture's alpha is 128 or more */
 static float area; /* of the largest sprite that waits, in pixels */
@@ -359,7 +359,7 @@ static gcmTexture *texture(u64 tex0)
                 drawnTexture.width = seenW;
                 return &drawnTexture;
             } else {
-                redraw(4, &drawnTexture, NULL, &result);
+                redraw(from->under ? UNDER : 4, &drawnTexture, NULL, &result);
             }
             drawnTexture = result;
         }
@@ -471,10 +471,18 @@ static gcmTexture *texture(u64 tex0)
 
 /* Shadow.c counts sides: +4 for the front, 252 for the back, which is -4 as the PS2 then lets colours run over 255. The RSX's colours cannot, but its
  * stencil can: it counts each side as 1, and count.fp makes the picture of it when it is read. Without a cleared stencil (counting 0) add() makes such
- * a colour positive and its alpha 0, and draw() takes those off in a second round; there a count below 0 is lost. */
+ * a colour positive and its alpha 0, and draw() takes those off in a second round; there a count below 0 is lost.
+ * The dark spheres (darkVolume.c) count in another picture with three colours at once, and always below 0. So the other way round: the picture holds how
+ * much was taken off (Target's under), at most 255, and under.fp makes the PS2's colours of it when it is read. */
 static inline int runsOver(void)
 {
     return !(regs[COLCLAMP] & 1) && BITS(regs[PRIM], 4, 3) == 4 && BITS(reg(ALPHA), 0, 8) == 0x68;
+}
+
+/* only a shadow's sides, in the stencil */
+static inline int counted(void)
+{
+    return counting && runsOver() && BITS(reg(FRAME), 0, 9) == 0x142;
 }
 
 /* a rectangle without texture that is blended so that only its own colour counts: (Cs - Cd) * 128 / 128 + Cd */
@@ -995,7 +1003,7 @@ static void draw(const Model *model)
     int depthOn = !BITS(reg(ZBUF), 32, 1), mask = 0, fail = BITS(test, 12, 2), ref = (BITS(test, 4, 8) * 255 + 64) / 128;
     ref = ref > 255 ? 171 : ref; /* only the glow's (staticBlur.c): open sky, alpha 192, which is kept as 255, or it and its neighbours smoothed, against 129 */
     float c[5][4] = {{1, 1, 0, 1 / 256.0f}, {0, 0, 1, 1}, {255, 0.5f, 1 / 255.0f, 1 / 128.0f}, {0, 0, 1, 0}, {0, 128, 16, 1 / 16.0f}};
-    int body = model && model->perVertex >= 5, bonesTo = 27, over = runsOver(), counts = over && counting;
+    int body = model && model->perVertex >= 5, bonesTo = 27, over = runsOver(), counts = counted();
     /* alpha 0 over the picture (ALPHA 0x44): only the picture's alpha changes, which the RSX does alone */
     int nothing = !model && !textured && !alphas && BITS(reg(ALPHA), 0, 8) == 0x44 && !BITS(test, 14, 1);
     int paste = !model && !over ? pastes(used - first) : 0, half = !model && !over && fine && halves(), exact = !nothing && !paste && exactly(!!model);
@@ -1110,6 +1118,7 @@ static void draw(const Model *model)
         return;
     }
     aim(into);
+    into->under = over && into->page != 0x142;
     glowed = into->page == 0x180 ? screenSent : glowed;
     copies[into - targets].rows = 0; /* main memory has it as it was before */
     /* sprites that only add to the picture, whatever the depth */
@@ -1340,11 +1349,11 @@ static void draw(const Model *model)
     }
     rsxSetDepthTestEnable(rsx, GCM_TRUE); /* off would also stop writing */
     rsxSetDepthFunc(rsx, z == 0 ? GCM_NEVER : z == 1 ? GCM_ALWAYS : z == 2 ? GCM_GEQUAL : GCM_GREATER);
-    if (depthCulls && z == 1 && depthOn) { /* depths that may be farther: what Zcull knows is wrong until the next clear */
+    if (depthCulls && z == 1 && depthOn && into->wide == WIDTH) { /* depths that may be farther: what Zcull knows is wrong until the next clear */
         rsxSetZCullInvalidate(rsx);
         depthCulls = 0;
     }
-    rsxSetZCullEnable(rsx, depthCulls && z > 1, GCM_FALSE);
+    rsxSetZCullEnable(rsx, depthCulls && z > 1 && into->wide == WIDTH, GCM_FALSE); /* it knows only the picture's depth */
     for (i = 0; i < 4; i++) { /* bits that must not change: only whole colours */
         u32 keep = BITS(frame, 32 + 8 * i, 8);
         if (keep != 255) {
@@ -1452,10 +1461,11 @@ static void add(float x, float y, const Vertex *v, const Vertex *flat)
             shade[i] = at[i] < shade[i] ? at[i] : shade[i];
             shade[2 + i] = at[i] > shade[2 + i] ? at[i] : shade[2 + i];
         }
-        if (new.v.color[0] > 127) {
-            for (i = 0; i < 3; i++) {
-                new.v.color[i] = -new.v.color[i];
-            }
+        int high = new.v.color[0] > 127;
+        for (i = 0; high && i < 3; i++) {
+            new.v.color[i] = -new.v.color[i];
+        }
+        if (high == (BITS(reg(FRAME), 0, 9) == 0x142)) {
             new.v.color[3] = 0;
         }
     }
@@ -1593,7 +1603,7 @@ static void kick(u64 xyz, int f, int show)
         return;
     }
     last = &corner[n - 1];
-    if (show && counting && runsOver()) {
+    if (show && counted()) {
         u64 offset = reg(XYOFFSET);
         float left = BITS(offset, 0, 16) / 16.0f, top = BITS(offset, 32, 16) / 16.0f;
         if (prim < 3 || prim > 5) {
@@ -2027,7 +2037,7 @@ static void vif(const u32 *p, u32 words)
                     gif.pixels = 0;
                 }
             } else if (counting && gif.loops && gif.regs == 0x51 && BITS(gif.tag, 58, 6) == 9 && regs[PRIM] == 0x144 && !corners && gif.loops <= STRIP
-                       && gif.loops <= gif.left && (end - p) / 4 >= gif.loops && runsOver()) { /* RGBAQ and XYZ2 in turns; the next one says PRIM again */
+                       && gif.loops <= gif.left && (end - p) / 4 >= gif.loops && counted()) { /* RGBAQ and XYZ2 in turns; the next one says PRIM again */
                 strip(p, gif.loops);
                 gif.left -= gif.loops, p += 4 * gif.loops, gif.loops = 0;
                 regs[RGBAQ] = (u64)p[-3] << 32 | p[-4];
