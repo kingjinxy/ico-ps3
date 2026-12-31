@@ -1332,6 +1332,7 @@ static void draw(const Model *model)
         }
         rsxTextureControl(rsx, 0, GCM_TRUE, 0, (t->mipmap - 1) << 8, GCM_TEXTURE_MAX_ANISO_1);
         rsxTextureFilter(rsx, 0, 0, filters[BITS(tex1, 6, 3) % 6], BITS(tex1, 5, 1) ? GCM_TEXTURE_LINEAR : GCM_TEXTURE_NEAREST, GCM_TEXTURE_CONVOLUTION_QUINCUNX);
+        rsxTextureOptimization(rsx, 0, 0, 0, 0); /* mix two sizes as the PS2 does: by default the RSX takes a shortcut, which looks coarser. RPCS3 has none */
         rsxTextureWrapMode(rsx, 0, clamp & 1 ? GCM_TEXTURE_CLAMP_TO_EDGE : GCM_TEXTURE_REPEAT, clamp & 4 ? GCM_TEXTURE_CLAMP_TO_EDGE : GCM_TEXTURE_REPEAT,
                            GCM_TEXTURE_CLAMP_TO_EDGE, 0, GCM_TEXTURE_ZFUNC_LESS, 0);
     }

@@ -671,3 +671,4 @@ as the PS2's `cluster` program does. Cloth (`mesh`) uses the same program with o
 - **Times 0 hides reads past an array on the PS2.** Animations that hold their last key read the one behind it and multiply it by 0. The PS2 has no "not a number", so the result is 0 there and wrong here. Look at every "next = this + 1" in the
   interpolation code; a door at rest in the wrong position is what it looks like.
 - **Follow up every "not yet" line in the log, also old ones.** One of them was a whole effect missing, in a scene that the chosen frames did not cover.
+- **Set `rsxTextureOptimization(rsx, unit, 0, 0, 0)`.** By default the RSX mixes two sizes of a texture by a shortcut that looks coarser and changed a wall's brightness by 2.6 of 255. RPCS3 does not show it. No cost measured.

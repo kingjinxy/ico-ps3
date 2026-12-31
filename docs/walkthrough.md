@@ -2296,5 +2296,24 @@ permission rule in the local settings covers it. The address comes from `PS3_HOS
   noted on the 29th for the lightning. Now all five such functions stay on the last key (`BGA_LAST_KEY` in `BgAnimation.c`). RPCS3: 9.9 to 2.5 off, the rest is fire and smoke. It can have changed other things that stand at the end of a movement.
 - **Small, open:** a subtitle in scene 28 comes 5 to 9 frames earlier than on the PS2, measured by the picture; the cause is not looked for.
 - **Room 30's wall is 2.6 too bright on the console, 0.6 in RPCS3, with the same program.** Cause as far as known: the RSX's own shortcut between two sizes of a texture (`rsxTextureOptimization`), which RPCS3 does not imitate. It may be part of
-  room 43's 3% too. The right setting must be measured on the console: two short runs, not done yet.
+  room 43's 3% too. The right setting must be measured on the console: see the next entry.
 - Errors 3 and 4 are fixed in RPCS3 at 512x448 only; not run on the console or at 1280x720. PAL check passes after all changes, the normal version builds.
+
+## DATE: 2026-12-30 20:13:41 | SESSION: 3c9a294c-6780-4587-a0a6-c3bc679e10e3
+
+### Walkthrough: textures between two sizes as on the PS2 (rsxTextureOptimization 0, 0, 0)
+
+- **Room 30's wall, too bright on the console only:** the RSX mixes two sizes of a texture by a shortcut, by default. Two runs (user's OK), exact PS2 frame 30130081, off on average (too bright by), 512x448:
+
+  | setting (slope, iso, aniso) | off | too bright by |
+  |---|---|---|
+  | as the RSX starts | 2.99 | 2.57 |
+  | 0, 1, 1, set once at the start | 2.99 | 2.57 (the same bytes) |
+  | 4, 1, 1 | 2.09 | 1.80 |
+  | 7, 0, 0 | 2.80 | 2.41 |
+  | **0, 0, 0** | **0.82** | **0.59** |
+  | RPCS3, which has no shortcut | 0.85 | 0.60 |
+
+- **Now 0, 0, 0** for every texture drawn (`draw()` in `gs.c`), at every size. The RSX's time did not change (14.0 ms in all seven runs of the scene, 512x448).
+- The first of the two builds did not end after its pictures, but played on for 5 minutes until its time limit: use the version that leaves out scenes without pictures.
+- **Left:** room 43's 3% again with this, 1280x720, and the console for errors 3 and 4 above. The version on the console is older than all of today's fixes.
